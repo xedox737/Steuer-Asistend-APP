@@ -1,0 +1,2669 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 34,
+    "identityHash": "42894a175052e9a85345873c5069e7a7",
+    "entities": [
+      {
+        "tableName": "receipts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `aussteller` TEXT NOT NULL, `datum` TEXT NOT NULL, `uhrzeit` TEXT NOT NULL, `bruttobetrag` REAL NOT NULL, `hauptkategorie` TEXT NOT NULL, `unterkategorie` TEXT NOT NULL, `kontoNr` TEXT NOT NULL, `beschreibung` TEXT NOT NULL, `isEigenleistungSanierung` INTEGER NOT NULL, `imageUrl` TEXT NOT NULL, `wohneinheit` TEXT NOT NULL, `mieter` TEXT NOT NULL, `zahlungsart` TEXT NOT NULL, `zahlungsartQuelle` TEXT NOT NULL, `zahlungsartConfidence` REAL NOT NULL, `isArchivedToDrive` INTEGER NOT NULL, `positionenJson` TEXT NOT NULL, `allocationsJson` TEXT NOT NULL, `bookingProposalsJson` TEXT NOT NULL, `freigabestatus` TEXT NOT NULL, `exportStatus` TEXT NOT NULL, `pruefstatus` TEXT NOT NULL, `exportlaufId` TEXT NOT NULL, `internalId` TEXT NOT NULL, `displayId` TEXT, `driveFileId` TEXT, `driveFolderId` TEXT, `driveMetadataFileId` TEXT, `storedFilename` TEXT, `originalMimeType` TEXT, `fileSizeBytes` INTEGER, `syncStatus` TEXT NOT NULL, `syncError` TEXT, `lastSyncedAt` TEXT, `driveRevision` INTEGER, `deletionStatus` TEXT NOT NULL, `deletedAt` TEXT, `deletedBy` TEXT, `deletionId` TEXT, `deletionReason` TEXT, `propertyId` TEXT NOT NULL, `unitId` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aussteller",
+            "columnName": "aussteller",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "datum",
+            "columnName": "datum",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uhrzeit",
+            "columnName": "uhrzeit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bruttobetrag",
+            "columnName": "bruttobetrag",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hauptkategorie",
+            "columnName": "hauptkategorie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unterkategorie",
+            "columnName": "unterkategorie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kontoNr",
+            "columnName": "kontoNr",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "beschreibung",
+            "columnName": "beschreibung",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isEigenleistungSanierung",
+            "columnName": "isEigenleistungSanierung",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imageUrl",
+            "columnName": "imageUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wohneinheit",
+            "columnName": "wohneinheit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mieter",
+            "columnName": "mieter",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zahlungsart",
+            "columnName": "zahlungsart",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zahlungsartQuelle",
+            "columnName": "zahlungsartQuelle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zahlungsartConfidence",
+            "columnName": "zahlungsartConfidence",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isArchivedToDrive",
+            "columnName": "isArchivedToDrive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "positionenJson",
+            "columnName": "positionenJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allocationsJson",
+            "columnName": "allocationsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bookingProposalsJson",
+            "columnName": "bookingProposalsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "freigabestatus",
+            "columnName": "freigabestatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exportStatus",
+            "columnName": "exportStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pruefstatus",
+            "columnName": "pruefstatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exportlaufId",
+            "columnName": "exportlaufId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "internalId",
+            "columnName": "internalId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayId",
+            "columnName": "displayId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveFolderId",
+            "columnName": "driveFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveMetadataFileId",
+            "columnName": "driveMetadataFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "storedFilename",
+            "columnName": "storedFilename",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalMimeType",
+            "columnName": "originalMimeType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fileSizeBytes",
+            "columnName": "fileSizeBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "syncStatus",
+            "columnName": "syncStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncError",
+            "columnName": "syncError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastSyncedAt",
+            "columnName": "lastSyncedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveRevision",
+            "columnName": "driveRevision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "deletionStatus",
+            "columnName": "deletionStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deletedAt",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deletedBy",
+            "columnName": "deletedBy",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deletionId",
+            "columnName": "deletionId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "deletionReason",
+            "columnName": "deletionReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_receipts_internalId",
+            "unique": false,
+            "columnNames": [
+              "internalId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_receipts_internalId` ON `${TABLE_NAME}` (`internalId`)"
+          },
+          {
+            "name": "index_receipts_driveFileId",
+            "unique": false,
+            "columnNames": [
+              "driveFileId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_receipts_driveFileId` ON `${TABLE_NAME}` (`driveFileId`)"
+          },
+          {
+            "name": "index_receipts_driveMetadataFileId",
+            "unique": false,
+            "columnNames": [
+              "driveMetadataFileId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_receipts_driveMetadataFileId` ON `${TABLE_NAME}` (`driveMetadataFileId`)"
+          },
+          {
+            "name": "index_receipts_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_receipts_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          },
+          {
+            "name": "index_receipts_unitId",
+            "unique": false,
+            "columnNames": [
+              "unitId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_receipts_unitId` ON `${TABLE_NAME}` (`unitId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "property_metadata",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `propertyId` TEXT NOT NULL, `name` TEXT NOT NULL, `adresse` TEXT NOT NULL, `wohnort` TEXT NOT NULL, `baujahr` INTEGER NOT NULL, `wohnflaeche` REAL NOT NULL, `grundstuecksgroesse` REAL NOT NULL, `notariellesKaufdatum` TEXT NOT NULL, `uebergangNutzenLasten` TEXT NOT NULL, `wohneinheiten` TEXT NOT NULL, `gesamtKaufpreis` REAL NOT NULL, `gebaeudewert` REAL NOT NULL, `grundUndBodenWert` REAL NOT NULL, `kaufpreisAufteilungQuelle` TEXT NOT NULL, `bildPfad` TEXT NOT NULL, `objektart` TEXT NOT NULL, `status` TEXT NOT NULL, `notizen` TEXT NOT NULL, `afaShorterYears` INTEGER NOT NULL, `afaShorterStartDate` TEXT NOT NULL, `afaShorterReason` TEXT NOT NULL, `afaShorterDocumentId` TEXT NOT NULL, `afaShorterConfirmed` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "adresse",
+            "columnName": "adresse",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wohnort",
+            "columnName": "wohnort",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baujahr",
+            "columnName": "baujahr",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wohnflaeche",
+            "columnName": "wohnflaeche",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grundstuecksgroesse",
+            "columnName": "grundstuecksgroesse",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notariellesKaufdatum",
+            "columnName": "notariellesKaufdatum",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uebergangNutzenLasten",
+            "columnName": "uebergangNutzenLasten",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wohneinheiten",
+            "columnName": "wohneinheiten",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gesamtKaufpreis",
+            "columnName": "gesamtKaufpreis",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gebaeudewert",
+            "columnName": "gebaeudewert",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "grundUndBodenWert",
+            "columnName": "grundUndBodenWert",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kaufpreisAufteilungQuelle",
+            "columnName": "kaufpreisAufteilungQuelle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bildPfad",
+            "columnName": "bildPfad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "objektart",
+            "columnName": "objektart",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notizen",
+            "columnName": "notizen",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afaShorterYears",
+            "columnName": "afaShorterYears",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afaShorterStartDate",
+            "columnName": "afaShorterStartDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afaShorterReason",
+            "columnName": "afaShorterReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afaShorterDocumentId",
+            "columnName": "afaShorterDocumentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afaShorterConfirmed",
+            "columnName": "afaShorterConfirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "loans",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `bezeichnung` TEXT NOT NULL, `bank` TEXT NOT NULL, `darlehensbetrag` REAL NOT NULL, `restschuld` REAL NOT NULL, `sollzinsProzent` REAL NOT NULL, `tilgungProzent` REAL NOT NULL, `monatlicheRate` REAL NOT NULL, `startDatum` TEXT NOT NULL, `zinsbindungBis` TEXT NOT NULL, `laufzeitBis` TEXT NOT NULL, `vermietungsanteilProzent` REAL NOT NULL, `notiz` TEXT NOT NULL, `aktiv` INTEGER NOT NULL, `propertyId` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bezeichnung",
+            "columnName": "bezeichnung",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bank",
+            "columnName": "bank",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "darlehensbetrag",
+            "columnName": "darlehensbetrag",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "restschuld",
+            "columnName": "restschuld",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sollzinsProzent",
+            "columnName": "sollzinsProzent",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tilgungProzent",
+            "columnName": "tilgungProzent",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "monatlicheRate",
+            "columnName": "monatlicheRate",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startDatum",
+            "columnName": "startDatum",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zinsbindungBis",
+            "columnName": "zinsbindungBis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "laufzeitBis",
+            "columnName": "laufzeitBis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vermietungsanteilProzent",
+            "columnName": "vermietungsanteilProzent",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notiz",
+            "columnName": "notiz",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aktiv",
+            "columnName": "aktiv",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_loans_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_loans_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "receipt_entities",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `datum` TEXT NOT NULL, `kreditor` TEXT NOT NULL, `betrag` REAL NOT NULL, `pdfPath` TEXT NOT NULL, `positionenJson` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "datum",
+            "columnName": "datum",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kreditor",
+            "columnName": "kreditor",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "betrag",
+            "columnName": "betrag",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pdfPath",
+            "columnName": "pdfPath",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "positionenJson",
+            "columnName": "positionenJson",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "belege",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `betrag` REAL NOT NULL, `datum` TEXT NOT NULL, `kategorie` TEXT NOT NULL, `anbieter` TEXT NOT NULL, `bildPfad` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "betrag",
+            "columnName": "betrag",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "datum",
+            "columnName": "datum",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kategorie",
+            "columnName": "kategorie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "anbieter",
+            "columnName": "anbieter",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bildPfad",
+            "columnName": "bildPfad",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "export_audit_runs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`exportlaufId` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `user` TEXT NOT NULL, `propertyName` TEXT NOT NULL, `periodStart` TEXT NOT NULL, `periodEnd` TEXT NOT NULL, `filterSummary` TEXT NOT NULL, `exportierteReceiptIdsJson` TEXT NOT NULL, `ausgeschlosseneReceiptIdsJson` TEXT NOT NULL, `kanzleiprofilNameVersion` TEXT NOT NULL, `zipFileName` TEXT NOT NULL, `zipFileSizeBytes` INTEGER NOT NULL, `zipSha256` TEXT NOT NULL, `status` TEXT NOT NULL, `totalAmount` REAL NOT NULL, `bookingCount` INTEGER NOT NULL, `warningsCount` INTEGER NOT NULL, `logMessage` TEXT NOT NULL, PRIMARY KEY(`exportlaufId`))",
+        "fields": [
+          {
+            "fieldPath": "exportlaufId",
+            "columnName": "exportlaufId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "user",
+            "columnName": "user",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyName",
+            "columnName": "propertyName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "periodStart",
+            "columnName": "periodStart",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "periodEnd",
+            "columnName": "periodEnd",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "filterSummary",
+            "columnName": "filterSummary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exportierteReceiptIdsJson",
+            "columnName": "exportierteReceiptIdsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ausgeschlosseneReceiptIdsJson",
+            "columnName": "ausgeschlosseneReceiptIdsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kanzleiprofilNameVersion",
+            "columnName": "kanzleiprofilNameVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zipFileName",
+            "columnName": "zipFileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zipFileSizeBytes",
+            "columnName": "zipFileSizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "zipSha256",
+            "columnName": "zipSha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalAmount",
+            "columnName": "totalAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bookingCount",
+            "columnName": "bookingCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "warningsCount",
+            "columnName": "warningsCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logMessage",
+            "columnName": "logMessage",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "exportlaufId"
+          ]
+        }
+      },
+      {
+        "tableName": "receipt_documents",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `receiptInternalId` TEXT NOT NULL, `driveFileId` TEXT NOT NULL, `driveFolderId` TEXT, `filename` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER, `role` TEXT NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptInternalId",
+            "columnName": "receiptInternalId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveFolderId",
+            "columnName": "driveFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "filename",
+            "columnName": "filename",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mimeType",
+            "columnName": "mimeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "logbook_trips",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `time` TEXT NOT NULL, `purpose` TEXT NOT NULL, `propertyReference` TEXT NOT NULL, `startAddress` TEXT NOT NULL, `destinationAddress` TEXT NOT NULL, `stopsJson` TEXT NOT NULL, `routeMode` TEXT NOT NULL, `sameReturnRoute` INTEGER NOT NULL, `taxDistanceKm` REAL NOT NULL, `kilometerSource` TEXT NOT NULL, `aiEstimatedKm` REAL, `routedKm` REAL, `manualKm` REAL, `gpsMeasuredKm` REAL, `odometerStartKm` REAL, `odometerEndKm` REAL, `standardRouteId` INTEGER, `plausibilityStatus` TEXT NOT NULL, `manuallyConfirmed` INTEGER NOT NULL, `sourceReceiptId` INTEGER, `expenseReceiptId` INTEGER, `routeProvider` TEXT NOT NULL, `routeCalculatedAt` TEXT NOT NULL, `routeDurationSeconds` INTEGER, `correctionReason` TEXT NOT NULL, `correctionNote` TEXT NOT NULL, `routeSignature` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `bookingKey` TEXT NOT NULL, `cancelledAt` TEXT NOT NULL, `historyJson` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "time",
+            "columnName": "time",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "purpose",
+            "columnName": "purpose",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyReference",
+            "columnName": "propertyReference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startAddress",
+            "columnName": "startAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destinationAddress",
+            "columnName": "destinationAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopsJson",
+            "columnName": "stopsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeMode",
+            "columnName": "routeMode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sameReturnRoute",
+            "columnName": "sameReturnRoute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taxDistanceKm",
+            "columnName": "taxDistanceKm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kilometerSource",
+            "columnName": "kilometerSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiEstimatedKm",
+            "columnName": "aiEstimatedKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "routedKm",
+            "columnName": "routedKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "manualKm",
+            "columnName": "manualKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gpsMeasuredKm",
+            "columnName": "gpsMeasuredKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "odometerStartKm",
+            "columnName": "odometerStartKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "odometerEndKm",
+            "columnName": "odometerEndKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "standardRouteId",
+            "columnName": "standardRouteId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "plausibilityStatus",
+            "columnName": "plausibilityStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manuallyConfirmed",
+            "columnName": "manuallyConfirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceReceiptId",
+            "columnName": "sourceReceiptId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "expenseReceiptId",
+            "columnName": "expenseReceiptId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "routeProvider",
+            "columnName": "routeProvider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeCalculatedAt",
+            "columnName": "routeCalculatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeDurationSeconds",
+            "columnName": "routeDurationSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "correctionReason",
+            "columnName": "correctionReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "correctionNote",
+            "columnName": "correctionNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeSignature",
+            "columnName": "routeSignature",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bookingKey",
+            "columnName": "bookingKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cancelledAt",
+            "columnName": "cancelledAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "historyJson",
+            "columnName": "historyJson",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "standard_routes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `startAddress` TEXT NOT NULL, `destinationAddress` TEXT NOT NULL, `stopsJson` TEXT NOT NULL, `routeMode` TEXT NOT NULL, `sameReturnRoute` INTEGER NOT NULL, `distanceKm` REAL NOT NULL, `active` INTEGER NOT NULL, `routeSignature` TEXT NOT NULL, `sourceProvider` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startAddress",
+            "columnName": "startAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destinationAddress",
+            "columnName": "destinationAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopsJson",
+            "columnName": "stopsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeMode",
+            "columnName": "routeMode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sameReturnRoute",
+            "columnName": "sameReturnRoute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceKm",
+            "columnName": "distanceKm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "active",
+            "columnName": "active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeSignature",
+            "columnName": "routeSignature",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceProvider",
+            "columnName": "sourceProvider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_standard_routes_routeSignature",
+            "unique": false,
+            "columnNames": [
+              "routeSignature"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_standard_routes_routeSignature` ON `${TABLE_NAME}` (`routeSignature`)"
+          }
+        ]
+      },
+      {
+        "tableName": "managed_documents",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`documentId` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `unitId` TEXT, `receiptInternalId` TEXT, `documentType` TEXT NOT NULL, `documentCategory` TEXT NOT NULL, `documentDate` TEXT NOT NULL, `title` TEXT NOT NULL, `originalFilename` TEXT NOT NULL, `storedFilename` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `localUri` TEXT NOT NULL, `driveFileId` TEXT, `driveFolderId` TEXT, `sha256` TEXT NOT NULL, `fileSizeBytes` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `ocrStatus` TEXT NOT NULL, `ocrText` TEXT NOT NULL, `aiAnalysisStatus` TEXT NOT NULL, `aiConfidence` REAL NOT NULL, `reviewStatus` TEXT NOT NULL, `source` TEXT NOT NULL, `extractedFieldsJson` TEXT NOT NULL, `loanId` INTEGER, `tenantReference` TEXT, `renovationReference` TEXT, `migrationStatus` TEXT NOT NULL, `legacyDriveFolderId` TEXT, PRIMARY KEY(`documentId`))",
+        "fields": [
+          {
+            "fieldPath": "documentId",
+            "columnName": "documentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "receiptInternalId",
+            "columnName": "receiptInternalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "documentType",
+            "columnName": "documentType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentCategory",
+            "columnName": "documentCategory",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentDate",
+            "columnName": "documentDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalFilename",
+            "columnName": "originalFilename",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storedFilename",
+            "columnName": "storedFilename",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mimeType",
+            "columnName": "mimeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localUri",
+            "columnName": "localUri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveFolderId",
+            "columnName": "driveFolderId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileSizeBytes",
+            "columnName": "fileSizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ocrStatus",
+            "columnName": "ocrStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ocrText",
+            "columnName": "ocrText",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiAnalysisStatus",
+            "columnName": "aiAnalysisStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aiConfidence",
+            "columnName": "aiConfidence",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewStatus",
+            "columnName": "reviewStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extractedFieldsJson",
+            "columnName": "extractedFieldsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "loanId",
+            "columnName": "loanId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tenantReference",
+            "columnName": "tenantReference",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "renovationReference",
+            "columnName": "renovationReference",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "migrationStatus",
+            "columnName": "migrationStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legacyDriveFolderId",
+            "columnName": "legacyDriveFolderId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "documentId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_managed_documents_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          },
+          {
+            "name": "index_managed_documents_unitId",
+            "unique": false,
+            "columnNames": [
+              "unitId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_unitId` ON `${TABLE_NAME}` (`unitId`)"
+          },
+          {
+            "name": "index_managed_documents_receiptInternalId",
+            "unique": false,
+            "columnNames": [
+              "receiptInternalId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_receiptInternalId` ON `${TABLE_NAME}` (`receiptInternalId`)"
+          },
+          {
+            "name": "index_managed_documents_driveFileId",
+            "unique": false,
+            "columnNames": [
+              "driveFileId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_driveFileId` ON `${TABLE_NAME}` (`driveFileId`)"
+          },
+          {
+            "name": "index_managed_documents_sha256",
+            "unique": false,
+            "columnNames": [
+              "sha256"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_sha256` ON `${TABLE_NAME}` (`sha256`)"
+          },
+          {
+            "name": "index_managed_documents_documentDate",
+            "unique": false,
+            "columnNames": [
+              "documentDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_documentDate` ON `${TABLE_NAME}` (`documentDate`)"
+          },
+          {
+            "name": "index_managed_documents_documentType",
+            "unique": false,
+            "columnNames": [
+              "documentType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_managed_documents_documentType` ON `${TABLE_NAME}` (`documentType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "document_search_fts",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`documentId` TEXT NOT NULL, `searchableText` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "documentId",
+            "columnName": "documentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "searchableText",
+            "columnName": "searchableText",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": []
+        },
+        "ftsVersion": "FTS4",
+        "ftsOptions": {
+          "tokenizer": "simple",
+          "tokenizerArgs": [],
+          "contentTable": "",
+          "languageIdColumnName": "",
+          "matchInfo": "FTS4",
+          "notIndexedColumns": [],
+          "prefixSizes": [],
+          "preferredOrder": "ASC"
+        },
+        "contentSyncTriggers": []
+      },
+      {
+        "tableName": "document_migration_journal",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`documentId` TEXT NOT NULL, `receiptInternalId` TEXT, `driveFileId` TEXT NOT NULL, `originalFolderId` TEXT NOT NULL, `originalFilename` TEXT NOT NULL, `targetFolderId` TEXT NOT NULL, `targetFilename` TEXT NOT NULL, `beforeSha256` TEXT NOT NULL, `state` TEXT NOT NULL, `lastError` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`documentId`))",
+        "fields": [
+          {
+            "fieldPath": "documentId",
+            "columnName": "documentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptInternalId",
+            "columnName": "receiptInternalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "driveFileId",
+            "columnName": "driveFileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalFolderId",
+            "columnName": "originalFolderId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalFilename",
+            "columnName": "originalFilename",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetFolderId",
+            "columnName": "targetFolderId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetFilename",
+            "columnName": "targetFilename",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "beforeSha256",
+            "columnName": "beforeSha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "lastError",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "documentId"
+          ]
+        }
+      },
+      {
+        "tableName": "bank_accounts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`accountId` TEXT NOT NULL, `displayName` TEXT NOT NULL, `bankName` TEXT NOT NULL, `accountHolder` TEXT NOT NULL, `iban` TEXT NOT NULL, `currency` TEXT NOT NULL, `source` TEXT NOT NULL, `active` INTEGER NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`accountId`))",
+        "fields": [
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bankName",
+            "columnName": "bankName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountHolder",
+            "columnName": "accountHolder",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "iban",
+            "columnName": "iban",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "active",
+            "columnName": "active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "accountId"
+          ]
+        }
+      },
+      {
+        "tableName": "bank_transactions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transactionId` TEXT NOT NULL, `accountId` TEXT NOT NULL, `bookingDate` TEXT NOT NULL, `valueDate` TEXT NOT NULL, `amount` REAL NOT NULL, `currency` TEXT NOT NULL, `counterparty` TEXT NOT NULL, `counterpartyIban` TEXT NOT NULL, `purpose` TEXT NOT NULL, `bankReference` TEXT NOT NULL, `source` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `category` TEXT NOT NULL, `subcategory` TEXT NOT NULL, `importFileName` TEXT NOT NULL, `importRunId` TEXT NOT NULL, `reconciliationStatus` TEXT NOT NULL, `noReceiptReason` TEXT NOT NULL, `classification` TEXT NOT NULL, `transferCounterAccountId` TEXT NOT NULL, `linkedTransferTransactionId` TEXT NOT NULL, `reviewState` TEXT NOT NULL, `importedAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`transactionId`))",
+        "fields": [
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bookingDate",
+            "columnName": "bookingDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valueDate",
+            "columnName": "valueDate",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amount",
+            "columnName": "amount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counterparty",
+            "columnName": "counterparty",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counterpartyIban",
+            "columnName": "counterpartyIban",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "purpose",
+            "columnName": "purpose",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bankReference",
+            "columnName": "bankReference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subcategory",
+            "columnName": "subcategory",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importFileName",
+            "columnName": "importFileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importRunId",
+            "columnName": "importRunId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reconciliationStatus",
+            "columnName": "reconciliationStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "noReceiptReason",
+            "columnName": "noReceiptReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "classification",
+            "columnName": "classification",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transferCounterAccountId",
+            "columnName": "transferCounterAccountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "linkedTransferTransactionId",
+            "columnName": "linkedTransferTransactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewState",
+            "columnName": "reviewState",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importedAt",
+            "columnName": "importedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "transactionId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_transactions_accountId",
+            "unique": false,
+            "columnNames": [
+              "accountId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_transactions_accountId` ON `${TABLE_NAME}` (`accountId`)"
+          },
+          {
+            "name": "index_bank_transactions_bookingDate",
+            "unique": false,
+            "columnNames": [
+              "bookingDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_transactions_bookingDate` ON `${TABLE_NAME}` (`bookingDate`)"
+          },
+          {
+            "name": "index_bank_transactions_reconciliationStatus",
+            "unique": false,
+            "columnNames": [
+              "reconciliationStatus"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_transactions_reconciliationStatus` ON `${TABLE_NAME}` (`reconciliationStatus`)"
+          },
+          {
+            "name": "index_bank_transactions_classification",
+            "unique": false,
+            "columnNames": [
+              "classification"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_transactions_classification` ON `${TABLE_NAME}` (`classification`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_receipt_links",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`linkId` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `receiptId` INTEGER NOT NULL, `receiptInternalId` TEXT NOT NULL, `allocatedAmount` REAL NOT NULL, `status` TEXT NOT NULL, `source` TEXT NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`linkId`))",
+        "fields": [
+          {
+            "fieldPath": "linkId",
+            "columnName": "linkId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptId",
+            "columnName": "receiptId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptInternalId",
+            "columnName": "receiptInternalId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allocatedAmount",
+            "columnName": "allocatedAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "linkId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_receipt_links_transactionId",
+            "unique": false,
+            "columnNames": [
+              "transactionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_receipt_links_transactionId` ON `${TABLE_NAME}` (`transactionId`)"
+          },
+          {
+            "name": "index_bank_receipt_links_receiptId",
+            "unique": false,
+            "columnNames": [
+              "receiptId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_receipt_links_receiptId` ON `${TABLE_NAME}` (`receiptId`)"
+          },
+          {
+            "name": "index_bank_receipt_links_receiptInternalId",
+            "unique": false,
+            "columnNames": [
+              "receiptInternalId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_receipt_links_receiptInternalId` ON `${TABLE_NAME}` (`receiptInternalId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_learning_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`ruleId` TEXT NOT NULL, `displayName` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `state` TEXT NOT NULL, `ruleType` TEXT NOT NULL, `transactionDirection` TEXT NOT NULL, `counterpartyPattern` TEXT NOT NULL, `counterpartyIbanPattern` TEXT NOT NULL, `purposeTerms` TEXT NOT NULL, `amountMin` REAL, `amountMax` REAL, `currency` TEXT NOT NULL, `accountId` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `receiptVendorTarget` TEXT NOT NULL, `receiptCategoryTarget` TEXT NOT NULL, `receiptSubcategoryTarget` TEXT NOT NULL, `paymentMethodTarget` TEXT NOT NULL, `evidenceCount` INTEGER NOT NULL, `successCount` INTEGER NOT NULL, `rejectionCount` INTEGER NOT NULL, `confidence` INTEGER NOT NULL, `source` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `lastMatchedAt` TEXT NOT NULL, PRIMARY KEY(`ruleId`))",
+        "fields": [
+          {
+            "fieldPath": "ruleId",
+            "columnName": "ruleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ruleType",
+            "columnName": "ruleType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionDirection",
+            "columnName": "transactionDirection",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counterpartyPattern",
+            "columnName": "counterpartyPattern",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counterpartyIbanPattern",
+            "columnName": "counterpartyIbanPattern",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "purposeTerms",
+            "columnName": "purposeTerms",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountMin",
+            "columnName": "amountMin",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "amountMax",
+            "columnName": "amountMax",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "currency",
+            "columnName": "currency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptVendorTarget",
+            "columnName": "receiptVendorTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptCategoryTarget",
+            "columnName": "receiptCategoryTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptSubcategoryTarget",
+            "columnName": "receiptSubcategoryTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentMethodTarget",
+            "columnName": "paymentMethodTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "evidenceCount",
+            "columnName": "evidenceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "successCount",
+            "columnName": "successCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rejectionCount",
+            "columnName": "rejectionCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastMatchedAt",
+            "columnName": "lastMatchedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "ruleId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_learning_rules_enabled",
+            "unique": false,
+            "columnNames": [
+              "enabled"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_learning_rules_enabled` ON `${TABLE_NAME}` (`enabled`)"
+          },
+          {
+            "name": "index_bank_learning_rules_accountId",
+            "unique": false,
+            "columnNames": [
+              "accountId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_learning_rules_accountId` ON `${TABLE_NAME}` (`accountId`)"
+          },
+          {
+            "name": "index_bank_learning_rules_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_learning_rules_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          },
+          {
+            "name": "index_bank_learning_rules_unitId",
+            "unique": false,
+            "columnNames": [
+              "unitId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_learning_rules_unitId` ON `${TABLE_NAME}` (`unitId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_rule_evidence",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`evidenceId` TEXT NOT NULL, `candidateKey` TEXT NOT NULL, `ruleId` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `receiptId` INTEGER NOT NULL, `confirmed` INTEGER NOT NULL, `counterparty` TEXT NOT NULL, `direction` TEXT NOT NULL, `purposeTerms` TEXT NOT NULL, `accountId` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `vendorTarget` TEXT NOT NULL, `categoryTarget` TEXT NOT NULL, `subcategoryTarget` TEXT NOT NULL, `paymentMethodTarget` TEXT NOT NULL, `createdAt` TEXT NOT NULL, PRIMARY KEY(`evidenceId`))",
+        "fields": [
+          {
+            "fieldPath": "evidenceId",
+            "columnName": "evidenceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "candidateKey",
+            "columnName": "candidateKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ruleId",
+            "columnName": "ruleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptId",
+            "columnName": "receiptId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmed",
+            "columnName": "confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counterparty",
+            "columnName": "counterparty",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "purposeTerms",
+            "columnName": "purposeTerms",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vendorTarget",
+            "columnName": "vendorTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "categoryTarget",
+            "columnName": "categoryTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subcategoryTarget",
+            "columnName": "subcategoryTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentMethodTarget",
+            "columnName": "paymentMethodTarget",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "evidenceId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_rule_evidence_candidateKey",
+            "unique": false,
+            "columnNames": [
+              "candidateKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rule_evidence_candidateKey` ON `${TABLE_NAME}` (`candidateKey`)"
+          },
+          {
+            "name": "index_bank_rule_evidence_transactionId",
+            "unique": false,
+            "columnNames": [
+              "transactionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rule_evidence_transactionId` ON `${TABLE_NAME}` (`transactionId`)"
+          },
+          {
+            "name": "index_bank_rule_evidence_ruleId",
+            "unique": false,
+            "columnNames": [
+              "ruleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rule_evidence_ruleId` ON `${TABLE_NAME}` (`ruleId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_rent_assignments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`assignmentId` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `rentMonth` TEXT NOT NULL, `tenantReference` TEXT NOT NULL, `allocatedAmount` REAL NOT NULL, `paymentType` TEXT NOT NULL, `status` TEXT NOT NULL, `source` TEXT NOT NULL, `receiptId` INTEGER, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `note` TEXT NOT NULL, PRIMARY KEY(`assignmentId`))",
+        "fields": [
+          {
+            "fieldPath": "assignmentId",
+            "columnName": "assignmentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitId",
+            "columnName": "unitId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rentMonth",
+            "columnName": "rentMonth",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantReference",
+            "columnName": "tenantReference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allocatedAmount",
+            "columnName": "allocatedAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentType",
+            "columnName": "paymentType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptId",
+            "columnName": "receiptId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "assignmentId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_rent_assignments_transactionId",
+            "unique": false,
+            "columnNames": [
+              "transactionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rent_assignments_transactionId` ON `${TABLE_NAME}` (`transactionId`)"
+          },
+          {
+            "name": "index_bank_rent_assignments_rent_scope",
+            "unique": false,
+            "columnNames": [
+              "propertyId",
+              "unitId",
+              "rentMonth"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rent_assignments_rent_scope` ON `${TABLE_NAME}` (`propertyId`, `unitId`, `rentMonth`)"
+          },
+          {
+            "name": "index_bank_rent_assignments_tenantReference",
+            "unique": false,
+            "columnNames": [
+              "tenantReference"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_rent_assignments_tenantReference` ON `${TABLE_NAME}` (`tenantReference`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_loan_assignments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`assignmentId` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `loanId` INTEGER NOT NULL, `propertyId` TEXT NOT NULL, `allocatedAmount` REAL NOT NULL, `paymentType` TEXT NOT NULL, `period` TEXT NOT NULL, `status` TEXT NOT NULL, `source` TEXT NOT NULL, `splitStatus` TEXT NOT NULL, `proposedInterest` REAL, `proposedPrincipal` REAL, `interestBasis` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`assignmentId`))",
+        "fields": [
+          {
+            "fieldPath": "assignmentId",
+            "columnName": "assignmentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transactionId",
+            "columnName": "transactionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "loanId",
+            "columnName": "loanId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allocatedAmount",
+            "columnName": "allocatedAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paymentType",
+            "columnName": "paymentType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "period",
+            "columnName": "period",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "splitStatus",
+            "columnName": "splitStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proposedInterest",
+            "columnName": "proposedInterest",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "proposedPrincipal",
+            "columnName": "proposedPrincipal",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "interestBasis",
+            "columnName": "interestBasis",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "assignmentId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_loan_assignments_transactionId",
+            "unique": true,
+            "columnNames": [
+              "transactionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_bank_loan_assignments_transactionId` ON `${TABLE_NAME}` (`transactionId`)"
+          },
+          {
+            "name": "index_bank_loan_assignments_loan_period",
+            "unique": false,
+            "columnNames": [
+              "loanId",
+              "period"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_loan_assignments_loan_period` ON `${TABLE_NAME}` (`loanId`, `period`)"
+          },
+          {
+            "name": "index_bank_loan_assignments_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_loan_assignments_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "bank_recurring_patterns",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`patternId` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `direction` TEXT NOT NULL, `normalizedCounterparty` TEXT NOT NULL, `purposeFingerprint` TEXT NOT NULL, `typicalAmount` REAL NOT NULL, `amountTolerance` REAL NOT NULL, `cadence` TEXT NOT NULL, `typicalDay` INTEGER NOT NULL, `accountId` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `occurrenceCount` INTEGER NOT NULL, `confidence` INTEGER NOT NULL, `lastOccurrence` TEXT NOT NULL, `nextExpectedStart` TEXT NOT NULL, `nextExpectedEnd` TEXT NOT NULL, `reasonsText` TEXT NOT NULL, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`patternId`))",
+        "fields": [
+          {
+            "fieldPath": "patternId",
+            "columnName": "patternId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedCounterparty",
+            "columnName": "normalizedCounterparty",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "purposeFingerprint",
+            "columnName": "purposeFingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typicalAmount",
+            "columnName": "typicalAmount",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountTolerance",
+            "columnName": "amountTolerance",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cadence",
+            "columnName": "cadence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typicalDay",
+            "columnName": "typicalDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "accountId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "propertyId",
+            "columnName": "propertyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "occurrenceCount",
+            "columnName": "occurrenceCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confidence",
+            "columnName": "confidence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastOccurrence",
+            "columnName": "lastOccurrence",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextExpectedStart",
+            "columnName": "nextExpectedStart",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextExpectedEnd",
+            "columnName": "nextExpectedEnd",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reasonsText",
+            "columnName": "reasonsText",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "patternId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_recurring_patterns_accountId",
+            "unique": false,
+            "columnNames": [
+              "accountId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_recurring_patterns_accountId` ON `${TABLE_NAME}` (`accountId`)"
+          },
+          {
+            "name": "index_bank_recurring_patterns_propertyId",
+            "unique": false,
+            "columnNames": [
+              "propertyId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_recurring_patterns_propertyId` ON `${TABLE_NAME}` (`propertyId`)"
+          },
+          {
+            "name": "index_bank_recurring_patterns_enabled",
+            "unique": false,
+            "columnNames": [
+              "enabled"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_recurring_patterns_enabled` ON `${TABLE_NAME}` (`enabled`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '42894a175052e9a85345873c5069e7a7')"
+    ]
+  }
+}
