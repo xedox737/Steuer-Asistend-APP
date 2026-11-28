@@ -1510,6 +1510,18 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun offlineBackupControllerForUi() = offlineBackupController
 
+    /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
+    internal suspend fun offlineBackupDriveTarget(): com.example.data.OfflineBackupArchiveEngine.Target? {
+        val session = driveSession.get()
+        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
+        if (!_isDriveConnected.value) return null
+        ensureDriveSession(session)
+        val token = getValidToken(email)
+        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
+        ensureDriveSession(session)
+        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+    }
+
     internal suspend fun refreshPreferencesAfterRestore() {
         val application = getApplication<Application>()
         renovationStore.refresh()

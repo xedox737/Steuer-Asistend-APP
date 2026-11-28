@@ -45,7 +45,8 @@ internal class OfflineBackupController(private val context: Context, private val
     data class State(val loaded: Boolean = false, val operation: Operation? = null,
         val config: OfflineBackupSettings.Config = OfflineBackupSettings.Config(), val generationId: String? = null,
         val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
-        val status: String? = null, val lastPublished: OfflineBackupDestination.Published? = null,
+        val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
+        val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
         val history: OfflineBackupHistory.History? = null, val historyProblem: String? = null,
         val lastSuccessTargetLabel: String? = null,
         val schedule: OfflineBackupScheduleStore.State? = null, val scheduleProblem: String? = null) {
@@ -117,7 +118,8 @@ internal class OfflineBackupController(private val context: Context, private val
         OfflineBackupWorkScheduler(context, OfflineBackupWorker::class.java).reconcile()
     }
 
-    fun save(): Job? = perform(Operation.SAVING) {
+    fun save(driveTargetProvider: (suspend () -> OfflineBackupArchiveEngine.Target?)? = null): Job? =
+        perform(Operation.SAVING) {
         val config = settings.load()
         val uri = config.targetUri?.let(Uri::parse)
             ?: throw OfflineBackupValidationException("Bitte zuerst einen Sicherungsordner wählen.")
@@ -128,10 +130,22 @@ internal class OfflineBackupController(private val context: Context, private val
                 OfflineBackupSnapshot.Stage.ORIGINALS_FIXED -> "${progress.completed} Dateiversionen fixiert …"
                 OfflineBackupSnapshot.Stage.SNAPSHOT_FIXED -> "Vollsicherung wird verschlüsselt und geprüft …"
             }) } }, destinationProgress = { stage -> mutable.update { it.copy(status = when (stage) {
-                OfflineBackupDestination.Stage.WRITING -> "Vollsicherung wird in den Zielordner geschrieben …"
-                OfflineBackupDestination.Stage.VERIFYING -> "Zielsicherung wird vollständig rückgelesen und geprüft …"
-                OfflineBackupDestination.Stage.FINALIZING -> "Geprüfte Vollsicherung wird fertiggestellt …"
-            }) } })
+                OfflineBackupArchiveEngine.Stage.WRITING -> "Vollsicherung wird in den Zielordner geschrieben …"
+                OfflineBackupArchiveEngine.Stage.VERIFYING -> "Zielsicherung wird vollständig rückgelesen und geprüft …"
+                OfflineBackupArchiveEngine.Stage.FINALIZING -> "Geprüfte Vollsicherung wird fertiggestellt …"
+            }) } },
+            driveTargetProvider = driveTargetProvider,
+            driveProgress = { stage -> mutable.update { it.copy(driveStatus = when (stage) {
+                OfflineBackupArchiveEngine.Stage.WRITING -> "Drive-Kopie wird übertragen …"
+                OfflineBackupArchiveEngine.Stage.VERIFYING -> "Drive-Kopie wird geprüft …"
+                OfflineBackupArchiveEngine.Stage.FINALIZING -> "Drive-Kopie wird abgeschlossen …"
+            }) } },
+            onDriveResult = { outcome ->
+                mutable.update { it.copy(
+                    lastDrivePublished = outcome.getOrNull(),
+                    driveStatus = if (outcome.isSuccess) "Drive-Kopie geprüft." else "Drive-Kopie fehlgeschlagen."
+                ) }
+            })
         mutable.update { it.copy(lastPublished = result, status = "Vollsicherung gespeichert und vollständig geprüft.") }
     }
 
