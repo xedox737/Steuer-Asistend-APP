@@ -7,15 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
     }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var includeDrive by remember { mutableStateOf(false) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportArchive by remember { mutableStateOf<File?>(null) }
     var prepared by remember { mutableStateOf<OfflineBackupService.Prepared?>(null) }
@@ -115,11 +120,19 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
         Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Lokale Vollsicherung", color = DarkNavy)
             Text("Belege, Originaldateien, Immobilien, Mieten, Bank, AfA, Fahrtenbuch und Einstellungen – ohne Google-Konto. Neue Sicherungen sind passwortgeschützt. Persönliche API-Schlüssel werden nur mit ausdrücklicher Einwilligung mitgesichert.", color = SlateGray)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(includeDrive, enabled = !busy && !backupState.busy, role = Role.Checkbox,
+                onValueChange = { includeDrive = it }), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = includeDrive, onCheckedChange = null)
+                Text("Auch in Google Drive sichern (manuelle Kopie)", Modifier.weight(1f))
+            }
+            backupState.driveStatus?.let { Text(it, color = if (it.startsWith("Drive-Kopie fehlgeschlagen")) MaterialTheme.colorScheme.error else SlateGray) }
             EncryptedBackupControls(backupState, blocked = busy || prepared != null || inspected != null || restoreUri != null,
                 onFolder = { folder.launch(backupState.config.targetUri?.let(android.net.Uri::parse)) },
                 onConfigure = { password, confirmation, change -> controller.configure(password, confirmation, change) },
                 onManualCredentials = { controller.setManualCredentials(it) },
-                onSave = { controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() })
+                onSave = { controller.save(
+                    driveTargetProvider = if (includeDrive) ({ viewModel.offlineBackupDriveTarget() }) else null) },
+                    onCancel = { controller.cancel() }, onReload = { controller.reload() })
             BackupScheduleControls(backupState, busy || prepared != null || inspected != null || restoreUri != null,
                 controller::setSchedule)
             OutlinedButton(onClick = { inspectPicker.launch(arrayOf("application/octet-stream")) },

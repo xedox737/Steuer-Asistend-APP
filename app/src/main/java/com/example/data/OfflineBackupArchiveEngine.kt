@@ -66,6 +66,9 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
         destinationProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
+        driveTargetProvider: (suspend () -> Target?)? = null,
+        driveProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
+        onDriveResult: ((kotlin.Result<OfflineBackupArchiveEngine.Published>) -> Unit)? = null,
         operationId: String = UUID.randomUUID().toString(),
         cancellationOutcome: () -> OfflineBackupHistory.Outcome = { OfflineBackupHistory.Outcome.CANCELLED }): OfflineBackupArchiveEngine.Published =
         withContext(Dispatchers.IO) {
@@ -83,7 +86,21 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                 destination.preflight()
                 OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
                     prepareHeld(generation, consent, trigger, snapshotProgress, destination).use { source ->
-                        destination.publish(source, generation, destinationProgress).also { published = it }
+                        val localPublished = destination.publish(source, generation, destinationProgress).also { published = it }
+                        if (driveTargetProvider != null) {
+                            val driveResult = try {
+                                val target = checkNotNull(driveTargetProvider()) { "Drive nicht verfügbar." }
+                                target.preflight(source.file.length())
+                                Result.success(target.publish(source, generation, driveProgress))
+                            } catch (error: CancellationException) {
+                                onDriveResult?.invoke(Result.failure(error))
+                                throw error
+                            } catch (error: Exception) {
+                                Result.failure(error)
+                            }
+                            onDriveResult?.invoke(driveResult)
+                        }
+                        localPublished
                     }
                 }
             } catch (error: Throwable) {
