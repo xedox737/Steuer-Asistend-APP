@@ -1162,8 +1162,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             }.apply()
 
             val structuredProperty = targetProperty.copy(wohneinheiten = encoded)
-            if (targetProperty.wohneinheiten != encoded) com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-                repository.updatePropertyMetadata(structuredProperty)
+            if (targetProperty.wohneinheiten != encoded) {
+                kotlinx.coroutines.runBlocking {
+                    repository.updatePropertyMetadata(structuredProperty)
+                }
             }
             if (propertyMetadata.value?.propertyId == targetProperty.propertyId) {
                 _wohneinheitenStatus.value = getWohneinheitenForProperty(structuredProperty)
