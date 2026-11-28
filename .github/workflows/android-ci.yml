@@ -113,6 +113,8 @@ jobs:
       - name: Run unit tests
         if: env.IMMO_BACKUP_PROFILE != 'true'
         timeout-minutes: 45
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
         run: gradle testDebugUnitTest -Proborazzi.test.record=true --stacktrace --no-daemon
 
       - name: Run scoped backup JVM tests
