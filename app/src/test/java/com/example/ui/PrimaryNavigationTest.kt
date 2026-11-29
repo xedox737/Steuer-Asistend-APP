@@ -13,4 +13,10 @@ class PrimaryNavigationTest {
             assertEquals(AppScreen.MORE, primaryNavigationDestination(it))
         }
     }
+
+    @Test fun primaryNavigationHasFiveStableTabs() {
+        assertEquals(5, PRIMARY_NAVIGATION_SCREENS.size)
+        assertEquals(listOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT,
+            AppScreen.PROPERTIES, AppScreen.MORE), PRIMARY_NAVIGATION_SCREENS)
+    }
 }

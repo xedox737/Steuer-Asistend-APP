@@ -167,6 +167,32 @@ class DatevExportPolicyTest {
         assertTrue(preview.exclusions.any { it.bankTransactionId == "bank-open" && it.code == "MISSING_CONFIRMED_ALLOCATION" })
     }
 
+    @Test
+    fun zeroReceiptAmountIsBlocked() {
+        val plan = DatevExportPolicy.plan(
+            listOf(receipt(amountCent = 0))
+        )
+
+        assertFalse(plan.exportable)
+        assertTrue(plan.bookingLines.isEmpty())
+        assertTrue(plan.issues.any { it.code == "ZERO_RECEIPT_AMOUNT" })
+    }
+
+    @Test
+    fun zeroAllocationAmountIsBlocked() {
+        val plan = DatevExportPolicy.plan(
+            listOf(
+                receipt(
+                    allocations = listOf(allocation("a", 0))
+                )
+            )
+        )
+
+        assertFalse(plan.exportable)
+        assertTrue(plan.bookingLines.isEmpty())
+        assertTrue(plan.issues.any { it.code == "ZERO_ALLOCATION_AMOUNT" })
+    }
+
     private fun receipt(
         internalId: String = "receipt-1",
         amountCent: Long = 10_000,
