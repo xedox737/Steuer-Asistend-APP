@@ -14,12 +14,41 @@ import kotlinx.coroutines.tasks.await
 
 object FirestoreService {
     private const val TAG = "FirestoreService"
+    private const val OPT_IN_PREFS = "firebase_cloud_prefs"
+    private const val OPT_IN_KEY = "cloud_opt_in"
     private var isInitialized = false
     private var firestoreInstance: FirebaseFirestore? = null
     private var authInstance: FirebaseAuth? = null
 
+    fun isOptInEnabled(context: Context): Boolean =
+        context.getSharedPreferences(OPT_IN_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(OPT_IN_KEY, false)
+
+    fun setOptIn(context: Context, enabled: Boolean): Boolean {
+        context.getSharedPreferences(OPT_IN_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(OPT_IN_KEY, enabled)
+            .apply()
+        return if (enabled) {
+            initialize(context)
+            isCloudActive()
+        } else {
+            firestoreInstance = null
+            authInstance = null
+            isInitialized = false
+            false
+        }
+    }
+
     fun initialize(context: Context) {
         if (isInitialized) return
+        if (!isOptInEnabled(context)) {
+            isInitialized = false
+            firestoreInstance = null
+            authInstance = null
+            DiagnosticLog.i(TAG, "Firebase cloud sync is disabled (opt-in not granted).")
+            return
+        }
         try {
             if (FirebaseApp.getApps(context).isNotEmpty()) {
                 firestoreInstance = FirebaseFirestore.getInstance()

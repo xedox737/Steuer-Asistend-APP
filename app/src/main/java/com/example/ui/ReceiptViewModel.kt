@@ -5508,6 +5508,14 @@ data class AiSearchUiState(
         }
     }
 
+    fun setCloudOptIn(enabled: Boolean): Boolean {
+        val active = com.example.data.FirestoreService.setOptIn(getApplication(), enabled)
+        _isCloudActive.value = active
+        _currentUser.value = if (active) com.example.data.FirestoreService.getCurrentUser() else null
+        if (active) syncWithCloud()
+        return active
+    }
+
     fun syncWithCloud() {
         if (!FirestoreService.isCloudActive()) return
         if (FirestoreService.getCurrentUser() == null) {
