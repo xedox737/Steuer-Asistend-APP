@@ -22,7 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.OfflineBackupScheduleReceiver
 import com.example.data.OfflineBackupCoordinator
@@ -72,7 +75,12 @@ class MainActivity : ComponentActivity() {
         val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
         val primaryNavigationReset by viewModel.primaryNavigationReset.collectAsStateWithLifecycle()
         var lastPrimaryGeneration by remember { mutableStateOf(primaryNavigationReset.generation) }
-        val backStack = remember { mutableStateListOf<AppScreen>() }
+        val backStack = rememberSaveable(
+            saver = listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<AppScreen>, AppScreen>(
+                save = { it.toList() },
+                restore = { it.toMutableStateList() }
+            )
+        ) { mutableStateListOf<AppScreen>() }
         var lastObservedScreen by remember { mutableStateOf(currentScreen) }
         var handlingBackNavigation by remember { mutableStateOf(false) }
 
