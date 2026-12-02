@@ -42,7 +42,7 @@ gradle assembleDebugAndroidTest --stacktrace --no-daemon
 git diff --check
 ```
 
-Relevante fokussierte Tests dürfen vorher laufen, ersetzen die Standardprüfung aber nicht.
+Relevante fokussierte Tests dürfen vorher laufen. Die Standardprüfung bleibt für FULL verbindlich. Für DOCS gilt die unten beschriebene Ausnahme.
 Der XML-Prüfer verlangt echte Methoden mit dem vollständigen Klassennamen und prüft
 Fehler/Skips. Ein `Gradle Test Run`-Klassenplatzhalter ist kein bestandener Test.
 Die Klasse erhält wegen SDK-übergreifender JNI-Zustände einen eigenen JVM-Worker;
@@ -77,3 +77,7 @@ Zusätzlich manuell prüfen:
 4. CI vollständig grün abwarten.
 5. Offene Geräte-/Cloud-Prüfgrenzen im PR nennen.
 6. Merge nur mit ausdrücklicher Freigabe, wenn der Auftrag dies verlangt.
+
+## IES-CI-Profile
+
+Der Selektor `.github/scripts/ies-ci-profile.py` klassifiziert den tatsächlichen Diff gegen die PR-Basis. Nur explizit erlaubte reguläre Markdown-Dateien ohne Löschung, Umbenennung oder Moduswechsel erlauben DOCS. DOCS prüft Diff, nichtleere UTF-8-Dokumente und Selektor-Tests; Android-Prüfungen werden ausdrücklich als nicht erforderlich/nicht ausgeführt ausgewiesen. Beide bisherigen Statusjobs bleiben vorhanden. Unbekannte Pfade, Produktcode, CI, Build, Testinfra und alle main-/manuellen Läufe bleiben FULL. Für FULL gelten sämtliche oben genannten Prüfungen. Die APK-Veröffentlichung bleibt an die vollständige main-Push-CI gebunden. Fachprofile für Android dürfen erst nach belegter Test- und Abhängigkeitszuordnung aktiviert werden. Lokal für reine DOCS-Aufgaben genügt nach Integration `git diff --check` und `python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v`; vor Integration gelten die bisherigen Regeln.
