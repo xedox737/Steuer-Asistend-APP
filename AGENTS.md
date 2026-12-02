@@ -2,6 +2,10 @@
 
 Diese Datei ist der verbindliche Kurzeinstieg. Weitere Dokumente **gezielt nach Aufgabenbezug** lesen: `docs/CODE_MAP.md` bei unklaren Dateien/Abhängigkeiten, `docs/VERIFY_CHANGES.md` für die verbindlichen Prüfungen, `docs/PROJECT_STATUS.md` nur als möglicherweise veralteten Hintergrund. Aktuellen GitHub-Stand stets selbst verifizieren.
 
+## IES-Arbeitssteuerung
+
+Klassifiziere jede Aufgabe: FAST (isoliert, ein Agent), STANDARD (normaler Bug/Feature, Reviewer bei Bedarf), CRITICAL (Datenintegrität, Backup, Migration, Finanzlogik, Sicherheit, zentrale Navigation oder CI; zusätzliche fachliche Prüfung). Bei Unsicherheit eskalieren. Für komplexe Aufgaben und Koordination `docs/ENGINEERING_SYSTEM.md` bzw. den Skill `immopilot-workflow` gezielt laden. Keine parallelen Agenten ohne unabhängige Aufgaben; keine doppelte Methodik. Prüfpflichten gemäß `docs/VERIFY_CHANGES.md` bleiben verbindlich.
+
 ## Vor jeder Änderung
 
 1. Aktuellen `main` abrufen und eigenen Branch verwenden.
@@ -37,7 +41,7 @@ Betroffene Wechselwirkungen **risikobasiert** prüfen: Navigation/Backstack, Roo
 ## Ressourcenbewusste Umsetzung und sichere Zwischenstände
 
 - Erfolgreiche Prüfungen mit Commit-/Arbeitsstand und Testumfang dokumentieren. Dieselbe unveränderte Prüfung nicht erneut ausführen, außer wenn eine relevante Codeänderung, ein konkreter Fehler-/Seiteneffekt oder eine verpflichtende Abschluss-/CI-Prüfung es erfordert.
-- Nach jeder abgeschlossenen, fachlich geprüften Teilaufgabe einen lokalen Commit auf dem eigenen Featurebranch erstellen, sofern Änderungen eindeutig zugeordnet sind. Nur eigene aufgabenbezogene Dateien stagen; fremde Änderungen nicht übernehmen. Ein lokaler Commit allein schützt nicht vor Verlust einer Cloud-Arbeitsumgebung: vor Ende einer Sitzung den nicht veröffentlichten Stand und verbleibende Risiken ausdrücklich melden. Push/PR/Merge nur nach den jeweiligen Auftrags- und Freigaberegeln.
+- Nach jeder abgeschlossenen, fachlich geprüften Teilaufgabe einen lokalen Commit auf dem eigenen Featurebranch erstellen, sofern Änderungen eindeutig zugeordnet und Commits durch den Auftrag freigegeben sind. Conventional Commits verwenden. Nur eigene aufgabenbezogene Dateien stagen; fremde Änderungen nicht übernehmen. Ein lokaler Commit allein schützt nicht vor Verlust einer Cloud-Arbeitsumgebung: vor Ende einer Sitzung den nicht veröffentlichten Stand und verbleibende Risiken ausdrücklich melden. Push/PR/Merge nur nach den jeweiligen Auftrags- und Freigaberegeln.
 - Bei wiederholter technischer Blockade nach höchstens zwei unterschiedlichen, begründeten Lösungsversuchen Ursache, Logbelege, bereits versuchte Wege und sicheren Arbeitsstand dokumentieren. Weitere Versuche nur mit neuem konkretem Ansatz; keine blinden Retry-Schleifen und keine Abschwächung von Tests oder Sicherheitsanforderungen.
 - Vor umfangreichen Zusatzanalysen den direkten Bezug zum aktuellen Arbeitsschritt prüfen. Keine auftragsfremden Optimierungen, Refactorings oder Untersuchungen ohne begründeten Bedarf.
 - Bei längeren Aufträgen den Fortschritt je Teilaufgabe und offene Punkte knapp festhalten, damit eine unterbrochene Sitzung ohne unnötige Wiederholung fortgesetzt werden kann.
