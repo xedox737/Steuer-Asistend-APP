@@ -1,26 +1,23 @@
 package com.example.api
 
-import com.example.BuildConfig
-
 /**
- * App-owned OAuth callback for the temporary Drive WebView login.
+ * OAuth callback for the temporary Drive WebView login.
  *
- * The WebView flow used to redirect to a hardcoded Firebase Auth host, which tied this app to an
- * external project. The callback now uses this app's own reverse-DNS scheme, so the redirect
- * target belongs to the app itself.
+ * The flow used to redirect to a hardcoded Firebase Auth host, which tied this app to an external
+ * project. The callback is now a fixed loopback address that the app intercepts itself: no local
+ * server is started and no external host owns the redirect.
  *
  * The exact [uri] must be registered as an authorized redirect URI for the OAuth client in the
  * Google Cloud Console; otherwise Google answers the authorization request with
  * `redirect_uri_mismatch` and the web login cannot complete.
  *
- * Verified against the authorization endpoint (02.12.2026): Google rejects custom schemes for
- * `WEB` client types outright ("Custom scheme URIs are not allowed for 'WEB' client type."), so a
- * client of type Desktop/installed app is required. The URI cannot be made to work by registering
- * it on a web client.
+ * Verified against the authorization endpoint (02.12.2026): the client is of type `WEB`, which
+ * accepts loopback URIs but rejects custom schemes outright ("Custom scheme URIs are not allowed
+ * for 'WEB' client type."), so a loopback URI is the only app-controlled option for this client.
  */
 object DriveWebAuthCallback {
-    /** Reverse-DNS callback of this app, e.g. `com.aistudio.steuerassistent.vnhqkp:/oauth2redirect`. */
-    val uri: String = BuildConfig.APPLICATION_ID + ":/oauth2redirect"
+    /** Loopback callback intercepted by the WebView before any network request is made. */
+    val uri: String = "http://localhost:53682/oauth2redirect"
 
     /** True when [url] is the redirect the authorization server returns to the app. */
     fun isCallback(url: String): Boolean = url.startsWith(uri, ignoreCase = true)
