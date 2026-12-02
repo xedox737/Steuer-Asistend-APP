@@ -249,6 +249,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import com.example.api.DriveWebAuthCallback
 import com.example.api.ExtractedReceipt
 import com.example.api.ReceiptAnalysisProvider
 import com.example.data.Receipt
@@ -6821,46 +6822,29 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
                                 settings.userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
                                 
                                 webViewClient = object : WebViewClient() {
-                                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                        super.onPageStarted(view, url, favicon)
-                                        url?.let { currentUrl ->
-                                            if (currentUrl.contains("localhost") || currentUrl.contains("firebaseapp.com") || currentUrl.contains("access_token=")) {
-                                                val fragment = currentUrl.substringAfter("#", "")
-                                                val params = fragment.split("&").associate {
-                                                    val parts = it.split("=")
-                                                    if (parts.size == 2) parts[0] to parts[1] else parts[0] to ""
-                                                }
-                                                val accessToken = params["access_token"]
-                                                if (!accessToken.isNullOrEmpty()) {
-                                                    viewModel.connectDrive(manualEmail.ifBlank { email?.takeIf(String::isNotBlank) ?: "Google-Konto (E-Mail nicht verfügbar)" }, accessToken, expiresInSeconds = params["expires_in"]?.toLongOrNull() ?: 3600L)
-                                                    showWebViewLogin = false
-                                                }
-                                            }
-                                        }
+                                    fun completeDriveLogin(url: String): Boolean {
+                                        val response = DriveWebAuthCallback.tokenResponse(url) ?: return false
+                                        viewModel.connectDrive(
+                                            manualEmail.ifBlank { email?.takeIf(String::isNotBlank) ?: "Google-Konto (E-Mail nicht verfügbar)" },
+                                            response.accessToken,
+                                            expiresInSeconds = response.expiresInSeconds ?: 3600L
+                                        )
+                                        showWebViewLogin = false
+                                        return true
                                     }
 
-                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                        val currentUrl = request?.url?.toString() ?: ""
-                                        if (currentUrl.contains("localhost") || currentUrl.contains("firebaseapp.com") || currentUrl.contains("access_token=")) {
-                                            val fragment = currentUrl.substringAfter("#", "")
-                                            val params = fragment.split("&").associate {
-                                                val parts = it.split("=")
-                                                if (parts.size == 2) parts[0] to parts[1] else parts[0] to ""
-                                            }
-                                            val accessToken = params["access_token"]
-                                            if (!accessToken.isNullOrEmpty()) {
-                                                viewModel.connectDrive(manualEmail.ifBlank { email?.takeIf(String::isNotBlank) ?: "Google-Konto (E-Mail nicht verfügbar)" }, accessToken, expiresInSeconds = params["expires_in"]?.toLongOrNull() ?: 3600L)
-                                                showWebViewLogin = false
-                                                return true
-                                            }
-                                        }
-                                        return false
+                                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        url?.let { completeDriveLogin(it) }
                                     }
+
+                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                                        request?.url?.toString()?.let { completeDriveLogin(it) } ?: false
                                 }
                                 
                                 val authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" +
                                         "client_id=262346512049-tks9rgpsc7qe27hn5l80rmqdu4obbkai.apps.googleusercontent.com" +
-                                        "&redirect_uri=https://gen-lang-client-0729558537.firebaseapp.com/__/auth/handler" +
+                                        "&redirect_uri=" + Uri.encode(DriveWebAuthCallback.uri) +
                                         "&response_type=token" +
                                         "&scope=https://www.googleapis.com/auth/drive.file" +
                                         "&prompt=consent"
