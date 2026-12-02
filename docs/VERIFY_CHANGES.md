@@ -42,7 +42,7 @@ gradle assembleDebugAndroidTest --stacktrace --no-daemon
 git diff --check
 ```
 
-Relevante fokussierte Tests dürfen vorher laufen. Die Standardprüfung bleibt für FULL verbindlich. Für DOCS gilt die unten beschriebene Ausnahme.
+Relevante fokussierte Tests dürfen vorher laufen. Die Standardprüfung bleibt für FULL verbindlich. Für DOCS und ENGINEERING gelten die unten beschriebenen Ausnahmen.
 Der XML-Prüfer verlangt echte Methoden mit dem vollständigen Klassennamen und prüft
 Fehler/Skips. Ein `Gradle Test Run`-Klassenplatzhalter ist kein bestandener Test.
 Die Klasse erhält wegen SDK-übergreifender JNI-Zustände einen eigenen JVM-Worker;
@@ -80,4 +80,14 @@ Zusätzlich manuell prüfen:
 
 ## IES-CI-Profile
 
-Der Selektor `.github/scripts/ies-ci-profile.py` klassifiziert den tatsächlichen Diff gegen die PR-Basis. Nur explizit erlaubte reguläre Markdown-Dateien ohne Löschung, Umbenennung oder Moduswechsel erlauben DOCS. DOCS prüft Diff, nichtleere UTF-8-Dokumente und Selektor-Tests; Android-Prüfungen werden ausdrücklich als nicht erforderlich/nicht ausgeführt ausgewiesen. Beide bisherigen Statusjobs bleiben vorhanden. Unbekannte Pfade, Produktcode, CI, Build, Testinfra und alle main-/manuellen Läufe bleiben FULL. Für FULL gelten sämtliche oben genannten Prüfungen. Die APK-Veröffentlichung bleibt an die vollständige main-Push-CI gebunden. Fachprofile für Android dürfen erst nach belegter Test- und Abhängigkeitszuordnung aktiviert werden. Lokal für reine DOCS-Aufgaben genügt nach Integration `git diff --check` und `python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v`; vor Integration gelten die bisherigen Regeln.
+Der Selektor `.github/scripts/ies-ci-profile.py` aus dem **vertrauenswürdigen PR-Basiscommit** klassifiziert den tatsächlichen Diff. Die Basis muss Vorfahr von HEAD sein. Nur explizit erlaubte reguläre UTF-8-Dateien (A/M, Modus 100644) ohne Löschung, Umbenennung oder Moduswechsel erlauben ein reduziertes Profil. Fehler, unbekannte Pfade oder unklare Auswirkungen ergeben FULL.
+
+| Profil | Zulässige Änderungen | Prüfungen im PR |
+|---|---|---|
+| DOCS | Markdown-Allowlist im Selektor | Diff, nichtleere UTF-8-Dateien, Selektor-Tests |
+| ENGINEERING | Nur `.github/scripts/ies-tools.py`, `.github/scripts/tests/test_ies_tools.py` und ggf. erlaubte DOCS-Dateien | Diff, nichtleere UTF-8-Dateien, sämtliche Python-Tests unter `.github/scripts/tests` |
+| FULL | Produktcode, Android-Tests, Selektor und seine Tests, Workflow, CI-Sicherheits-/Nachweisskripte, Build, Signierung, unbekannte Dateien; alle main-/manuellen Läufe | Vollständige Standardprüfung und verpflichtende CI-Checks |
+
+Beide bisherigen Statusjobs bleiben vorhanden. Bei DOCS und ENGINEERING wird der Android-Teil ausdrücklich als nicht erforderlich/nicht ausgeführt ausgewiesen, nicht als bestandener Android-Test. Die APK-Veröffentlichung bleibt an die vollständige main-Push-CI für exakt denselben SHA gebunden.
+
+Lokal genügt nach Integration für DOCS `git diff --check` plus `python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v`; für ENGINEERING zusätzlich bzw. anstelle des Selektor-Einzellaufs die vollständige Python-Suite `python3 -B -m unittest discover -s .github/scripts/tests -v`. Die erstmalige Integration, Änderungen am Selektor und am Workflow laufen weiterhin FULL. Android-Fachprofile erst nach nachgewiesener Test- und Abhängigkeitszuordnung sowie Vergleich gegen FULL aktivieren; die Kandidateninventur steht in `docs/IES_EVIDENCE.md`. Keine historischen Sicherheitsprüfungen entfernen, nur weil sie alt sind.

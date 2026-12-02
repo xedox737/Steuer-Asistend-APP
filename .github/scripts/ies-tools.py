@@ -3,30 +3,43 @@
 import argparse
 import json
 import pathlib
-import re
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def index(query, limit):
-    result = subprocess.run(
-        ['git', 'grep', '-n', '-I', '-F', '-e', query, '--', 'app/src'],
-        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if result.returncode not in (0, 1):
-        raise RuntimeError(result.stderr)
-    lines = result.stdout.splitlines()
-    return {'matches': len(lines), 'results': lines[:limit]}
+    results = []
+    matches = 0
+    # Keep only the requested lines in memory, but count all literal matches.
+    # A separate stderr file avoids blocking when stdout and stderr fill together.
+    with tempfile.TemporaryFile(mode='w+t', encoding='utf-8') as errors:
+        with subprocess.Popen(
+                ['git', 'grep', '-n', '-I', '-F', '-e', query, '--', 'app/src'],
+                cwd=ROOT, stdout=subprocess.PIPE, stderr=errors, text=True) as process:
+            for line in process.stdout:
+                matches += 1
+                if len(results) < limit:
+                    results.append(line.rstrip('\r\n'))
+            if process.wait() not in (0, 1):
+                errors.seek(0)
+                raise RuntimeError(errors.read())
+    return {'matches': matches, 'results': results}
 
 
 def reports(folder):
     files = sorted(pathlib.Path(folder).rglob('TEST-*.xml'))
-    totals = dict(files=len(files), tests=0, failures=0, errors=0, skipped=0)
+    totals = dict(files=len(files), tests=0, failures=0, errors=0, skipped=0, placeholders=0)
     problems = []
     for path in files:
         for case in ET.parse(path).iter('testcase'):
-            totals['tests'] += 1
+            if case.get('classname', '').startswith('Gradle Test Run '):
+                totals['placeholders'] += 1
+                problems.append({'class': case.get('classname'), 'test': case.get('name'), 'status': 'placeholder'})
+            else:
+                totals['tests'] += 1
             for tag, key in [('failure', 'failures'), ('error', 'errors'), ('skipped', 'skipped')]:
                 if case.find(tag) is not None:
                     totals[key] += 1
@@ -59,7 +72,8 @@ def main():
     else:
         result = route(args.mode)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    if args.command == 'reports' and (not result['tests'] or result['failures'] or result['errors'] or result['skipped']):
+    if args.command == 'reports' and (not result['tests'] or result['failures'] or result['errors']
+                                      or result['skipped'] or result['placeholders']):
         raise SystemExit(1)
 
 

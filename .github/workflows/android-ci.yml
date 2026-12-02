@@ -45,20 +45,20 @@ jobs:
           if [[ "$CI_EVENT" == pull_request && "$CI_BASE" =~ ^[0-9a-f]{40}$ ]]; then
             if git show "$CI_BASE:.github/scripts/ies-ci-profile.py" > "$RUNNER_TEMP/ies-ci-profile.py"; then
               candidate=$(python3 "$RUNNER_TEMP/ies-ci-profile.py" --event "$CI_EVENT" --base "$CI_BASE") || candidate=FULL
-              if [[ "$candidate" == DOCS ]]; then profile=DOCS; fi
+              if [[ "$candidate" == DOCS || "$candidate" == ENGINEERING ]]; then profile=$candidate; fi
             fi
           fi
           echo "profile=$profile" >> "$GITHUB_OUTPUT"
           echo "IES profile: $profile (main and release remain FULL)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Validate documentation-only changes
-        if: steps.ies-profile.outputs.profile == 'DOCS'
+      - name: Validate reduced CI profile
+        if: steps.ies-profile.outputs.profile == 'DOCS' || steps.ies-profile.outputs.profile == 'ENGINEERING'
         env:
           CI_BASE: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ steps.ies-profile.outputs.profile }}
         run: |
           set -euo pipefail
           git diff --check "$CI_BASE" HEAD
-          python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v
           python3 - <<'PY'
           import pathlib, subprocess
           paths = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", __import__("os").environ["CI_BASE"], "HEAD"])
@@ -66,9 +66,14 @@ jobs:
               if name:
                   path = pathlib.Path(name.decode("utf-8"))
                   if not path.read_text(encoding="utf-8").strip():
-                      raise SystemExit(f"Empty documentation: {path}")
+                      raise SystemExit(f"Empty file in reduced CI profile: {path}")
           PY
-          echo "Documentation validation passed; Android tests NOT REQUIRED / NOT RUN for this PR." >> "$GITHUB_STEP_SUMMARY"
+          case "$PROFILE" in
+            DOCS) python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v ;;
+            ENGINEERING) python3 -B -m unittest discover -s .github/scripts/tests -v ;;
+            *) echo "Invalid reduced CI profile" >&2; exit 1 ;;
+          esac
+          echo "$PROFILE validation passed; Android tests NOT REQUIRED / NOT RUN for this PR." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate backup-only PR scope
         if: steps.ies-profile.outputs.profile == 'FULL' && (github.event_name == 'pull_request' && github.event.pull_request.number == 184 && github.head_ref == 'feat/local-full-backup')
@@ -283,7 +288,7 @@ jobs:
         run: |
           case "$PROFILE" in
             FULL) ;;
-            DOCS) echo "Android emulator NOT REQUIRED / NOT RUN for documentation-only PR." >> "$GITHUB_STEP_SUMMARY" ;;
+            DOCS|ENGINEERING) echo "Android emulator NOT REQUIRED / NOT RUN for $PROFILE PR." >> "$GITHUB_STEP_SUMMARY" ;;
             *) echo "Invalid CI profile" >&2; exit 1 ;;
           esac
 
