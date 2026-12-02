@@ -53,7 +53,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
 import com.example.data.DriveAuthorizationRequired
 import com.example.data.DriveConnectionFailure
-import com.example.data.FirestoreService
 
 enum class AppScreen {
     DASHBOARD,
@@ -488,14 +487,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val _wohneinheitenStatus = MutableStateFlow<List<WohneinheitStatus>>(emptyList())
     val wohneinheitenStatus: StateFlow<List<WohneinheitStatus>> = _wohneinheitenStatus.asStateFlow()
 
-    // Firestore Cloud Sync State
-    private val _isCloudActive = MutableStateFlow(false)
-    val isCloudActive: StateFlow<Boolean> = _isCloudActive.asStateFlow()
-
-    // Firebase Auth State
-    private val _currentUser = MutableStateFlow<com.google.firebase.auth.FirebaseUser?>(null)
-    val currentUser: StateFlow<com.google.firebase.auth.FirebaseUser?> = _currentUser.asStateFlow()
-
     // All receipts
     val receipts: StateFlow<List<Receipt>> = repository.allReceipts
         .stateIn(
@@ -780,11 +771,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         )
 
     init {
-        // Initialize Firestore
-        FirestoreService.initialize(application)
-        _isCloudActive.value = FirestoreService.isCloudActive()
-        _currentUser.value = FirestoreService.getCurrentUser()
-
         // Automatically connect to Google Drive on app launch
         val isExplicitlyDisconnected = sharedPrefs.getBoolean("user_disconnected", false)
         val savedEmail = sharedPrefs.getString("connected_email", null)?.takeIf { it.isNotBlank() }
@@ -814,9 +800,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
-
-        // Sync with Firestore Cloud
-        syncWithCloud()
 
         // Automatically trigger Google Drive sync on app call/startup
         if (_isDriveConnected.value && _autoDriveBackup.value) {
@@ -1167,12 +1150,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             }
             if (propertyMetadata.value?.propertyId == targetProperty.propertyId) {
                 _wohneinheitenStatus.value = getWohneinheitenForProperty(structuredProperty)
-            }
-
-            if (FirestoreService.isCloudActive()) {
-                com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
-                    FirestoreService.saveWohneinheit(updated.copy(unitId = stableId), targetProperty.propertyId)
-                }
             }
 
             if (_isDriveConnected.value && _autoDriveBackup.value && propertyMetadata.value?.propertyId == targetProperty.propertyId) {
@@ -4834,9 +4811,6 @@ data class AiSearchUiState(
                 val proposed = persisted.copy(beschreibung = candidate.newDescription)
                 val receiptToSave = com.example.data.DatevApprovalInvalidationPolicy.apply(persisted, proposed)
                 repository.insert(receiptToSave)
-                if (FirestoreService.isCloudActive()) {
-                    FirestoreService.saveReceipt(receiptToSave)
-                }
                 if (_isDriveConnected.value && _autoDriveBackup.value) {
                     runCatching { uploadReceiptToDriveInternal(receiptToSave) }
                         .onFailure { DiagnosticLog.w("ReceiptViewModel", "Korrigierte Beschreibung konnte nicht sofort nach Drive synchronisiert werden") }
@@ -5064,10 +5038,6 @@ data class AiSearchUiState(
                 }
             }
 
-            if (FirestoreService.isCloudActive()) {
-                FirestoreService.saveReceipt(savedReceipt)
-            }
-            
             // Auto drive backup if enabled
             if (_isDriveConnected.value && _autoDriveBackup.value) {
                 uploadReceiptToDriveInternal(savedReceipt)
@@ -5123,10 +5093,6 @@ data class AiSearchUiState(
 
             repository.insert(receiptToSave)
 
-            if (FirestoreService.isCloudActive()) {
-                FirestoreService.saveReceipt(receiptToSave)
-            }
-            
             // Auto drive backup if enabled
             if (_isDriveConnected.value && _autoDriveBackup.value && !receiptToSave.isArchivedToDrive) {
                 uploadReceiptToDriveInternal(receiptToSave)
@@ -5138,10 +5104,6 @@ data class AiSearchUiState(
     fun insertReceiptQuietly(receipt: Receipt) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             repository.insert(receipt)
-
-            if (FirestoreService.isCloudActive()) {
-                FirestoreService.saveReceipt(receipt)
-            }
         }
     }
 
@@ -5216,9 +5178,6 @@ data class AiSearchUiState(
                     deletionId = deletionUuid,
                     reason = reason
                 )
-                if (FirestoreService.isCloudActive()) {
-                    FirestoreService.deleteReceipt(id)
-                }
             } else {
                 try {
                     val token = getValidToken(email!!)
@@ -5235,9 +5194,6 @@ data class AiSearchUiState(
                         deletedBy = deletedBy,
                         deletionReason = reason
                     )
-                    if (FirestoreService.isCloudActive()) {
-                        FirestoreService.deleteReceipt(id)
-                    }
                 } catch (e: Exception) {
                     DiagnosticLog.e("ReceiptViewModel", "Error deleting receipt with sync, fallback to offline pending")
                     val now = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
@@ -5496,109 +5452,6 @@ data class AiSearchUiState(
             _isMatchingBankStatement.value = false
             _bankStatementResetVersion.value += 1
         }
-    }
-
-    @Synchronized
-    private fun publishFirestoreStatus(message: String) {
-        // Firebase's independent startup/login must not overwrite Drive auth/init/sync status.
-        if (_googleAccountEmail.value.isNullOrBlank() && !sharedPrefs.getBoolean("user_disconnected", false)) {
-            _driveSyncStatus.value = message
-        }
-    }
-
-    fun syncWithCloud() {
-        if (!FirestoreService.isCloudActive()) return
-        if (FirestoreService.getCurrentUser() == null) {
-            publishFirestoreStatus("Cloud-Modus lokal: Bitte anmelden, um Daten zu sichern.")
-            return
-        }
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
-            publishFirestoreStatus("Synchronisiere mit Firestore...")
-            try {
-                // 1. Sync Wohneinheiten
-                val property = propertyMetadata.value ?: error("Bitte zuerst eine Immobilie auswählen.")
-                val localUnits = getWohneinheitenForProperty(property)
-                check(unitIdentityError(property) == null) { com.example.data.UnitIdentity.ERROR }
-                val remoteUnits = FirestoreService.getWohneinheiten(property.propertyId)
-                if (!remoteUnits.isNullOrEmpty()) {
-                    val resolved = remoteUnits.map { remote ->
-                        com.example.data.NumericWriteBoundary.float(remote.kaltmiete)
-                        com.example.data.NumericWriteBoundary.float(remote.wohnflaeche)
-                        val local = if (remote.unitId.isNotBlank()) localUnits.singleOrNull { it.unitId == remote.unitId }
-                            else localUnits.singleOrNull { it.name == remote.name }
-                        check(local != null) { com.example.data.UnitIdentity.ERROR }
-                        remote.copy(unitId = local.unitId, name = local.name)
-                    }
-                    check(resolved.map { it.unitId }.distinct().size == resolved.size) { com.example.data.UnitIdentity.ERROR }
-                    resolved.forEach { updateWohneinheitForProperty(it, property) }
-                    _wohneinheitenStatus.value = getWohneinheitenForProperty(property)
-                } else {
-                    localUnits.forEach { FirestoreService.saveWohneinheit(it, property.propertyId) }
-                }
-
-                // 2. Sync Receipts
-                val remoteReceipts = FirestoreService.getReceipts()
-                if (remoteReceipts != null) {
-                    val localReceipts = repository.allReceipts.first()
-                    // Insert remote receipts into local DB
-                    if (remoteReceipts.isNotEmpty()) {
-                        repository.insertAll(remoteReceipts)
-                        DiagnosticLog.i("ReceiptViewModel", "Belege aus Firestore geladen.")
-                    }
-                    
-                    // Upload local receipts to Firestore if they don't exist in remote
-                    val remoteIds = remoteReceipts.map { it.id }.toSet()
-                    localReceipts.forEach { r ->
-                        if (!remoteIds.contains(r.id)) {
-                            FirestoreService.saveReceipt(r)
-                        }
-                    }
-                }
-                publishFirestoreStatus("Firestore-Synchronisierung erfolgreich!")
-            } catch (e: Exception) {
-                DiagnosticLog.e("ReceiptViewModel", "Firestore sync error")
-                publishFirestoreStatus("Fehler bei Firestore-Synchronisierung.")
-            }
-        }
-    }
-
-    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val user = FirestoreService.signIn(email, password)
-                if (user != null) {
-                    _currentUser.value = user
-                    syncWithCloud()
-                    onSuccess()
-                } else {
-                    onError("Anmeldung fehlgeschlagen.")
-                }
-            } catch (e: Exception) {
-                onError(e.localizedMessage ?: "Fehler bei der Anmeldung.")
-            }
-        }
-    }
-
-    fun signUpWithEmail(email: String, password: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val user = FirestoreService.signUp(email, password)
-                if (user != null) {
-                    _currentUser.value = user
-                    syncWithCloud()
-                    onSuccess()
-                } else {
-                    onError("Registrierung fehlgeschlagen.")
-                }
-            } catch (e: Exception) {
-                onError(e.localizedMessage ?: "Fehler bei der Registrierung.")
-            }
-        }
-    }
-
-    fun signOutUser() {
-        FirestoreService.signOut()
-        _currentUser.value = null
     }
 
     // --- 5 AI FEATURE EXECUTION METHODS ---

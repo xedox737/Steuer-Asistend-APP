@@ -232,11 +232,6 @@ class Phase10AIdentityTest {
         assertNotNull(UnitIdentity.read(malformed, propertyId, prefs).error)
         assertTrue(vm.getWohneinheitenForProperty(property.copy(wohneinheiten = malformed)).isEmpty())
     }
-    @Test fun firestoreDocumentKeyUsesPropertyAndStableUnitIdInsteadOfRenameableName() {
-        assertNotEquals(FirestoreService.unitDocumentKey("P|U", "X"), FirestoreService.unitDocumentKey("P", "U|X"))
-        assertNotEquals(FirestoreService.unitDocumentKey("P1", "U1"), FirestoreService.unitDocumentKey("P2", "U1"))
-        assertNotEquals(FirestoreService.unitDocumentKey("P1", "U1"), FirestoreService.unitDocumentKey("P1", "U2"))
-    }
     @Test fun stableReceiptIdentityWinsOverRenamedOrMisleadingLabels() {
         val units = vm.getWohneinheitenForProperty(property)
         val old = Receipt(1010, "Handel", "2026-10-01", "", 119.0, "Werbungskosten", "Reparatur", "4801", "Reparatur",

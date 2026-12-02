@@ -516,16 +516,14 @@ Gemischte und technische Preference-Wege sind ausdrücklich zu unterscheiden:
 | data/OfflineBackupService.kt / prepareExport, create, inspect, Prepared.close; data/OfflineBackupResolver.kt / copy; ui/OfflineBackupFeature.kt / Pickerablauf | eigene Archiv-/Import-/Original-Staging-Dateien und Zielkopie | eigene Operationskennung/Ownership, kein fachlicher Writer-Gate-Nachweis durch diese Dateien |
 | data/DrivePendingWrites.kt / rememberOriginalChange, rememberBackupOriginalChange, rememberReceiptIndexPending, rememberJsonBaseline, creation, completed* | atomare lokale Drive-Vorgangsdateien | LOCAL_ONLY; aus fachlichem Snapshot ausschließen, aktive Sync-Operation über REMOTE berücksichtigen |
 
-### Weitere aktive Synchronisation: Firestore
+### Entfallen: Firestore-Synchronisation
 
-`ReceiptViewModel.syncWithCloud` importiert Firestore-Belege über
-`ReceiptRepository.insertAll` und Einheiten über `updateWohneinheitForProperty`.
-Andere ViewModel-Schreibpfade rufen `FirestoreService.saveReceipt`,
-`deleteReceipt` und `saveWohneinheit` auf. Das sind tatsächlich vorhandene
-Schreibwege, keine Freigabe einer neuen Cloud-Funktion. Die eingehenden Änderungen
-müssen DB/PREF durchlaufen. Beim Restore müssen zusätzlich bereits gestartete
-Firestore-Schreibfolgen unterbrochen/abgewartet und neue Folgen gesperrt werden;
-ein ausschließlich auf Drive begrenzter Wartungsmodus wäre unvollständig.
+Der frühere Firestore-Pfad (`FirestoreService`, `ReceiptViewModel.syncWithCloud`,
+Login-Dialog) stammte aus dem AI-Studio-Gerüst, lief ohne echte Firebase-Konfiguration
+mit einer Platzhalter-`FirebaseOptions` und schrieb lediglich Statusmeldungen in das
+Drive-Statusfeld. Er ist vollständig entfernt.
+Damit ist Google Drive die einzige aktive Remote-Synchronisation; Restore-Gates
+müssen keine Firestore-Schreibfolgen mehr unterbrechen.
 
 ### Noch zu schließende Nachweise vor Produktivcode des Snapshot-Gates
 
