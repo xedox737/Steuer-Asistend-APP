@@ -2,6 +2,10 @@
 
 Diese Datei ist der verbindliche Kurzeinstieg. Weitere Dokumente **gezielt nach Aufgabenbezug** lesen: `docs/CODE_MAP.md` bei unklaren Dateien/Abhängigkeiten, `docs/VERIFY_CHANGES.md` für die verbindlichen Prüfungen, `docs/PROJECT_STATUS.md` nur als möglicherweise veralteten Hintergrund. Aktuellen GitHub-Stand stets selbst verifizieren.
 
+## IES-Arbeitssteuerung
+
+Klassifiziere jede Aufgabe: FAST (isoliert, ein Agent), STANDARD (normaler Bug/Feature, Reviewer bei Bedarf), CRITICAL (Datenintegrität, Backup, Migration, Finanzlogik, Sicherheit, zentrale Navigation oder CI; zusätzliche fachliche Prüfung). Bei Unsicherheit eskalieren. Für komplexe Aufgaben und Koordination `docs/ENGINEERING_SYSTEM.md` bzw. den Skill `immopilot-workflow` gezielt laden. Keine parallelen Agenten ohne unabhängige Aufgaben; keine doppelte Methodik. Prüfpflichten gemäß `docs/VERIFY_CHANGES.md` bleiben verbindlich.
+
 ## Vor jeder Änderung
 
 1. Aktuellen `main` abrufen und eigenen Branch verwenden.
@@ -37,14 +41,14 @@ Betroffene Wechselwirkungen **risikobasiert** prüfen: Navigation/Backstack, Roo
 ## Ressourcenbewusste Umsetzung und sichere Zwischenstände
 
 - Erfolgreiche Prüfungen mit Commit-/Arbeitsstand und Testumfang dokumentieren. Dieselbe unveränderte Prüfung nicht erneut ausführen, außer wenn eine relevante Codeänderung, ein konkreter Fehler-/Seiteneffekt oder eine verpflichtende Abschluss-/CI-Prüfung es erfordert.
-- Nach jeder abgeschlossenen, fachlich geprüften Teilaufgabe einen lokalen Commit auf dem eigenen Featurebranch erstellen, sofern Änderungen eindeutig zugeordnet sind. Nur eigene aufgabenbezogene Dateien stagen; fremde Änderungen nicht übernehmen. Ein lokaler Commit allein schützt nicht vor Verlust einer Cloud-Arbeitsumgebung: vor Ende einer Sitzung den nicht veröffentlichten Stand und verbleibende Risiken ausdrücklich melden. Push/PR/Merge nur nach den jeweiligen Auftrags- und Freigaberegeln.
+- Nach jeder abgeschlossenen, fachlich geprüften Teilaufgabe einen lokalen Commit auf dem eigenen Featurebranch erstellen, sofern Änderungen eindeutig zugeordnet und Commits durch den Auftrag freigegeben sind. Conventional Commits verwenden. Nur eigene aufgabenbezogene Dateien stagen; fremde Änderungen nicht übernehmen. Ein lokaler Commit allein schützt nicht vor Verlust einer Cloud-Arbeitsumgebung: vor Ende einer Sitzung den nicht veröffentlichten Stand und verbleibende Risiken ausdrücklich melden. Push/PR/Merge nur nach den jeweiligen Auftrags- und Freigaberegeln.
 - Bei wiederholter technischer Blockade nach höchstens zwei unterschiedlichen, begründeten Lösungsversuchen Ursache, Logbelege, bereits versuchte Wege und sicheren Arbeitsstand dokumentieren. Weitere Versuche nur mit neuem konkretem Ansatz; keine blinden Retry-Schleifen und keine Abschwächung von Tests oder Sicherheitsanforderungen.
 - Vor umfangreichen Zusatzanalysen den direkten Bezug zum aktuellen Arbeitsschritt prüfen. Keine auftragsfremden Optimierungen, Refactorings oder Untersuchungen ohne begründeten Bedarf.
 - Bei längeren Aufträgen den Fortschritt je Teilaufgabe und offene Punkte knapp festhalten, damit eine unterbrochene Sitzung ohne unnötige Wiederholung fortgesetzt werden kann.
 
 ## Fertig-Kriterium
 
-Eine Änderung ist erst fertig, wenn relevante Tests, `lintDebug`, `assembleDebug` und `git diff --check` erfolgreich sind oder ein konkreter externer Prüfgrund dokumentiert ist. Keine Tests deaktivieren oder Fehler verstecken.
+Eine Änderung ist erst fertig, wenn die laut `docs/VERIFY_CHANGES.md` für das ermittelte CI-Profil erforderlichen Prüfungen erfolgreich sind. Für FULL gelten insbesondere relevante Tests, `lintDebug`, `assembleDebug` und `git diff --check`. Externe Prüfgrenzen ausdrücklich dokumentieren; sie gelten nicht als bestandene Tests. Keine Tests deaktivieren oder Fehler verstecken.
 
 ## Vorbereitung für eine spätere kommerzielle Webversion
 
@@ -56,7 +60,7 @@ von Compose trennen und Datenmodelle für spätere versionierte API-Verträge na
 
 ## Verbindliche CI-Prüfstrategie (vor Push und Merge)
 
-1. **Vor dem Push lokal prüfen:** `git diff --check`, Kotlin-Kompilierung und gezielt betroffene Tests; soweit in der Arbeitsumgebung verfügbar außerdem `lintDebug`, `testDebugUnitTest` und `assembleDebug`. Bekannte Kompilier-, Lint- und Unit-Testfehler **vor** dem GitHub-Push beheben.
+1. **Vor dem Push lokal prüfen:** Profil gemäß `docs/VERIFY_CHANGES.md` bestimmen; bei DOCS oder ENGINEERING ausschließlich die dort genannten Prüfungen, bei FULL `git diff --check`, Kotlin-Kompilierung und gezielt betroffene Tests; soweit in der Arbeitsumgebung verfügbar außerdem `lintDebug`, `testDebugUnitTest` und `assembleDebug`. Bekannte Kompilier-, Lint- und Unit-Testfehler **vor** dem GitHub-Push beheben.
 2. **Fachliche Regressionen gezielt prüfen:** Insbesondere stabile Objekt-/Einheiten-IDs, Mietverläufe, Persistenz, Room, Navigation, Bank, AfA, Fahrtenbuch, DATEV sowie Backup/Restore. Historische Werte nicht allein für grüne Assertions umschreiben.
 3. **Emulator auf GitHub:** Fehlt der Codex-Sandbox `/dev/kvm`, Android-Instrumentation über GitHub Actions mit KVM ausführen. Nicht ausgeführte Emulatortests niemals als lokal bestanden melden.
 4. **Läufe auswerten statt überholen:** Nach dem Push die Ergebnisse von `verify` und `android-emulator-e2e` abwarten, soweit sie für die aktuelle Fehlerdiagnose relevant sind. Keine neuen Commits erzeugen, die aussagekräftige Emulatorläufe unnötig per Concurrency abbrechen. Ausnahme: Ein eindeutig erkannter Fehler macht den alten Lauf obsolet; das dokumentieren.

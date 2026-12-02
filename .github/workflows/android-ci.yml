@@ -18,6 +18,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      profile: ${{ steps.ies-profile.outputs.profile }}
     env:
       RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
       RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -30,8 +32,51 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select conservative CI profile
+        id: ies-profile
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          profile=FULL
+          # Trust the base revision's selector, not a PR's edited selector.
+          # The first integration PR and all non-PR runs intentionally remain FULL.
+          if [[ "$CI_EVENT" == pull_request && "$CI_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            if git show "$CI_BASE:.github/scripts/ies-ci-profile.py" > "$RUNNER_TEMP/ies-ci-profile.py"; then
+              candidate=$(python3 "$RUNNER_TEMP/ies-ci-profile.py" --event "$CI_EVENT" --base "$CI_BASE") || candidate=FULL
+              if [[ "$candidate" == DOCS || "$candidate" == ENGINEERING ]]; then profile=$candidate; fi
+            fi
+          fi
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+          echo "IES profile: $profile (main and release remain FULL)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate reduced CI profile
+        if: steps.ies-profile.outputs.profile == 'DOCS' || steps.ies-profile.outputs.profile == 'ENGINEERING'
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          PROFILE: ${{ steps.ies-profile.outputs.profile }}
+        run: |
+          set -euo pipefail
+          git diff --check "$CI_BASE" HEAD
+          python3 - <<'PY'
+          import pathlib, subprocess
+          paths = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", __import__("os").environ["CI_BASE"], "HEAD"])
+          for name in paths.split(b"\0"):
+              if name:
+                  path = pathlib.Path(name.decode("utf-8"))
+                  if not path.read_text(encoding="utf-8").strip():
+                      raise SystemExit(f"Empty file in reduced CI profile: {path}")
+          PY
+          case "$PROFILE" in
+            DOCS) python3 -B -m unittest discover -s .github/scripts/tests -p test_ies_ci_profile.py -v ;;
+            ENGINEERING) python3 -B -m unittest discover -s .github/scripts/tests -v ;;
+            *) echo "Invalid reduced CI profile" >&2; exit 1 ;;
+          esac
+          echo "$PROFILE validation passed; Android tests NOT REQUIRED / NOT RUN for this PR." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Validate backup-only PR scope
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/local-full-backup'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (github.event_name == 'pull_request' && github.event.pull_request.number == 184 && github.head_ref == 'feat/local-full-backup')
         env:
           BACKUP_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -40,17 +85,20 @@ jobs:
 
 
       - name: Set up Java 17
+        if: steps.ies-profile.outputs.profile == 'FULL'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 9.3.1
+        if: steps.ies-profile.outputs.profile == 'FULL'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
       - name: Verify project files
+        if: steps.ies-profile.outputs.profile == 'FULL'
         run: |
           test -f settings.gradle.kts
           test -f build.gradle.kts
@@ -61,6 +109,7 @@ jobs:
       # Configure PRODUCTION_DEBUG_KEYSTORE_BASE64 with the persistent debug.keystore bytes
       # (store/key password: android; alias: androiddebugkey).
       - name: Prepare product debug signing identity
+        if: steps.ies-profile.outputs.profile == 'FULL'
         env:
           PRODUCTION_DEBUG_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_DEBUG_KEYSTORE_BASE64 }}
           PRODUCTION_DEBUG_SHA1: ${{ vars.PRODUCTION_DEBUG_SHA1 }}
@@ -84,20 +133,22 @@ jobs:
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
 
       - name: Test backup method evidence parser
-        if: env.IMMO_BACKUP_PROFILE == 'true'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE == 'true')
         run: python3 -B -m unittest discover -s .github/scripts/tests -p test_backup_ci.py
 
       - name: Test public APK certificate evidence parser
-        if: env.IMMO_BACKUP_PROFILE != 'true'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 -m unittest discover -s .github/scripts/tests -v
 
       - name: Run lint
+        if: steps.ies-profile.outputs.profile == 'FULL'
         timeout-minutes: 10
         run: gradle lintDebug --stacktrace --no-daemon
 
       # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
       # lint, release and the emulator job keep the existing Java 17 runtime.
       - name: Set up Java 21 for Robolectric
+        if: steps.ies-profile.outputs.profile == 'FULL'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -105,18 +156,19 @@ jobs:
 
       # Cold compilation must not consume the test execution budget.
       - name: Compile unit test sources
+        if: steps.ies-profile.outputs.profile == 'FULL'
         timeout-minutes: 10
         run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
 
       # Each class now gets an isolated JVM; allow for measured startup work,
       # rather than masking an individual test failure or adding retries.
       - name: Run unit tests
-        if: env.IMMO_BACKUP_PROFILE != 'true'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         timeout-minutes: 20
         run: gradle testDebugUnitTest -Proborazzi.test.record=true --stacktrace --no-daemon
 
       - name: Run scoped backup JVM tests
-        if: env.IMMO_BACKUP_PROFILE == 'true'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE == 'true')
         run: |
           classes=$(python3 .github/scripts/backup-ci.py classes test)
           args=()
@@ -124,60 +176,63 @@ jobs:
           gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true --max-workers=1 --stacktrace --no-daemon
 
       - name: Verify actual backup JVM methods
-        if: always() && env.IMMO_BACKUP_PROFILE == 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE == 'true')
         run: python3 .github/scripts/backup-ci.py verify test app/build/test-results/testDebugUnitTest
 
       - name: Verify actual test method execution
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/verify-test-execution.py
 
       - name: Verify saved Phase 10B portfolio evidence
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase10b-audit-evidence.py app/build app/build/reports/phase10b/audit-evidence.json
 
       - name: Verify repaired Drive portfolio contracts and actual methods
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/e11a-verify-repair.py
 
       - name: Verify actual Issue 145 initialization regression execution
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase11b-verify-initialization.py
 
       - name: Verify actual Issue 148 connection regression execution
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase11c-verify-connection.py
 
       - name: Verify actual Phase11D native auth and consent regression execution
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase11d-verify-auth.py
 
       - name: Preserve synthetic Phase 10B evidence
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && steps.ies-profile.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase10b-evidence.py
 
       - name: Restore Java 17 for Android builds
+        if: steps.ies-profile.outputs.profile == 'FULL'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Build debug APK
+        if: steps.ies-profile.outputs.profile == 'FULL'
         timeout-minutes: 10
         run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Verify actual APK identity and provider authorities
+        if: steps.ies-profile.outputs.profile == 'FULL'
         run: python3 .github/scripts/e11a-inspect-apk.py app/build/outputs/apk/debug/app-debug.apk --package com.aistudio.steuerassistent.vnhqkp
 
       - name: Verify built persistent product certificate
-        if: env.STABLE_PRODUCT_DEBUG_SIGNING == 'true'
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.STABLE_PRODUCT_DEBUG_SIGNING == 'true')
         run: python3 .github/scripts/verify-product-update-identity.py
 
       - name: Prepare release keystore
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != '')
         run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
 
       - name: Build signed release APK
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
+        if: steps.ies-profile.outputs.profile == 'FULL' && (env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != '')
         timeout-minutes: 10
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
@@ -187,7 +242,7 @@ jobs:
         run: gradle assembleRelease --stacktrace --no-daemon
 
       - name: Upload reports
-        if: always()
+        if: steps.ies-profile.outputs.profile == 'FULL' && (always())
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -200,7 +255,7 @@ jobs:
       # Do not expose a transiently signed main-branch APK as an installable update.
       # PR artifacts remain available for isolated CI validation.
       - name: Upload debug APK
-        if: success() && (github.ref != 'refs/heads/main' || env.STABLE_PRODUCT_DEBUG_SIGNING == 'true')
+        if: steps.ies-profile.outputs.profile == 'FULL' && (success() && (github.ref != 'refs/heads/main' || env.STABLE_PRODUCT_DEBUG_SIGNING == 'true'))
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -209,7 +264,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload signed release APK
-        if: success() && env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
+        if: steps.ies-profile.outputs.profile == 'FULL' && (success() && env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != '')
         uses: actions/upload-artifact@v4
         with:
           name: app-release
@@ -227,13 +282,24 @@ jobs:
       contents: read
 
     steps:
+      - name: Validate selected profile
+        env:
+          PROFILE: ${{ needs.verify.outputs.profile }}
+        run: |
+          case "$PROFILE" in
+            FULL) ;;
+            DOCS|ENGINEERING) echo "Android emulator NOT REQUIRED / NOT RUN for $PROFILE PR." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "Invalid CI profile" >&2; exit 1 ;;
+          esac
+
       - name: Check out repository
+        if: needs.verify.outputs.profile == 'FULL'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
       - name: Validate backup-only PR scope
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/local-full-backup'
+        if: needs.verify.outputs.profile == 'FULL' && (github.event_name == 'pull_request' && github.event.pull_request.number == 184 && github.head_ref == 'feat/local-full-backup')
         env:
           BACKUP_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -242,17 +308,20 @@ jobs:
 
 
       - name: Set up Java 17
+        if: needs.verify.outputs.profile == 'FULL'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle 9.3.1
+        if: needs.verify.outputs.profile == 'FULL'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
       - name: Create local debug keystore
+        if: needs.verify.outputs.profile == 'FULL'
         run: |
           keytool -genkeypair \
             -keystore debug.keystore -storepass android \
@@ -262,10 +331,12 @@ jobs:
 
       # Catch instrumentation compilation errors before paying for an emulator boot.
       - name: Build app and instrumentation APKs
+        if: needs.verify.outputs.profile == 'FULL'
         timeout-minutes: 15
         run: gradle assembleDebug assembleDebugAndroidTest --stacktrace --no-daemon
 
       - name: Enable KVM
+        if: needs.verify.outputs.profile == 'FULL'
         run: |
           set -euo pipefail
           mkdir -p app/build/emulator-e2e
@@ -283,6 +354,7 @@ jobs:
           } 2>&1 | tee app/build/emulator-e2e/kvm-setup.txt
 
       - name: Run Android emulator end-to-end tests
+        if: needs.verify.outputs.profile == 'FULL'
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -302,15 +374,15 @@ jobs:
           script: bash .github/scripts/run-android-emulator-e2e.sh
 
       - name: Verify actual backup Android methods
-        if: always() && env.IMMO_BACKUP_PROFILE == 'true'
+        if: always() && needs.verify.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE == 'true')
         run: python3 .github/scripts/backup-ci.py verify androidTest app/build/outputs/androidTest-results/connected
 
       - name: Preserve synthetic Phase 10B emulator execution evidence
-        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && needs.verify.outputs.profile == 'FULL' && (env.IMMO_BACKUP_PROFILE != 'true')
         run: python3 .github/scripts/phase10b-evidence.py --emulator
 
       - name: Upload emulator reports and diagnostics
-        if: always()
+        if: needs.verify.outputs.profile == 'FULL' && (always())
         uses: actions/upload-artifact@v4
         with:
           name: android-emulator-e2e-reports
