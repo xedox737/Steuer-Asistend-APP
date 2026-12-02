@@ -12,6 +12,11 @@ import com.example.BuildConfig
  * The exact [uri] must be registered as an authorized redirect URI for the OAuth client in the
  * Google Cloud Console; otherwise Google answers the authorization request with
  * `redirect_uri_mismatch` and the web login cannot complete.
+ *
+ * Verified against the authorization endpoint (02.12.2026): Google rejects custom schemes for
+ * `WEB` client types outright ("Custom scheme URIs are not allowed for 'WEB' client type."), so a
+ * client of type Desktop/installed app is required. The URI cannot be made to work by registering
+ * it on a web client.
  */
 object DriveWebAuthCallback {
     /** Reverse-DNS callback of this app, e.g. `com.aistudio.steuerassistent.vnhqkp:/oauth2redirect`. */
