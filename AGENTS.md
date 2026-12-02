@@ -48,7 +48,7 @@ Betroffene Wechselwirkungen **risikobasiert** prüfen: Navigation/Backstack, Roo
 
 ## Fertig-Kriterium
 
-Eine Änderung ist erst fertig, wenn relevante Tests, `lintDebug`, `assembleDebug` und `git diff --check` erfolgreich sind oder ein konkreter externer Prüfgrund dokumentiert ist. Keine Tests deaktivieren oder Fehler verstecken.
+Eine Änderung ist erst fertig, wenn die laut `docs/VERIFY_CHANGES.md` für das ermittelte CI-Profil erforderlichen Prüfungen erfolgreich sind. Für FULL gelten insbesondere relevante Tests, `lintDebug`, `assembleDebug` und `git diff --check`. Externe Prüfgrenzen ausdrücklich dokumentieren; sie gelten nicht als bestandene Tests. Keine Tests deaktivieren oder Fehler verstecken.
 
 ## Vorbereitung für eine spätere kommerzielle Webversion
 
@@ -60,7 +60,7 @@ von Compose trennen und Datenmodelle für spätere versionierte API-Verträge na
 
 ## Verbindliche CI-Prüfstrategie (vor Push und Merge)
 
-1. **Vor dem Push lokal prüfen:** `git diff --check`, Kotlin-Kompilierung und gezielt betroffene Tests; soweit in der Arbeitsumgebung verfügbar außerdem `lintDebug`, `testDebugUnitTest` und `assembleDebug`. Bekannte Kompilier-, Lint- und Unit-Testfehler **vor** dem GitHub-Push beheben.
+1. **Vor dem Push lokal prüfen:** Profil gemäß `docs/VERIFY_CHANGES.md` bestimmen; bei DOCS ausschließlich die dort genannten Prüfungen, bei FULL `git diff --check`, Kotlin-Kompilierung und gezielt betroffene Tests; soweit in der Arbeitsumgebung verfügbar außerdem `lintDebug`, `testDebugUnitTest` und `assembleDebug`. Bekannte Kompilier-, Lint- und Unit-Testfehler **vor** dem GitHub-Push beheben.
 2. **Fachliche Regressionen gezielt prüfen:** Insbesondere stabile Objekt-/Einheiten-IDs, Mietverläufe, Persistenz, Room, Navigation, Bank, AfA, Fahrtenbuch, DATEV sowie Backup/Restore. Historische Werte nicht allein für grüne Assertions umschreiben.
 3. **Emulator auf GitHub:** Fehlt der Codex-Sandbox `/dev/kvm`, Android-Instrumentation über GitHub Actions mit KVM ausführen. Nicht ausgeführte Emulatortests niemals als lokal bestanden melden.
 4. **Läufe auswerten statt überholen:** Nach dem Push die Ergebnisse von `verify` und `android-emulator-e2e` abwarten, soweit sie für die aktuelle Fehlerdiagnose relevant sind. Keine neuen Commits erzeugen, die aussagekräftige Emulatorläufe unnötig per Concurrency abbrechen. Ausnahme: Ein eindeutig erkannter Fehler macht den alten Lauf obsolet; das dokumentieren.
