@@ -52,7 +52,7 @@ es werden weiterhin alle Tests ausgeführt. Details und Feldvertrag:
 ## Prüfungen ohne unnötige Wiederholungen
 
 - Während der Implementierung zuerst nur die tatsächlich betroffenen Testklassen sowie erforderliche Kompilier-/Statikprüfungen ausführen. Bereits bestandene Prüfungen bei unverändertem Code nicht erneut starten; Ausnahme: neue relevante Änderungen, belegter Seiteneffekt, neue Diagnose oder verpflichtende Abschlussprüfung.
-- Vor PR/Merge gilt grundsätzlich weiterhin die unten definierte Standardprüfung einschließlich der verpflichtenden CI-Checks. Ein aufgabenspezifischer Codingplan mit engerem Testumfang ersetzt diese Vorgaben nicht automatisch. Wenn nur aufgabenrelevante automatische Tests gefordert sind, den Konflikt **vor dem Push** offenlegen und ein gleichwertiges, ausdrücklich freigegebenes CI-Profil mit unveränderten Branch-Schutzregeln festlegen; bis dahin keinen Push auslösen, der gegen den konkreten Auftrag verstößt. Keine Pflichtprüfung umgehen oder stillschweigend reduzieren.
+- Vor PR/Merge gilt die unten definierte Profilprüfung einschließlich der verpflichtenden CI-Checks. Ein aufgabenspezifischer Codingplan mit engerem Testumfang ersetzt diese Vorgaben nicht automatisch. Wenn nur aufgabenrelevante automatische Tests gefordert sind, den Konflikt **vor dem Push** offenlegen und ein gleichwertiges, ausdrücklich freigegebenes CI-Profil mit unveränderten Branch-Schutzregeln festlegen; bis dahin keinen Push auslösen, der gegen den konkreten Auftrag verstößt. Keine Pflichtprüfung umgehen oder stillschweigend reduzieren.
 - Ergebnisprotokoll je relevantem Commit/Stand wiederverwenden: tatsächlich ausgeführte Testmethoden, Ergebnis, Umgebung und verbleibende Prüflücken. Bei einem roten Lauf zuerst gezielt Fehlerursache und betroffene Logs prüfen statt denselben Lauf blind zu wiederholen.
 
 ## Nach Änderungen mit besonderen Risiken
@@ -73,7 +73,7 @@ Zusätzlich manuell prüfen:
 
 1. Zielbranch aktualisieren.
 2. Konflikte ursächlich lösen.
-3. Standardprüfung erneut ausführen.
+3. Erforderliche Profilprüfung ausführen; FULL bei CI-/Produktcodeänderungen. Bereits gültige Nachweise nur gemäß den Regeln oben wiederverwenden.
 4. CI vollständig grün abwarten.
 5. Offene Geräte-/Cloud-Prüfgrenzen im PR nennen.
 6. Merge nur mit ausdrücklicher Freigabe, wenn der Auftrag dies verlangt.
