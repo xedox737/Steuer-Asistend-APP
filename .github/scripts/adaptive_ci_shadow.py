@@ -90,6 +90,9 @@ def classify_changed_files(changed_files):
         filename = item.get('filename')
         if not isinstance(filename, str) or not filename or '\\' in filename:
             return _result('FULL', 'missing_or_unsafe_filename')
+        raw_segments = filename.split('/')
+        if any(part in {'', '.', '..'} for part in raw_segments):
+            return _result('FULL', 'unsafe_filename')
         path = PurePosixPath(filename)
         if path.is_absolute() or any(part in {'.', '..'} for part in path.parts):
             return _result('FULL', 'unsafe_filename')
@@ -97,7 +100,9 @@ def classify_changed_files(changed_files):
             return _result('FULL', 'non_document_change')
 
         status = item.get('status')
-        if status not in {'added', 'modified'} or item.get('previous_filename'):
+        if not isinstance(status, str) or status not in {'added', 'modified'}:
+            return _result('FULL', 'invalid_or_unsupported_file_status')
+        if item.get('previous_filename'):
             return _result('FULL', 'file_added_removed_or_renamed')
 
         additions = item.get('additions')

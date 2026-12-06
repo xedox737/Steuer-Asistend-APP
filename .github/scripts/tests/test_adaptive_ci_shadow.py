@@ -1,6 +1,10 @@
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 MODULE = Path(__file__).parents[1] / 'adaptive_ci_shadow.py'
 spec = importlib.util.spec_from_file_location('adaptive_ci_shadow', MODULE)
@@ -64,7 +68,18 @@ class AdaptiveCiShadowTest(unittest.TestCase):
         self.assertEqual('FULL', shadow.classify_changed_files([])['mode'])
         self.assertEqual('FULL', shadow.classify_changed_files(None)['mode'])
         traversal = change('docs/../app/build.gradle.kts', '@@ -1 +1 @@\n-old\n+new', additions=1, deletions=1)
+        dot_segment = change('docs/./guide.md', '@@ -1 +1 @@\n-old\n+new', additions=1, deletions=1)
         self.assertEqual('FULL', shadow.classify_changed_files([traversal])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files([dot_segment])['mode'])
+
+    def test_unhashable_api_status_falls_back_to_full_in_function_and_cli(self):
+        invalid_status = change('docs/guide.md', '@@ -1 +1 @@\n-old\n+new', status=[], additions=1, deletions=1)
+        self.assertEqual('FULL', shadow.classify_changed_files([invalid_status])['mode'])
+        output = io.StringIO()
+        payload = json.dumps([invalid_status])
+        with patch('sys.stdin', io.StringIO(payload)), redirect_stdout(output):
+            shadow.main([])
+        self.assertEqual('FULL', json.loads(output.getvalue())['mode'])
 
     def test_patch_hunk_counts_must_match_change_metadata(self):
         wrong_metadata = change('docs/guide.md', '@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three',
