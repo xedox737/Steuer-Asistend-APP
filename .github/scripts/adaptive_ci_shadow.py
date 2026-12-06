@@ -71,16 +71,30 @@ def _complete_patch_counts(patch):
     return additions, deletions
 
 
-def classify_changed_files(changed_files):
-    """Suggest DOCS only for complete, unambiguous text diffs under docs/.
+def classify_changed_files(change_set):
+    """Suggest DOCS only when the caller proves complete file-list pagination.
 
-    Any malformed input or non-doc change produces FULL. A DOCS result is still
-    informational and explicitly leaves all required checks and test selection
-    unchanged.
+    `expected_file_count` must come from the pull request metadata, and
+    `pagination_complete` may be true only after the caller has followed every
+    files-page link to its end. Without both, the conservative result is FULL.
+    This suggestion is informational and never selects or skips tests.
     """
+    required_keys = {'files', 'expected_file_count', 'pagination_complete'}
+    if not isinstance(change_set, dict) or set(change_set) != required_keys:
+        return _result('FULL', 'missing_completeness_evidence')
+
+    changed_files = change_set.get('files')
+    if change_set.get('pagination_complete') is not True:
+        return _result('FULL', 'file_pagination_not_confirmed_complete')
+    expected_file_count = change_set.get('expected_file_count')
+    if type(expected_file_count) is not int or expected_file_count < 0:
+        return _result('FULL', 'missing_expected_file_count')
     if not isinstance(changed_files, list) or not changed_files:
         return _result('FULL', 'missing_or_empty_change_list')
+    if len(changed_files) != expected_file_count:
+        return _result('FULL', 'file_count_does_not_match_pull_request_metadata')
 
+    seen_filenames = set()
     for item in changed_files:
         if not isinstance(item, dict):
             return _result('FULL', 'malformed_change_record')
@@ -91,6 +105,9 @@ def classify_changed_files(changed_files):
         raw_segments = filename.split('/')
         if any(part in {'', '.', '..'} for part in raw_segments):
             return _result('FULL', 'unsafe_filename')
+        if filename in seen_filenames:
+            return _result('FULL', 'duplicate_filename_in_change_list')
+        seen_filenames.add(filename)
         path = PurePosixPath(filename)
         if path.is_absolute() or any(part in {'.', '..'} for part in path.parts):
             return _result('FULL', 'unsafe_filename')
@@ -121,7 +138,10 @@ def classify_changed_files(changed_files):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('input', nargs='?', default='-', help='JSON file containing a GitHub files array, or - for stdin')
+    parser.add_argument(
+        'input', nargs='?', default='-',
+        help='JSON completeness envelope with files, expected_file_count and pagination_complete, or - for stdin',
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -130,8 +150,7 @@ def main(argv=None):
         else:
             with open(args.input, encoding='utf-8') as source:
                 payload = json.load(source)
-        changed_files = payload.get('files') if isinstance(payload, dict) else payload
-        result = classify_changed_files(changed_files)
+        result = classify_changed_files(payload)
     except (OSError, UnicodeError, json.JSONDecodeError):
         result = _result('FULL', 'unreadable_or_invalid_json')
 
