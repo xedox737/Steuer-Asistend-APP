@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "agent/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,17 +12,12 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    env:
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
 
     steps:
       - name: Check out repository
@@ -57,30 +52,19 @@ jobs:
           test -f app/build.gradle.kts
           gradle --version
 
-      # A transient keystore is permitted for CI checks, never for an installable product release.
-      # Configure PRODUCTION_DEBUG_KEYSTORE_BASE64 with the persistent debug.keystore bytes
-      # (store/key password: android; alias: androiddebugkey).
-      - name: Prepare product debug signing identity
-        env:
-          PRODUCTION_DEBUG_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_DEBUG_KEYSTORE_BASE64 }}
-          PRODUCTION_DEBUG_SHA1: ${{ vars.PRODUCTION_DEBUG_SHA1 }}
+      # This job is untrusted PR verification: use an ephemeral CI-only signing key.
+      # The main publisher independently rebuilds with the persistent product identity.
+      - name: Prepare CI-only debug signing identity
         run: |
-          if [ -n "$PRODUCTION_DEBUG_KEYSTORE_BASE64" ] && [ -n "$PRODUCTION_DEBUG_SHA1" ]; then
-            python3 .github/scripts/prepare-product-signing.py
-            echo "STABLE_PRODUCT_DEBUG_SIGNING=true" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Missing persistent keystore or approved SHA-1: CI-only APK. Publishing is disabled."
-            echo "STABLE_PRODUCT_DEBUG_SIGNING=false" >> "$GITHUB_ENV"
-            keytool -genkeypair \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000
-          fi
+          keytool -genkeypair \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
 
       - name: Test backup method evidence parser
@@ -102,6 +86,31 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Restore pinned Robolectric runtime artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      - name: Prepare and verify Robolectric runtime artifacts
+        env:
+          ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
+        run: |
+          robolectric_dir="$HOME/.cache/robolectric-runtime"
+          args=(--manifest .github/robolectric-runtime-artifacts.json --directory "$robolectric_dir")
+          if [ "$ROBOLECTRIC_CACHE_HIT" = 'true' ]; then args+=(--cache-hit); fi
+          python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
+
+      # The preparation step publishes only a complete set matching pinned SHA-512s.
+      - name: Save verified Robolectric runtime artifacts
+        if: steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
 
       # Cold compilation must not consume the test execution budget.
       - name: Compile unit test sources
@@ -168,24 +177,6 @@ jobs:
       - name: Verify actual APK identity and provider authorities
         run: python3 .github/scripts/e11a-inspect-apk.py app/build/outputs/apk/debug/app-debug.apk --package com.aistudio.steuerassistent.vnhqkp
 
-      - name: Verify built persistent product certificate
-        if: env.STABLE_PRODUCT_DEBUG_SIGNING == 'true'
-        run: python3 .github/scripts/verify-product-update-identity.py
-
-      - name: Prepare release keystore
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-
-      - name: Build signed release APK
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        timeout-minutes: 10
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
-          STORE_PASSWORD: ${{ env.RELEASE_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ env.RELEASE_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
-        run: gradle assembleRelease --stacktrace --no-daemon
-
       - name: Upload reports
         if: always()
         continue-on-error: true
@@ -197,10 +188,9 @@ jobs:
             app/build/test-results/**
           if-no-files-found: ignore
 
-      # Do not expose a transiently signed main-branch APK as an installable update.
-      # PR artifacts remain available for isolated CI validation.
+      # PR debug artifacts are CI-only; verified main publishing rebuilds separately.
       - name: Upload debug APK
-        if: success() && (github.ref != 'refs/heads/main' || env.STABLE_PRODUCT_DEBUG_SIGNING == 'true')
+        if: success() && github.ref != 'refs/heads/main'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -208,16 +198,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload signed release APK
-        if: success() && env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-
-      # The sole automatic publisher runs only after BOTH CI jobs succeed.
-      # Signed app-debug artifacts remain available; no parallel release can overwrite them.
+      # The sole publisher runs only after both CI jobs succeed on a trusted main push.
 
   android-emulator-e2e:
     needs: verify
