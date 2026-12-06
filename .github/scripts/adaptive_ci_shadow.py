@@ -29,7 +29,6 @@ def _complete_patch_counts(patch):
 
     additions = 0
     deletions = 0
-    hunk_count = 0
     expected_old = expected_new = 0
     actual_old = actual_new = 0
     in_hunk = False
@@ -43,7 +42,6 @@ def _complete_patch_counts(patch):
             if in_hunk and not finish_hunk():
                 return None
             in_hunk = True
-            hunk_count += 1
             expected_old = int(match.group(2) or 1)
             expected_new = int(match.group(4) or 1)
             actual_old = actual_new = 0
