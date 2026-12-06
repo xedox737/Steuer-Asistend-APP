@@ -1,0 +1,78 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+MODULE = Path(__file__).parents[1] / 'adaptive_ci_shadow.py'
+spec = importlib.util.spec_from_file_location('adaptive_ci_shadow', MODULE)
+shadow = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shadow)
+
+
+def change(filename, patch, *, status='modified', additions=1, deletions=0, previous_filename=None):
+    return {
+        'filename': filename,
+        'status': status,
+        'additions': additions,
+        'deletions': deletions,
+        'patch': patch,
+        'previous_filename': previous_filename,
+    }
+
+
+class AdaptiveCiShadowTest(unittest.TestCase):
+    def test_complete_docs_text_diff_recommends_docs_but_never_filters_tests(self):
+        result = shadow.classify_changed_files([
+            change('docs/guide.md', '@@ -1 +1,3 @@\n old\n+new\n+more', additions=2)
+        ])
+        self.assertEqual('DOCS', result['mode'])
+        self.assertTrue(result['informational_only'])
+        self.assertFalse(result['automated_test_selection'])
+        self.assertEqual('unchanged', result['required_checks'])
+
+    def test_docs_content_replacement_is_docs_when_patch_is_complete(self):
+        result = shadow.classify_changed_files([
+            change('docs/guide.md', '@@ -1 +1 @@\n-old\n+new', additions=1, deletions=1)
+        ])
+        self.assertEqual('DOCS', result['mode'])
+
+    def test_code_or_mixed_changes_fall_back_to_full(self):
+        docs = change('docs/guide.md', '@@ -1 +1,3 @@\n old\n+new\n+more', additions=2)
+        code = change('app/src/main/App.kt', '@@ -1 +1 @@\n-old\n+new', additions=1, deletions=1)
+        self.assertEqual('FULL', shadow.classify_changed_files([docs, code])['mode'])
+
+    def test_file_deletion_and_rename_fall_back_to_full(self):
+        deleted = change('docs/old.md', '@@ -1 +0,0 @@\n-old', status='removed', additions=0, deletions=1)
+        renamed = change('docs/new.md', '@@ -1 +1 @@\n-old\n+new', status='renamed', additions=1, deletions=1,
+                         previous_filename='docs/old.md')
+        self.assertEqual('FULL', shadow.classify_changed_files([deleted])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files([renamed])['mode'])
+
+    def test_missing_or_truncated_patch_falls_back_to_full(self):
+        missing = change('docs/guide.md', None)
+        truncated = change('docs/guide.md', '@@ -1 +1 @@\n+partial', additions=4)
+        self.assertEqual('FULL', shadow.classify_changed_files([missing])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files([truncated])['mode'])
+
+    def test_binary_or_non_document_files_fall_back_to_full(self):
+        binary = change('docs/diagram.png', None)
+        self.assertEqual('FULL', shadow.classify_changed_files([binary])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files([
+            change('README.md', '@@ -1 +1,3 @@\n old\n+new\n+more', additions=2)
+        ])['mode'])
+
+    def test_empty_invalid_or_unsafe_paths_fall_back_to_full(self):
+        self.assertEqual('FULL', shadow.classify_changed_files([])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files(None)['mode'])
+        traversal = change('docs/../app/build.gradle.kts', '@@ -1 +1 @@\n-old\n+new', additions=1, deletions=1)
+        self.assertEqual('FULL', shadow.classify_changed_files([traversal])['mode'])
+
+    def test_patch_hunk_counts_must_match_change_metadata(self):
+        wrong_metadata = change('docs/guide.md', '@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three',
+                                additions=1, deletions=1)
+        malformed = change('docs/guide.md', 'not a unified diff', additions=1)
+        self.assertEqual('FULL', shadow.classify_changed_files([wrong_metadata])['mode'])
+        self.assertEqual('FULL', shadow.classify_changed_files([malformed])['mode'])
+
+
+if __name__ == '__main__':
+    unittest.main()
