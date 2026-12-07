@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
-"""Prepare Robolectric SDK jars from Maven Central with pinned SHA-512 checks."""
+"""Prepare pinned Robolectric SDK jars with a bounded Central mirror fallback."""
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 
 MAVEN_CENTRAL = "https://repo.maven.apache.org/maven2"
+# Google-hosted Central mirror. Its contents are accepted only after matching
+# the repository's independent SHA-512 pins; it is not a durable source of truth.
+MAVEN_CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2"
 MAX_ARTIFACT_BYTES = 1024 * 1024 * 1024
 SHA512_RE = re.compile(r"^[0-9a-f]{128}$")
+
+
+class TransientDownloadError(Exception):
+    """Upstream HTTP 429 or transport failure eligible for one mirror attempt."""
 
 
 def load_manifest(path):
@@ -72,34 +82,91 @@ def sha512_file(path):
 
 
 def read_url(url, opener):
-    with opener(url, timeout=60) as response:
-        return response.read(4096)
+    with open_response(url, opener) as response:
+        return read_response(response, 4096)
 
 
-def download_verified_artifact(version, expected_digest, destination, opener):
+def open_response(url, opener):
+    try:
+        return opener(url, timeout=60)
+    except HTTPError as error:
+        if error.code == 429:
+            raise TransientDownloadError(f"HTTP 429 from {url}") from error
+        raise
+    except (
+        URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException
+    ) as error:
+        raise TransientDownloadError(f"Network error from {url}: {error}") from error
+
+
+def read_response(response, size):
+    try:
+        return response.read(size)
+    except HTTPError as error:
+        if error.code == 429:
+            raise TransientDownloadError("HTTP 429 while reading response") from error
+        raise
+    except (
+        URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException
+    ) as error:
+        raise TransientDownloadError(f"Network error while reading response: {error}") from error
+
+
+def download_from_source(base_url, version, expected_digest, destination, opener,
+                         verify_central_checksum):
     artifact = f"android-all-instrumented-{version}"
     relative = f"org/robolectric/android-all-instrumented/{version}/{artifact}"
-    base_url = f"{MAVEN_CENTRAL}/{relative}"
-    advertised = read_url(f"{base_url}.jar.sha512", opener).decode("ascii").strip()
-    checksum_fields = advertised.split()
-    advertised_digest = checksum_fields[0] if len(checksum_fields) == 1 else ""
-    if advertised_digest != expected_digest:
-        raise ValueError(f"Maven Central SHA-512 differs from pinned manifest for {version}")
+    artifact_url = f"{base_url}/{relative}.jar"
+    if verify_central_checksum:
+        advertised = read_url(f"{artifact_url}.sha512", opener).decode("ascii").strip()
+        checksum_fields = advertised.split()
+        advertised_digest = checksum_fields[0] if len(checksum_fields) == 1 else ""
+        if advertised_digest != expected_digest:
+            raise ValueError(
+                f"Maven Central SHA-512 differs from pinned manifest for {version}"
+            )
 
     digest = hashlib.sha512()
     total = 0
-    with opener(f"{base_url}.jar", timeout=60) as response, destination.open("xb") as output:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_ARTIFACT_BYTES:
-                raise ValueError(f"Robolectric artifact exceeds size limit for {version}")
-            digest.update(chunk)
-            output.write(chunk)
-    if total == 0 or digest.hexdigest() != expected_digest:
-        raise ValueError(f"Downloaded Robolectric artifact failed SHA-512 for {version}")
+    partial = destination.with_name(destination.name + ".partial")
+    try:
+        with open_response(artifact_url, opener) as response, partial.open("xb") as output:
+            while True:
+                chunk = read_response(response, 1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_ARTIFACT_BYTES:
+                    raise ValueError(f"Robolectric artifact exceeds size limit for {version}")
+                digest.update(chunk)
+                output.write(chunk)
+        if total == 0 or digest.hexdigest() != expected_digest:
+            raise ValueError(f"Downloaded Robolectric artifact failed SHA-512 for {version}")
+        os.replace(partial, destination)
+    except Exception:
+        partial.unlink(missing_ok=True)
+        raise
+
+
+def download_verified_artifact(version, expected_digest, destination, opener):
+    try:
+        download_from_source(
+            MAVEN_CENTRAL, version, expected_digest, destination, opener,
+            verify_central_checksum=True,
+        )
+        print(f"Verified {version} from Maven Central.", file=sys.stderr)
+    except TransientDownloadError:
+        # Exactly one mirror attempt. Any digest mismatch or non-transient
+        # upstream error remains fail-closed and must never select the mirror.
+        print(
+            f"Maven Central transient failure for {version}; trying Google GCS mirror once.",
+            file=sys.stderr,
+        )
+        download_from_source(
+            MAVEN_CENTRAL_MIRROR, version, expected_digest, destination, opener,
+            verify_central_checksum=False,
+        )
+        print(f"Verified {version} from Google GCS Maven Central mirror.", file=sys.stderr)
 
 
 def prepare(directory, artifacts, cache_hit, opener=urlopen):

@@ -102,7 +102,7 @@ class FourArtifactTest(unittest.TestCase):
         for version, digest in self.artifacts:
             self.assertEqual(runtime.sha512_file(self.cache / runtime.jar_name(version)), digest)
 
-    def test_http_429_at_each_artifact_and_request_fails_closed_immediately(self):
+    def test_http_429_at_each_upstream_request_uses_one_verified_mirror_response(self):
         for failed_version, _ in self.artifacts:
             for fail_checksum in (True, False):
                 with self.subTest(version=failed_version, checksum=fail_checksum), tempfile.TemporaryDirectory() as folder:
@@ -111,22 +111,33 @@ class FourArtifactTest(unittest.TestCase):
                     calls = []
                     def opener(url, timeout):
                         calls.append(url)
+                        if url.startswith(runtime.MAVEN_CENTRAL_MIRROR + '/'):
+                            for version, _ in self.artifacts:
+                                if url.endswith(runtime.jar_name(version)):
+                                    return Response(self.payloads[version])
+                            self.fail('unexpected mirror URL')
                         for version, digest in self.artifacts:
                             checksum = url.endswith(runtime.jar_name(version) + '.sha512')
                             jar = url.endswith(runtime.jar_name(version))
                             if checksum or jar:
                                 if version == failed_version and checksum == fail_checksum:
-                                    raise HTTPError(url, 429, 'rate limited', None, None)
+                                    error = HTTPError(url, 429, 'rate limited', None, None)
+                                    error.close()
+                                    raise error
                                 return Response(digest.encode() if checksum else self.payloads[version])
                         self.fail('unexpected URL')
-                    with self.assertRaises(HTTPError) as error:
-                        runtime.prepare(cache, self.artifacts, False, opener=opener)
-                    self.assertEqual(error.exception.code, 429)
-                    error.exception.close()
+                    runtime.prepare(cache, self.artifacts, False, opener=opener)
                     failed_index = [v for v, _ in self.artifacts].index(failed_version)
-                    self.assertEqual(len(calls), failed_index * 2 + (1 if fail_checksum else 2))
-                    self.assertFalse(cache.exists())
-                    self.assertEqual(list(root.iterdir()), [])
+                    self.assertEqual(len(calls), 8 if fail_checksum else 9)
+                    self.assertEqual(
+                        sum(url.startswith(runtime.MAVEN_CENTRAL_MIRROR + '/') for url in calls),
+                        1,
+                    )
+                    self.assertEqual(len(list(cache.iterdir())), 4)
+                    for version, digest in self.artifacts:
+                        self.assertEqual(
+                            runtime.sha512_file(cache / runtime.jar_name(version)), digest
+                        )
 
     def test_missing_or_corrupt_download_never_publishes_partial_set(self):
         for failed_version, _ in self.artifacts:

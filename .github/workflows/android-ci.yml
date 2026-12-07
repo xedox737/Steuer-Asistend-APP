@@ -75,18 +75,6 @@ jobs:
         if: env.IMMO_BACKUP_PROFILE != 'true'
         run: python3 -m unittest discover -s .github/scripts/tests -v
 
-      - name: Run lint
-        timeout-minutes: 10
-        run: gradle lintDebug --stacktrace --no-daemon
-
-      # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
-      # lint, release and the emulator job keep the existing Java 17 runtime.
-      - name: Set up Java 21 for Robolectric
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
       - name: Restore pinned Robolectric runtime artifacts
         id: robolectric-cache
         uses: actions/cache/restore@v4
@@ -94,7 +82,7 @@ jobs:
           path: ~/.cache/robolectric-runtime
           key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
 
-      - name: Prepare and verify Robolectric runtime artifacts
+      - name: Prepare and verify pinned Robolectric runtime artifacts
         env:
           ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
         run: |
@@ -104,13 +92,25 @@ jobs:
           python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
           echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
 
-      # The preparation step publishes only a complete set matching pinned SHA-512s.
+      - name: Run lint
+        timeout-minutes: 10
+        run: gradle lintDebug --stacktrace --no-daemon
+
+      # Save only after lint succeeds and the complete pinned set was verified.
       - name: Save verified Robolectric runtime artifacts
         if: steps.robolectric-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/robolectric-runtime
           key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
+      # lint, release and the emulator job keep the existing Java 17 runtime.
+      - name: Set up Java 21 for Robolectric
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
 
       # Cold compilation must not consume the test execution budget.
       - name: Compile unit test sources
