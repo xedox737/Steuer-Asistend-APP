@@ -37,6 +37,44 @@ class AndroidCiReleaseContractTest(unittest.TestCase):
         self.assertIn("app/build/outputs/apk/release/*.apk", self.release)
         self.assertRegex(self.release, r"if: success\(\) && env\.RELEASE_SIGNING_AVAILABLE == 'true'")
 
+    def test_robolectric_cache_is_reverified_before_save_and_jvm_tests(self):
+        steps = [
+            "Run lint",
+            "Verify Robolectric artifacts before cache save",
+            "Save verified Robolectric runtime artifacts",
+            "Compile unit test sources",
+            "Verify Robolectric artifacts before JVM tests",
+            "Run unit tests",
+            "Run scoped backup JVM tests",
+        ]
+        positions = [self.verify.index(f"      - name: {step}") for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        step_names = re.findall(r"^      - name: (.+)$", self.verify, re.MULTILINE)
+        self.assertEqual(
+            step_names[step_names.index("Verify Robolectric artifacts before cache save") + 1],
+            "Save verified Robolectric runtime artifacts",
+        )
+        jvm_verify_index = step_names.index("Verify Robolectric artifacts before JVM tests")
+        self.assertEqual(step_names[jvm_verify_index + 1:jvm_verify_index + 3], steps[5:7])
+
+        verify_command_parts = (
+            "python3 .github/scripts/prepare-robolectric-runtime.py",
+            "--manifest .github/robolectric-runtime-artifacts.json",
+            '--directory "$HOME/.cache/robolectric-runtime" --cache-hit',
+        )
+        for step in steps[1:2] + steps[4:5]:
+            start = self.verify.index(f"      - name: {step}")
+            end = self.verify.find("      - name:", start + 1)
+            block = self.verify[start:end if end >= 0 else None]
+            for command_part in verify_command_parts:
+                self.assertIn(command_part, block)
+
+        save_start = self.verify.index("      - name: Save verified Robolectric runtime artifacts")
+        save_end = self.verify.find("      - name:", save_start + 1)
+        save_block = self.verify[save_start:save_end if save_end >= 0 else None]
+        self.assertNotIn("always()", save_block)
+        self.assertNotIn("failure()", save_block)
+
 
 if __name__ == "__main__":
     unittest.main()

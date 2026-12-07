@@ -96,6 +96,12 @@ jobs:
         timeout-minutes: 10
         run: gradle lintDebug --stacktrace --no-daemon
 
+      - name: Verify Robolectric artifacts before cache save
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
+
       # Save only after lint succeeds and the complete pinned set was verified.
       - name: Save verified Robolectric runtime artifacts
         if: steps.robolectric-cache.outputs.cache-hit != 'true'
@@ -116,6 +122,12 @@ jobs:
       - name: Compile unit test sources
         timeout-minutes: 10
         run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
+
+      - name: Verify Robolectric artifacts before JVM tests
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
 
       # Each class now gets an isolated JVM; allow for measured startup work,
       # rather than masking an individual test failure or adding retries.
