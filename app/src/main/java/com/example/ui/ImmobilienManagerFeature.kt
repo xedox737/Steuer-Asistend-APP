@@ -923,6 +923,7 @@ private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<Wohne
 fun MoreScreen(viewModel: ReceiptViewModel) {
     var showLearnedRules by remember { mutableStateOf(false) }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val menuScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     when (page) {
@@ -946,8 +947,12 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         return
     }
     androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
+    val listScroll = if (page == null) menuScroll else androidx.compose.runtime.key(page) {
+        androidx.compose.foundation.lazy.rememberLazyListState()
+    }
     LazyColumn(
         Modifier.fillMaxSize().testTag("more_menu"),
+        state = listScroll,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
     ) {

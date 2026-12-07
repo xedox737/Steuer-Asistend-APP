@@ -135,16 +135,41 @@ class MoreMenuComposeTest {
         openMore()
         listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & 15%-Prüfung",
             "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Google Drive Backup").forEach { (title, content) ->
-            click(title); ui.onNodeWithText(content).assertExists(); shell()
+            val entryTag = "more_item_$title"
+            menu().performScrollToNode(hasTestTag(entryTag))
+            val entry = ui.onNodeWithTag(entryTag).assertIsDisplayed()
+            val entryTop = entry.fetchSemanticsNode().boundsInRoot.top
+            entry.performClick()
+
+            val usesMoreList = title == "Gelernte Regeln" || title == "Backup & Cloud"
+            val backButton = if (usesMoreList) ui.onNodeWithText("Zurück zu Mehr")
+                else ui.onNodeWithContentDescription("Zurück")
+            backButton.assertIsDisplayed()
+            if (title == "Backup & Cloud") menu().performScrollToNode(hasText(content))
+            ui.onNodeWithText(content).assertExists()
+            shell()
             assertEquals("Internal pages keep the existing More route", AppScreen.MORE, vm.currentScreen.value)
-            if (back) systemBack()
-            else if (title == "AfA Gebäude") ui.onNodeWithContentDescription("Zurück").performClick()
-            else if (title == "Sanierungs-Monitor") ui.onNodeWithContentDescription("Zurück").performClick()
-            else ui.onNodeWithText("Zurück zu Mehr").performClick()
+
+            if (back) {
+                systemBack()
+            } else {
+                if (title == "Backup & Cloud") menu().performScrollToNode(hasText("Zurück zu Mehr"))
+                backButton.assertIsDisplayed().performClick()
+            }
             assertMenu()
+            backButton.assertDoesNotExist()
+            ui.onNodeWithText(content).assertDoesNotExist()
+            assertEquals(
+                "$title must return to the same menu position",
+                entryTop,
+                entry.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top,
+                1f
+            )
         }
         systemBack()
         assertEquals("Internal pages must not add duplicate main backstack entries", AppScreen.DASHBOARD, vm.currentScreen.value)
+        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+        menu().assertDoesNotExist()
     }
     @Test fun internalPagesReturnToMoreByAndroidBack() = internalPages(true)
     @Test fun internalPagesReturnToMoreByTheirVisibleBackAction() = internalPages(false)
