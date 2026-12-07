@@ -268,7 +268,9 @@ class OfflineBackupPickerComposeTest {
         val staging = File(ui.activity.filesDir, "offline-backup-staging")
         ui.onNodeWithTag("offline_backup_legacy_export").performScrollTo().performClick()
         ui.waitUntil(10_000) {
-            pickerLaunches == 1 && staging.isDirectory && staging.listFiles()?.isEmpty() == true
+            pickerLaunches == 1 && staging.isDirectory && staging.listFiles()?.isEmpty() == true &&
+                ui.onAllNodes(hasTestTag("offline_backup_legacy_export") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
         }
         ui.onNodeWithTag("offline_backup_legacy_export").assertIsEnabled()
         ui.onAllNodes(hasText("Vollständige lokale Sicherung gespeichert", substring = true)).assertCountEquals(0)
