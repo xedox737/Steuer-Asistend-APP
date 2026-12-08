@@ -3,7 +3,7 @@ name: Room ATTACH connection diagnostic (API 35)
 on:
   push:
     branches:
-      - agent/david-room-attach-api35
+      - agent/david-room-attach-evidence
     paths:
       - .github/workflows/room-attach-api35.yml
 
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   room-attach-diagnostic:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/agent/david-room-attach-api35' && github.event.created == true
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agent/david-room-attach-evidence' && github.event.created == true
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

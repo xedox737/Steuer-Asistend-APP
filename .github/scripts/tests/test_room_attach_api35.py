@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 MODULE = Path(__file__).resolve().parents[1] / "run-room-attach-api35.py"
 SPEC = importlib.util.spec_from_file_location("room_attach_api35", MODULE)
@@ -99,6 +100,36 @@ class RoomAttachApi35EvidenceTest(unittest.TestCase):
         self.assertNotIn(marker, encoded)
         self.assertNotIn("private detail", encoded)
 
+    def test_failure_exports_only_safe_exception_type_and_project_location(self):
+        failure = f'''<failure message="private fixture value" type="android.database.sqlite.SQLiteException">
+android.database.sqlite.SQLiteException: private fixture value
+    at com.example.e2e.RoomAttachConnectionEmulatorTest.{METHOD}(RoomAttachConnectionEmulatorTest.kt:58)
+    at android.database.sqlite.SQLiteConnection.execute(SQLiteConnection.java:999)
+</failure>'''
+        xml = ANDROID_RUNNER_XML.replace('failures="0"', 'failures="1"').replace(
+            f'name="{METHOD}" classname="{CLASS}" time="0.032" />',
+            f'name="{METHOD}" classname="{CLASS}" time="0.032">{failure}</testcase>',
+        )
+        report = xml_report(xml)
+        diagnostic = report["failure_diagnostic"]
+        encoded = json.dumps(report)
+        self.assertEqual(diagnostic["exception_type"], "android.database.sqlite.SQLiteException")
+        self.assertEqual(diagnostic["source_locations"], ["RoomAttachConnectionEmulatorTest.kt:58"])
+        self.assertNotIn("private fixture value", encoded)
+        self.assertNotIn("SQLiteConnection.java:999", encoded)
+
+    def test_failure_location_omits_unapproved_type_and_absolute_path(self):
+        failure = '''<failure message="private value" type="/home/runner/Secret">
+    at com.example.e2e.RoomAttachConnectionEmulatorTest.recordsPrimaryConnectionStateAcrossAttachAndDetach(/home/runner/Secret.kt:58)
+</failure>'''
+        xml = ANDROID_RUNNER_XML.replace('failures="0"', 'failures="1"').replace(
+            f'name="{METHOD}" classname="{CLASS}" time="0.032" />',
+            f'name="{METHOD}" classname="{CLASS}" time="0.032">{failure}</testcase>',
+        )
+        diagnostic = xml_report(xml)["failure_diagnostic"]
+        self.assertIsNone(diagnostic["exception_type"])
+        self.assertEqual(diagnostic["source_locations"], [])
+
     def test_accepts_exact_three_api35_room_attach_lines_in_order(self):
         report = room_attach.summarize_room_logs(log_text(expected_messages()), 0, 0)
         self.assertTrue(report["passed"])
@@ -114,6 +145,63 @@ class RoomAttachApi35EvidenceTest(unittest.TestCase):
         self.assertEqual(len(report["sanitized_lines"]), 3)
         self.assertNotIn("beginning of main", "\n".join(report["sanitized_lines"]))
 
+    def test_preserves_valid_phase_prefix_when_test_stops_early(self):
+        report = room_attach.summarize_room_logs(log_text(expected_messages()[:1]), 0, 0)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["validated_phase_count"], 1)
+        self.assertEqual(report["stages"], ["before ATTACH"])
+        self.assertEqual(len(report["sanitized_lines"]), 1)
+        self.assertIn("log_line_count_unexpected", report["validation_errors"])
+
+    def test_main_saves_failure_location_and_phase_before_returning_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            artifacts = root / "artifacts"
+            results = root / "results"
+            results.mkdir()
+            (results / "TEST-android-runner.xml").write_text(
+                ANDROID_RUNNER_XML.replace('failures="0"', 'failures="1"').replace(
+                    f'name="{METHOD}" classname="{CLASS}" time="0.032" />',
+                    f'name="{METHOD}" classname="{CLASS}" time="0.032">'
+                    f'<failure type="android.database.sqlite.SQLiteException">'
+                    f'at com.example.e2e.RoomAttachConnectionEmulatorTest.{METHOD}'
+                    f'(RoomAttachConnectionEmulatorTest.kt:58)</failure></testcase>',
+                ),
+                encoding="utf-8",
+            )
+            log_text_one_phase = log_text(expected_messages()[:1])
+            real_run = room_attach.subprocess.run
+
+            def fake_run(command, **kwargs):
+                if command[:3] == ["adb", "logcat", "-c"]:
+                    return mock.Mock(returncode=0)
+                if command and command[0] == "gradle":
+                    kwargs["stdout"].write(b"private gradle details")
+                    return mock.Mock(returncode=1)
+                if command[:4] == ["adb", "logcat", "-d", "-v"]:
+                    kwargs["stdout"].write(log_text_one_phase)
+                    return mock.Mock(returncode=0)
+                return real_run(command, **kwargs)
+
+            with mock.patch.object(room_attach, "ARTIFACTS", artifacts), \
+                    mock.patch.object(room_attach, "RESULTS", results), \
+                    mock.patch.object(room_attach, "SUMMARY", artifacts / "summary.json"), \
+                    mock.patch.object(room_attach, "LOGCAT", artifacts / "room.log"), \
+                    mock.patch.object(room_attach.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(room_attach.sys, "stdout"), \
+                    mock.patch.object(room_attach.sys, "stderr"):
+                self.assertEqual(room_attach.main(), 1)
+
+            report = json.loads((artifacts / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["failure_diagnostic"]["source_locations"], [
+                "RoomAttachConnectionEmulatorTest.kt:58"
+            ])
+            self.assertEqual(report["room_attach_logs"]["validated_phase_count"], 1)
+            self.assertEqual((artifacts / "room.log").read_text(encoding="utf-8").count("\n"), 1)
+            self.assertNotIn("private gradle details", json.dumps(report))
+            self.assertFalse((artifacts / ".room-attach-gradle-output.private").exists())
+            self.assertFalse((artifacts / ".room-attach-logcat-output.private").exists())
+
     def test_does_not_skip_other_buffer_headers(self):
         text = f"--------- beginning of system\n{log_text(expected_messages())}"
         report = room_attach.summarize_room_logs(text, 0, 0)
@@ -126,6 +214,7 @@ class RoomAttachApi35EvidenceTest(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertEqual(report["line_count"], 4)
         self.assertIn("log_line_count_unexpected", report["validation_errors"])
+        self.assertEqual(report["validated_phase_count"], 3)
 
     def test_rejects_non_api35_or_wrong_stage_log(self):
         messages = expected_messages()

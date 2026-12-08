@@ -28,6 +28,11 @@ STATE_MESSAGE = re.compile(
     r"hasRoomTracking=(?:true|false), hasConnectionMarker=(?:true|false), "
     r"hasAttachment=(?:true|false)\)$"
 )
+SAFE_EXCEPTION_TYPE = re.compile(r"^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$")
+APP_STACK_FRAME = re.compile(
+    r"^\s*at\s+com\.example(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+\."
+    r"[A-Za-z_$][A-Za-z0-9_$]*\((?P<file>[A-Za-z_$][A-Za-z0-9_$]*\.(?:kt|java)):(?P<line>[1-9]\d*)\)\s*$"
+)
 
 
 def _read_counters(element, scope: str, validation_errors: list[str]):
@@ -52,6 +57,26 @@ def _case_status(case, validation_errors: list[str]) -> str:
     if len(markers) > 1:
         validation_errors.append("testcase_result_not_unique")
     return markers[0] if markers else "passed"
+
+
+def _failure_location(case) -> dict:
+    marker = next((child for child in case if child.tag in {"failure", "error"}), None)
+    if marker is None:
+        return {"exception_type": None, "source_locations": []}
+
+    exception_type = marker.get("type", "")
+    if not SAFE_EXCEPTION_TYPE.fullmatch(exception_type):
+        exception_type = None
+    locations = []
+    for line in (marker.text or "").splitlines():
+        match = APP_STACK_FRAME.fullmatch(line)
+        if match:
+            location = f"{match.group('file')}:{match.group('line')}"
+            if location not in locations:
+                locations.append(location)
+        if len(locations) == 3:
+            break
+    return {"exception_type": exception_type, "source_locations": locations}
 
 
 def summarize_xml(results: Path) -> dict:
@@ -100,6 +125,7 @@ def summarize_xml(results: Path) -> dict:
                 cases.append({
                     "matches_expected": case.get("classname") == EXPECTED_CLASS and case.get("name") == EXPECTED_METHOD,
                     "result": status,
+                    "failure_location": _failure_location(case),
                 })
 
             actual_suite_values = {
@@ -124,6 +150,11 @@ def summarize_xml(results: Path) -> dict:
 
     matches = [case for case in cases if case["matches_expected"]]
     expected_result = matches[0]["result"] if len(matches) == 1 else "missing-or-duplicate"
+    failure_location = (
+        matches[0]["failure_location"]
+        if len(matches) == 1 and expected_result in {"failure", "error"}
+        else {"exception_type": None, "source_locations": []}
+    )
     exact_execution = (
         not validation_errors
         and len(cases) == 1
@@ -143,52 +174,65 @@ def summarize_xml(results: Path) -> dict:
         "xml_files": len(xml_files),
         "xml_parse_errors": parse_errors,
         "xml_validation_errors": sorted(set(validation_errors)),
+        "failure_diagnostic": failure_location,
         "passed": exact_execution,
     }
 
 
 def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dict:
     validation_errors = []
-    messages = []
+    raw_line_count = 0
+    parsed_line_count = 0
+    sanitized_lines = []
+    stop_accepting = False
     for line in text.splitlines():
         if line == MAIN_BUFFER_HEADER:
             continue
+        raw_line_count += 1
         match = THREADTIME.fullmatch(line)
         if match is None:
             validation_errors.append("log_line_format_invalid")
-        else:
-            messages.append(match.group(1))
-
-    if len(messages) != len(EXPECTED_STAGES):
-        validation_errors.append("log_line_count_unexpected")
-    observed_stages = []
-    for index, message in enumerate(messages):
-        if index >= len(EXPECTED_STAGES):
-            validation_errors.append("log_stage_count_unexpected")
+            stop_accepting = True
             continue
+        parsed_line_count += 1
+        if stop_accepting:
+            continue
+        if len(sanitized_lines) >= len(EXPECTED_STAGES):
+            validation_errors.append("log_line_count_unexpected")
+            stop_accepting = True
+            continue
+        message = match.group(1)
         state = STATE_MESSAGE.fullmatch(message)
         if state is None:
             validation_errors.append("log_state_format_invalid")
+            stop_accepting = True
             continue
-        stage = EXPECTED_STAGES[index]
+        stage = EXPECTED_STAGES[len(sanitized_lines)]
         if state.group("api") != "35" or state.group("stage") != stage:
             validation_errors.append("log_stage_or_api_unexpected")
-        else:
-            observed_stages.append(stage)
-    if observed_stages != list(EXPECTED_STAGES):
+            stop_accepting = True
+            continue
+        sanitized_lines.append(f"RoomAttachExperiment: {message}")
+
+    if parsed_line_count != len(EXPECTED_STAGES):
+        validation_errors.append("log_line_count_unexpected")
+    if len(sanitized_lines) != len(EXPECTED_STAGES):
         validation_errors.append("log_stage_sequence_unexpected")
     if clear_status != 0:
         validation_errors.append("logcat_clear_failed")
+        sanitized_lines = []
     if logcat_status != 0:
         validation_errors.append("logcat_read_failed")
 
     valid = not validation_errors
     return {
-        "line_count": len(messages),
-        "stages": observed_stages if valid else [],
+        "raw_line_count": raw_line_count,
+        "line_count": parsed_line_count,
+        "validated_phase_count": len(sanitized_lines),
+        "stages": list(EXPECTED_STAGES[:len(sanitized_lines)]),
         "validation_errors": sorted(set(validation_errors)),
         "passed": valid,
-        "sanitized_lines": [f"RoomAttachExperiment: {message}" for message in messages] if valid else [],
+        "sanitized_lines": sanitized_lines,
     }
 
 
@@ -239,35 +283,34 @@ def main() -> int:
         logcat_status = 127
         raw_logcat = ""
 
-    xml_report = summarize_xml(RESULTS)
-    log_report = summarize_room_logs(raw_logcat, clear_status, logcat_status)
-    if log_report["passed"]:
-        LOGCAT.write_text("\n".join(log_report.pop("sanitized_lines")) + "\n", encoding="utf-8")
-    else:
-        log_report.pop("sanitized_lines")
-        LOGCAT.write_text("", encoding="utf-8")
-    report = {
-        **xml_report,
-        "test_started": test_started,
-        "gradle_exit_code": gradle_status,
-        "logcat_clear_exit_code": clear_status,
-        "logcat_exit_code": logcat_status,
-        "room_attach_logs": log_report,
-    }
-    report["passed"] = (
-        report["passed"]
-        and test_started
-        and gradle_status == 0
-        and log_report["passed"]
-    )
-    SUMMARY.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    private_gradle_output.unlink(missing_ok=True)
-    private_logcat_output.unlink(missing_ok=True)
-    print(json.dumps(report, separators=(",", ":")), flush=True)
-    if report["passed"] is not True:
-        print("The one-test Room ATTACH diagnostic or its bounded evidence failed validation.", file=sys.stderr)
-        return gradle_status if isinstance(gradle_status, int) and gradle_status != 0 else 1
-    return 0
+    try:
+        xml_report = summarize_xml(RESULTS)
+        log_report = summarize_room_logs(raw_logcat, clear_status, logcat_status)
+        sanitized_lines = log_report.pop("sanitized_lines")
+        LOGCAT.write_text("\n".join(sanitized_lines) + ("\n" if sanitized_lines else ""), encoding="utf-8")
+        report = {
+            **xml_report,
+            "test_started": test_started,
+            "gradle_exit_code": gradle_status,
+            "logcat_clear_exit_code": clear_status,
+            "logcat_exit_code": logcat_status,
+            "room_attach_logs": log_report,
+        }
+        report["passed"] = (
+            report["passed"]
+            and test_started
+            and gradle_status == 0
+            and log_report["passed"]
+        )
+        SUMMARY.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, separators=(",", ":")), flush=True)
+        if report["passed"] is not True:
+            print("The one-test Room ATTACH diagnostic or its bounded evidence failed validation.", file=sys.stderr)
+            return gradle_status if isinstance(gradle_status, int) and gradle_status != 0 else 1
+        return 0
+    finally:
+        private_gradle_output.unlink(missing_ok=True)
+        private_logcat_output.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
