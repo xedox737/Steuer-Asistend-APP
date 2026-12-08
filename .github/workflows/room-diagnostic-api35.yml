@@ -34,7 +34,8 @@ jobs:
           git merge-base --is-ancestor "$EXPECTED_SHA" HEAD
           git diff --quiet "$EXPECTED_SHA" HEAD -- . \
             ':(exclude).github/workflows/room-diagnostic-api35.yml' \
-            ':(exclude).github/scripts/run-room-diagnostic-api35.py'
+            ':(exclude).github/scripts/run-room-diagnostic-api35.py' \
+            ':(exclude).github/scripts/tests/test_room_diagnostic_api35.py'
           git show --stat --oneline --no-renames "$EXPECTED_SHA"
 
       - name: Set up Java 17
@@ -48,6 +49,9 @@ jobs:
         with:
           gradle-version: "9.3.1"
           cache-disabled: true
+
+      - name: Validate the Room diagnostic XML contract
+        run: python3 -B .github/scripts/tests/test_room_diagnostic_api35.py
 
       - name: Create an ephemeral debug keystore
         run: |
