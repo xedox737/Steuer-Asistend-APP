@@ -17,20 +17,24 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Check out the exact reviewed test commit
+      - name: Check out the diagnostic branch commit
         uses: actions/checkout@v4
         with:
-          ref: b579c37d6801e9dd32a342b93d7241dc48527a65
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Verify diagnostic commit and parent
+      - name: Verify diagnostic commit ancestry and code scope
         env:
           EXPECTED_SHA: b579c37d6801e9dd32a342b93d7241dc48527a65
           EXPECTED_PARENT: 75bb5f74f42f8f04b56805c208905630275a9558
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          git cat-file -e "$EXPECTED_SHA^{commit}"
+          test "$(git rev-parse "$EXPECTED_SHA^")" = "$EXPECTED_PARENT"
+          git merge-base --is-ancestor "$EXPECTED_SHA" HEAD
+          git diff --quiet "$EXPECTED_SHA" HEAD -- . \
+            ':(exclude).github/workflows/room-diagnostic-api35.yml' \
+            ':(exclude).github/scripts/run-room-diagnostic-api35.py'
           git show --stat --oneline --no-renames "$EXPECTED_SHA"
 
       - name: Set up Java 17
@@ -89,19 +93,7 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -accel on
-          script: |
-            set +e
-            gradle connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=com.example.e2e.OfflineBackupRestoreEmulatorTest#encryptedArchiveRestoresStablePropertyWithoutSourceKeyState \
-              -Pandroid.testInstrumentationRunnerArguments.immopilotDisposableEmulator=true \
-              --stacktrace --no-daemon
-            test_status=$?
-            mkdir -p app/build/emulator-e2e
-            adb logcat -d -v threadtime RestoreRoomDiagnostic:I SQLiteLog:E AndroidRuntime:E '*:S' \
-              > app/build/emulator-e2e/room-diagnostic-logcat.txt
-            log_status=$?
-            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
-            exit "$log_status"
+          script: python3 .github/scripts/run-room-diagnostic-api35.py
 
       - name: Upload only test reports and filtered Room diagnostics
         if: always()
@@ -109,9 +101,7 @@ jobs:
         with:
           name: room-diagnostic-api35
           path: |
-            app/build/reports/androidTests/connected/**
-            app/build/outputs/androidTest-results/connected/**
-            app/build/emulator-e2e/kvm-setup.txt
+            app/build/emulator-e2e/room-diagnostic-summary.json
             app/build/emulator-e2e/room-diagnostic-logcat.txt
           if-no-files-found: warn
           retention-days: 1
