@@ -11,6 +11,7 @@ EXPECTED_SHA = "aada3cd3ebd8160ae0eb5f46a48a84f9ffec532b"
 EXPECTED_CLASS = "com.example.e2e.RoomAttachConnectionEmulatorTest"
 EXPECTED_METHOD = "recordsPrimaryConnectionStateAcrossAttachAndDetach"
 EXPECTED_STAGES = ("before ATTACH", "after ATTACH / before DETACH", "after DETACH")
+MAIN_BUFFER_HEADER = "--------- beginning of main"
 RESULTS = Path("app/build/outputs/androidTest-results/connected")
 ARTIFACTS = Path("app/build/emulator-e2e")
 SUMMARY = ARTIFACTS / "room-attach-diagnostic-summary.json"
@@ -150,6 +151,8 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
     validation_errors = []
     messages = []
     for line in text.splitlines():
+        if line == MAIN_BUFFER_HEADER:
+            continue
         match = THREADTIME.fullmatch(line)
         if match is None:
             validation_errors.append("log_line_format_invalid")

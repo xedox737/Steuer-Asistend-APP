@@ -106,6 +106,20 @@ class RoomAttachApi35EvidenceTest(unittest.TestCase):
         self.assertEqual(report["stages"], list(room_attach.EXPECTED_STAGES))
         self.assertEqual(len(report["sanitized_lines"]), 3)
 
+    def test_skips_only_main_buffer_header_and_does_not_export_it(self):
+        text = f"--------- beginning of main\n{log_text(expected_messages())}"
+        report = room_attach.summarize_room_logs(text, 0, 0)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["line_count"], 3)
+        self.assertEqual(len(report["sanitized_lines"]), 3)
+        self.assertNotIn("beginning of main", "\n".join(report["sanitized_lines"]))
+
+    def test_does_not_skip_other_buffer_headers(self):
+        text = f"--------- beginning of system\n{log_text(expected_messages())}"
+        report = room_attach.summarize_room_logs(text, 0, 0)
+        self.assertFalse(report["passed"])
+        self.assertIn("log_line_format_invalid", report["validation_errors"])
+
     def test_rejects_extra_room_attach_log_line(self):
         messages = expected_messages() + [expected_messages()[-1]]
         report = room_attach.summarize_room_logs(log_text(messages), 0, 0)
