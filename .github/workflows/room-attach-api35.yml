@@ -3,7 +3,7 @@ name: Room ATTACH connection diagnostic (API 35)
 on:
   push:
     branches:
-      - agent/david-room-attach-evidence
+      - agent/david-room-attach-combined-diagnostic
     paths:
       - .github/workflows/room-attach-api35.yml
 
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   room-attach-diagnostic:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/agent/david-room-attach-evidence' && github.event.created == true
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agent/david-room-attach-combined-diagnostic' && github.event.created == true
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -25,8 +25,8 @@ jobs:
 
       - name: Verify reviewed test commit and code scope
         env:
-          EXPECTED_SHA: aada3cd3ebd8160ae0eb5f46a48a84f9ffec532b
-          EXPECTED_PARENT: b579c37d6801e9dd32a342b93d7241dc48527a65
+          EXPECTED_SHA: 8e965128022f2481f6edeecff66e9592b3b88142
+          EXPECTED_PARENT: aada3cd3ebd8160ae0eb5f46a48a84f9ffec532b
         run: |
           set -euo pipefail
           git cat-file -e "$EXPECTED_SHA^{commit}"

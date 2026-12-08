@@ -40,6 +40,13 @@ def log_text(messages):
     )
 
 
+def failure_log(phase="attach", category="sqlite"):
+    return (
+        f"12-08 19:02:48.123  1234  1234 I RoomAttachFailure: "
+        f"API 35, phase={phase}, category={category}"
+    )
+
+
 def expected_messages():
     states = (False, True, False)
     return [
@@ -153,6 +160,28 @@ android.database.sqlite.SQLiteException: private fixture value
         self.assertEqual(len(report["sanitized_lines"]), 1)
         self.assertIn("log_line_count_unexpected", report["validation_errors"])
 
+    def test_preserves_valid_failure_phase_after_partial_room_state(self):
+        report = room_attach.summarize_room_logs(
+            f"{log_text(expected_messages()[:1])}\n{failure_log()}", 0, 0
+        )
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["evidence_valid"])
+        self.assertEqual(report["validated_phase_count"], 1)
+        self.assertEqual(report["failure_record"], {"phase": "attach", "category": "sqlite"})
+        self.assertEqual(len(report["sanitized_lines"]), 2)
+
+    def test_rejects_and_redacts_unrecognized_failure_payload(self):
+        secret = "private" + "_failure_detail"
+        bad_line = (
+            "12-08 19:02:48.123  1234  1234 I RoomAttachFailure: "
+            f"API 35, phase=attach, category=sqlite; {secret}"
+        )
+        report = room_attach.summarize_room_logs(bad_line, 0, 0)
+        self.assertFalse(report["evidence_valid"])
+        self.assertIsNone(report["failure_record"])
+        self.assertEqual(report["sanitized_lines"], [])
+        self.assertNotIn(secret, json.dumps(report))
+
     def test_main_saves_failure_location_and_phase_before_returning_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -169,7 +198,7 @@ android.database.sqlite.SQLiteException: private fixture value
                 ),
                 encoding="utf-8",
             )
-            log_text_one_phase = log_text(expected_messages()[:1])
+            log_text_one_phase = f"{log_text(expected_messages()[:1])}\n{failure_log()}"
             real_run = room_attach.subprocess.run
 
             def fake_run(command, **kwargs):
@@ -197,7 +226,10 @@ android.database.sqlite.SQLiteException: private fixture value
                 "RoomAttachConnectionEmulatorTest.kt:58"
             ])
             self.assertEqual(report["room_attach_logs"]["validated_phase_count"], 1)
-            self.assertEqual((artifacts / "room.log").read_text(encoding="utf-8").count("\n"), 1)
+            self.assertEqual(report["room_attach_logs"]["failure_record"], {
+                "phase": "attach", "category": "sqlite"
+            })
+            self.assertEqual((artifacts / "room.log").read_text(encoding="utf-8").count("\n"), 2)
             self.assertNotIn("private gradle details", json.dumps(report))
             self.assertFalse((artifacts / ".room-attach-gradle-output.private").exists())
             self.assertFalse((artifacts / ".room-attach-logcat-output.private").exists())

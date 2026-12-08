@@ -7,10 +7,18 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-EXPECTED_SHA = "aada3cd3ebd8160ae0eb5f46a48a84f9ffec532b"
+EXPECTED_SHA = "8e965128022f2481f6edeecff66e9592b3b88142"
 EXPECTED_CLASS = "com.example.e2e.RoomAttachConnectionEmulatorTest"
 EXPECTED_METHOD = "recordsPrimaryConnectionStateAcrossAttachAndDetach"
 EXPECTED_STAGES = ("before ATTACH", "after ATTACH / before DETACH", "after DETACH")
+FAILURE_PHASES = frozenset({
+    "environment", "fixture_directory", "room_open", "fixture_insert", "create_temp_marker",
+    "before_attach_snapshot", "baseline_wal", "baseline_room_tracking", "baseline_connection_marker",
+    "baseline_attachment", "attach", "after_attach_snapshot", "check_attachment", "detach",
+    "after_detach_snapshot", "check_detached", "integrity_check", "check_stable_property",
+    "room_close", "fixture_cleanup",
+})
+FAILURE_CATEGORIES = frozenset({"sqlite", "assertion", "state", "other"})
 MAIN_BUFFER_HEADER = "--------- beginning of main"
 RESULTS = Path("app/build/outputs/androidTest-results/connected")
 ARTIFACTS = Path("app/build/emulator-e2e")
@@ -20,13 +28,17 @@ COUNTERS = ("tests", "failures", "errors", "skipped")
 SUITE_CHILDREN = {"properties", "testcase", "system-out", "system-err"}
 CASE_CHILDREN = {"failure", "error", "skipped", "system-out", "system-err"}
 THREADTIME = re.compile(
-    r"^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I RoomAttachExperiment: (.+)$"
+    r"^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+I "
+    r"(?P<tag>RoomAttachExperiment|RoomAttachFailure): (?P<message>.+)$"
 )
 STATE_MESSAGE = re.compile(
     r"^API (?P<api>\d+), (?P<stage>before ATTACH|after ATTACH / before DETACH|after DETACH): "
     r"ConnectionState\(journalMode=[A-Za-z_]+, tempStore=\d+, "
     r"hasRoomTracking=(?:true|false), hasConnectionMarker=(?:true|false), "
     r"hasAttachment=(?:true|false)\)$"
+)
+FAILURE_MESSAGE = re.compile(
+    r"^API 35, phase=(?P<phase>[a-z_]+), category=(?P<category>[a-z]+)$"
 )
 SAFE_EXCEPTION_TYPE = re.compile(r"^(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*$")
 APP_STACK_FRAME = re.compile(
@@ -184,6 +196,7 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
     raw_line_count = 0
     parsed_line_count = 0
     sanitized_lines = []
+    failure_record = None
     stop_accepting = False
     for line in text.splitlines():
         if line == MAIN_BUFFER_HEADER:
@@ -197,30 +210,62 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
         parsed_line_count += 1
         if stop_accepting:
             continue
-        if len(sanitized_lines) >= len(EXPECTED_STAGES):
-            validation_errors.append("log_line_count_unexpected")
+        message = match.group("message")
+        if match.group("tag") == "RoomAttachFailure":
+            failure = FAILURE_MESSAGE.fullmatch(message)
+            if (
+                failure is None
+                or failure.group("phase") not in FAILURE_PHASES
+                or failure.group("category") not in FAILURE_CATEGORIES
+            ):
+                validation_errors.append("failure_log_format_invalid")
+                stop_accepting = True
+                continue
+            if failure_record is not None:
+                validation_errors.append("failure_log_duplicate")
+                stop_accepting = True
+                continue
+            failure_record = {
+                "phase": failure.group("phase"),
+                "category": failure.group("category"),
+            }
+            sanitized_lines.append(
+                f"RoomAttachFailure: API 35, phase={failure_record['phase']}, "
+                f"category={failure_record['category']}"
+            )
+            continue
+
+        if failure_record is not None:
+            validation_errors.append("state_after_failure_log")
             stop_accepting = True
             continue
-        message = match.group(1)
         state = STATE_MESSAGE.fullmatch(message)
         if state is None:
             validation_errors.append("log_state_format_invalid")
             stop_accepting = True
             continue
-        stage = EXPECTED_STAGES[len(sanitized_lines)]
+        stage_count = sum(line.startswith("RoomAttachExperiment:") for line in sanitized_lines)
+        if stage_count >= len(EXPECTED_STAGES):
+            validation_errors.append("log_line_count_unexpected")
+            stop_accepting = True
+            continue
+        stage = EXPECTED_STAGES[stage_count]
         if state.group("api") != "35" or state.group("stage") != stage:
             validation_errors.append("log_stage_or_api_unexpected")
             stop_accepting = True
             continue
         sanitized_lines.append(f"RoomAttachExperiment: {message}")
 
-    if parsed_line_count != len(EXPECTED_STAGES):
+    stage_count = sum(line.startswith("RoomAttachExperiment:") for line in sanitized_lines)
+    complete = stage_count == len(EXPECTED_STAGES) and failure_record is None
+    if stage_count != len(EXPECTED_STAGES) and failure_record is None:
         validation_errors.append("log_line_count_unexpected")
-    if len(sanitized_lines) != len(EXPECTED_STAGES):
+    if stage_count != len(EXPECTED_STAGES) and failure_record is None:
         validation_errors.append("log_stage_sequence_unexpected")
     if clear_status != 0:
         validation_errors.append("logcat_clear_failed")
         sanitized_lines = []
+        failure_record = None
     if logcat_status != 0:
         validation_errors.append("logcat_read_failed")
 
@@ -228,10 +273,12 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
     return {
         "raw_line_count": raw_line_count,
         "line_count": parsed_line_count,
-        "validated_phase_count": len(sanitized_lines),
-        "stages": list(EXPECTED_STAGES[:len(sanitized_lines)]),
+        "validated_phase_count": stage_count if clear_status == 0 else 0,
+        "stages": list(EXPECTED_STAGES[:stage_count]) if clear_status == 0 else [],
+        "failure_record": failure_record,
         "validation_errors": sorted(set(validation_errors)),
-        "passed": valid,
+        "evidence_valid": valid,
+        "passed": valid and complete,
         "sanitized_lines": sanitized_lines,
     }
 
@@ -272,7 +319,10 @@ def main() -> int:
     try:
         with private_logcat_output.open("w", encoding="utf-8") as output:
             logcat_status = subprocess.run(
-                ["adb", "logcat", "-d", "-v", "threadtime", "RoomAttachExperiment:I", "*:S"],
+                [
+                    "adb", "logcat", "-d", "-v", "threadtime",
+                    "RoomAttachExperiment:I", "RoomAttachFailure:I", "*:S",
+                ],
                 stdout=output,
                 stderr=subprocess.DEVNULL,
                 check=False,
