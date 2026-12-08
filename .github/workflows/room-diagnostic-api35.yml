@@ -1,0 +1,117 @@
+name: Room restore diagnostic (API 35)
+
+on:
+  push:
+    branches:
+      - agent/david-room-diagnostic-api35
+    paths:
+      - .github/workflows/room-diagnostic-api35.yml
+
+permissions:
+  contents: read
+
+jobs:
+  room-diagnostic:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/agent/david-room-diagnostic-api35'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out the exact reviewed test commit
+        uses: actions/checkout@v4
+        with:
+          ref: b579c37d6801e9dd32a342b93d7241dc48527a65
+          fetch-depth: 0
+
+      - name: Verify diagnostic commit and parent
+        env:
+          EXPECTED_SHA: b579c37d6801e9dd32a342b93d7241dc48527a65
+          EXPECTED_PARENT: 75bb5f74f42f8f04b56805c208905630275a9558
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          git show --stat --oneline --no-renames "$EXPECTED_SHA"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle without a persistent dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+          cache-disabled: true
+
+      - name: Create an ephemeral debug keystore
+        run: |
+          keytool -genkeypair \
+            -keystore debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Build app and instrumentation APKs
+        run: gradle assembleDebug assembleDebugAndroidTest --stacktrace --no-daemon
+
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          mkdir -p app/build/emulator-e2e
+          {
+            id
+            if [ -e /dev/kvm ]; then ls -l /dev/kvm; fi
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo timeout 15s udevadm trigger --name-match=kvm --settle
+            ls -l /dev/kvm
+            test -c /dev/kvm
+            test -r /dev/kvm
+            test -w /dev/kvm
+          } 2>&1 | tee app/build/emulator-e2e/kvm-setup.txt
+
+      - name: Run only the reviewed Room diagnostic on API 35
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          avd-name: immopilot-room-diagnostic
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          emulator-boot-timeout: 300
+          disable-linux-hw-accel: false
+          disable-animations: true
+          disable-spellchecker: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -accel on
+          script: |
+            set +e
+            gradle connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.example.e2e.OfflineBackupRestoreEmulatorTest#encryptedArchiveRestoresStablePropertyWithoutSourceKeyState \
+              -Pandroid.testInstrumentationRunnerArguments.immopilotDisposableEmulator=true \
+              --stacktrace --no-daemon
+            test_status=$?
+            mkdir -p app/build/emulator-e2e
+            adb logcat -d -v threadtime RestoreRoomDiagnostic:I SQLiteLog:E AndroidRuntime:E '*:S' \
+              > app/build/emulator-e2e/room-diagnostic-logcat.txt
+            log_status=$?
+            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+            exit "$log_status"
+
+      - name: Upload only test reports and filtered Room diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-diagnostic-api35
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+            app/build/emulator-e2e/kvm-setup.txt
+            app/build/emulator-e2e/room-diagnostic-logcat.txt
+          if-no-files-found: warn
+          retention-days: 1
