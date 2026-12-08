@@ -71,6 +71,14 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
+  // CI prepares and verifies the complete pinned SDK set before launching JVM
+  // tests. Offline mode prevents Robolectric from still probing Maven Central
+  // for .pom/.sha512 metadata after finding the local SDK jar.
+  providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_DIR").orNull?.let {
+    systemProperty("robolectric.dependency.dir", it)
+    systemProperty("robolectric.offline", "true")
+  }
+
   // Respect each test's @Config SDK (34/35/36); a global allow-list silently
   // turns other SDK classes into Gradle suite placeholders without methods.
   // SDK 34/35/36 native JNI registrations cannot share a worker JVM. Fresh
