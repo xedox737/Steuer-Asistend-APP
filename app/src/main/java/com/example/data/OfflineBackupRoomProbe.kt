@@ -17,6 +17,7 @@ import java.io.StringReader
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,6 +28,12 @@ import org.json.JSONObject
 
 /** Owns an isolated real Room database. Never opens or applies to the live database/preferences. */
 internal object OfflineBackupRoomProbe {
+    /** Raw SQLite diagnostics are opt-in for synthetic tests. Never install this for real archives. */
+    class SyntheticIntegrityObserver(val report: (Result<List<String?>>) -> Unit) :
+        AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<SyntheticIntegrityObserver>
+    }
+
     class Prepared internal constructor(val database: AppDatabase, private val directory: File,
         val manifest: OfflineBackupManifest.Checked, val preferences: JSONObject) : AutoCloseable {
         override fun close() {
@@ -78,7 +85,7 @@ internal object OfflineBackupRoomProbe {
                 filtered.keys().forEach { name ->
                     require(filtered.getJSONObject(name).keys().asSequence().toSet() == parser.preferences.getJSONObject(name).keys().asSequence().toSet())
                 }
-                db.query("PRAGMA integrity_check").use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
+                verifyIntegrity(db, cancellation[SyntheticIntegrityObserver])
                 db.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) }
                 manifest.rowCounts.forEach { (table, count) ->
                     cancellation.ensureActive()
@@ -121,6 +128,27 @@ internal object OfflineBackupRoomProbe {
                 owned?.let { if (it.exists() && !it.deleteRecursively()) invalid("Die fehlgeschlagene private Prüfdatenbank konnte nicht entfernt werden.") }
             }
         }
+    }
+
+    private fun verifyIntegrity(db: SupportSQLiteDatabase, observer: SyntheticIntegrityObserver?) {
+        var rows: List<String?>? = null
+        val valid = try {
+            db.query("PRAGMA integrity_check").use { cursor ->
+                val valid = cursor.moveToFirst() && cursor.getString(0) == "ok" && !cursor.moveToNext()
+                if (observer != null) {
+                    rows = List(cursor.count) { index ->
+                        check(cursor.moveToPosition(index))
+                        cursor.getString(0)
+                    }
+                }
+                valid
+            }
+        } catch (error: Exception) {
+            observer?.report?.invoke(Result.failure(error))
+            throw error
+        }
+        observer?.report?.invoke(Result.success(checkNotNull(rows)))
+        require(valid)
     }
 
     private suspend fun verifyStaging(contents: OfflineBackupArchiveValidator.StagedContents) {

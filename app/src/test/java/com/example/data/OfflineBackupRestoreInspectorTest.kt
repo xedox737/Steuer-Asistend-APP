@@ -31,6 +31,13 @@ class OfflineBackupRestoreInspectorTest {
     private lateinit var original: File
     private val namespace = "inspect-${UUID.randomUUID()}"
     private val secret = "test-only-synthetic-gemini-key-12345"
+    private val integrityObserver = OfflineBackupRoomProbe.SyntheticIntegrityObserver { result ->
+        result.fold(
+            onSuccess = { rows -> println("Synthetic integrity_check: rowCount=${rows.size}, rows=$rows") },
+            onFailure = { error -> println("Synthetic integrity_check exception: ${error.javaClass.name}") }
+        )
+    }
+
     private fun password() = "synthetic-recovery-password".toCharArray()
     private fun context(base: Context, name: String): Context = object : ContextWrapper(base) {
         private fun directory(child: String) = File(root, "$name/$child").apply { check(isDirectory || mkdirs()) }
@@ -223,7 +230,7 @@ class OfflineBackupRestoreInspectorTest {
         noStagingLeft()
     }
 
-    @Test fun replacementCoordinatorRestoresStableIdsAndOriginalOnEmptyInstallation() = runBlocking<Unit> {
+    @Test fun replacementCoordinatorRestoresStableIdsAndOriginalOnEmptyInstallation() = runBlocking<Unit>(integrityObserver) {
         val encrypted = archive()
         targetDb.openHelper.writableDatabase.execSQL("DELETE FROM property_metadata")
         target.getSharedPreferences("bank_transaction_notes", 0).edit().clear().commit()
@@ -529,7 +536,7 @@ class OfflineBackupRestoreInspectorTest {
         } finally { prepared.close() }
         noStagingLeft(); liveUnchanged()
     }
-    @Test fun credentialsRemainUnchangedWhenImportWasNotSelected() = runBlocking<Unit> {
+    @Test fun credentialsRemainUnchangedWhenImportWasNotSelected() = runBlocking<Unit>(integrityObserver) {
         val encrypted = archive(credentials = true)
         TestAndroidKeyStore.remove(); TestAndroidKeyStore.register()
         AiProviderSettings.storeGeminiKey(target, "synthetic-target-gemini-key-67890".toCharArray())
