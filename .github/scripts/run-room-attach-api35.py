@@ -11,13 +11,33 @@ EXPECTED_SHA = "8e965128022f2481f6edeecff66e9592b3b88142"
 EXPECTED_CLASS = "com.example.e2e.RoomAttachConnectionEmulatorTest"
 EXPECTED_METHOD = "recordsPrimaryConnectionStateAcrossAttachAndDetach"
 EXPECTED_STAGES = ("before ATTACH", "after ATTACH / before DETACH", "after DETACH")
-FAILURE_PHASES = frozenset({
-    "environment", "fixture_directory", "room_open", "fixture_insert", "create_temp_marker",
-    "before_attach_snapshot", "baseline_wal", "baseline_room_tracking", "baseline_connection_marker",
-    "baseline_attachment", "attach", "after_attach_snapshot", "check_attachment", "detach",
-    "after_detach_snapshot", "check_detached", "integrity_check", "check_stable_property",
-    "room_close", "fixture_cleanup",
-})
+FAILURE_PHASE_STAGE_COUNTS = {
+    "environment": (0, 0),
+    "fixture_directory": (0, 0),
+    "room_open": (0, 0),
+    "fixture_insert": (0, 0),
+    "create_temp_marker": (0, 0),
+    "before_attach_snapshot": (0, 0),
+    "baseline_wal": (1, 1),
+    "baseline_room_tracking": (1, 1),
+    "baseline_connection_marker": (1, 1),
+    "baseline_attachment": (1, 1),
+    "attach": (1, 1),
+    "after_attach_snapshot": (1, 2),
+    "check_attachment": (2, 2),
+    "after_detach_snapshot": (2, 3),
+    "check_detached": (3, 3),
+    "integrity_check": (3, 3),
+    "check_stable_property": (3, 3),
+}
+CLEANUP_PHASE_STAGE_COUNTS = {
+    # DETACH is only entered after ATTACH succeeds, before the final snapshot.
+    "detach": (1, 2),
+    # Close and fixture cleanup may run while unwinding failures from any phase;
+    # retain them as cleanup evidence, never as the underlying failure cause.
+    "room_close": (0, 3),
+    "fixture_cleanup": (0, 3),
+}
 FAILURE_CATEGORIES = frozenset({"sqlite", "assertion", "state", "other"})
 MAIN_BUFFER_HEADER = "--------- beginning of main"
 RESULTS = Path("app/build/outputs/androidTest-results/connected")
@@ -197,6 +217,7 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
     parsed_line_count = 0
     sanitized_lines = []
     failure_record = None
+    cleanup_record = None
     stop_accepting = False
     for line in text.splitlines():
         if line == MAIN_BUFFER_HEADER:
@@ -213,29 +234,40 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
         message = match.group("message")
         if match.group("tag") == "RoomAttachFailure":
             failure = FAILURE_MESSAGE.fullmatch(message)
-            if (
-                failure is None
-                or failure.group("phase") not in FAILURE_PHASES
-                or failure.group("category") not in FAILURE_CATEGORIES
-            ):
+            if failure is None or failure.group("category") not in FAILURE_CATEGORIES:
                 validation_errors.append("failure_log_format_invalid")
                 stop_accepting = True
                 continue
-            if failure_record is not None:
+            if failure_record is not None or cleanup_record is not None:
                 validation_errors.append("failure_log_duplicate")
                 stop_accepting = True
                 continue
-            failure_record = {
-                "phase": failure.group("phase"),
-                "category": failure.group("category"),
-            }
+            phase = failure.group("phase")
+            stage_count = sum(line.startswith("RoomAttachExperiment:") for line in sanitized_lines)
+            if phase in FAILURE_PHASE_STAGE_COUNTS:
+                minimum, maximum = FAILURE_PHASE_STAGE_COUNTS[phase]
+                if not minimum <= stage_count <= maximum:
+                    validation_errors.append("failure_phase_sequence_unexpected")
+                    stop_accepting = True
+                    continue
+                failure_record = {"phase": phase, "category": failure.group("category")}
+            elif phase in CLEANUP_PHASE_STAGE_COUNTS:
+                minimum, maximum = CLEANUP_PHASE_STAGE_COUNTS[phase]
+                if not minimum <= stage_count <= maximum:
+                    validation_errors.append("cleanup_phase_sequence_unexpected")
+                    stop_accepting = True
+                    continue
+                cleanup_record = {"phase": phase, "category": failure.group("category")}
+            else:
+                validation_errors.append("failure_phase_unrecognized")
+                stop_accepting = True
+                continue
             sanitized_lines.append(
-                f"RoomAttachFailure: API 35, phase={failure_record['phase']}, "
-                f"category={failure_record['category']}"
+                f"RoomAttachFailure: API 35, phase={phase}, category={failure.group('category')}"
             )
             continue
 
-        if failure_record is not None:
+        if failure_record is not None or cleanup_record is not None:
             validation_errors.append("state_after_failure_log")
             stop_accepting = True
             continue
@@ -257,15 +289,17 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
         sanitized_lines.append(f"RoomAttachExperiment: {message}")
 
     stage_count = sum(line.startswith("RoomAttachExperiment:") for line in sanitized_lines)
-    complete = stage_count == len(EXPECTED_STAGES) and failure_record is None
-    if stage_count != len(EXPECTED_STAGES) and failure_record is None:
+    diagnostic_present = failure_record is not None or cleanup_record is not None
+    complete = stage_count == len(EXPECTED_STAGES) and not diagnostic_present
+    if stage_count != len(EXPECTED_STAGES) and not diagnostic_present:
         validation_errors.append("log_line_count_unexpected")
-    if stage_count != len(EXPECTED_STAGES) and failure_record is None:
+    if stage_count != len(EXPECTED_STAGES) and not diagnostic_present:
         validation_errors.append("log_stage_sequence_unexpected")
     if clear_status != 0:
         validation_errors.append("logcat_clear_failed")
         sanitized_lines = []
         failure_record = None
+        cleanup_record = None
     if logcat_status != 0:
         validation_errors.append("logcat_read_failed")
 
@@ -276,6 +310,7 @@ def summarize_room_logs(text: str, clear_status: int, logcat_status: int) -> dic
         "validated_phase_count": stage_count if clear_status == 0 else 0,
         "stages": list(EXPECTED_STAGES[:stage_count]) if clear_status == 0 else [],
         "failure_record": failure_record,
+        "cleanup_record": cleanup_record,
         "validation_errors": sorted(set(validation_errors)),
         "evidence_valid": valid,
         "passed": valid and complete,

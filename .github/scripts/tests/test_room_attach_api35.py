@@ -182,6 +182,39 @@ android.database.sqlite.SQLiteException: private fixture value
         self.assertEqual(report["sanitized_lines"], [])
         self.assertNotIn(secret, json.dumps(report))
 
+    def test_rejects_attach_failure_after_all_measurements(self):
+        report = room_attach.summarize_room_logs(
+            f"{log_text(expected_messages())}\n{failure_log('attach', 'sqlite')}", 0, 0
+        )
+        self.assertFalse(report["evidence_valid"])
+        self.assertIsNone(report["failure_record"])
+        self.assertEqual(report["sanitized_lines"], [
+            f"RoomAttachExperiment: {message}" for message in expected_messages()
+        ])
+
+    def test_rejects_stable_property_failure_without_all_measurements(self):
+        report = room_attach.summarize_room_logs(
+            f"{log_text(expected_messages()[:1])}\n"
+            f"{failure_log('check_stable_property', 'assertion')}", 0, 0
+        )
+        self.assertFalse(report["evidence_valid"])
+        self.assertIsNone(report["failure_record"])
+        self.assertEqual(report["validated_phase_count"], 1)
+
+    def test_classifies_cleanup_failure_separately_and_checks_its_phase(self):
+        valid = room_attach.summarize_room_logs(
+            f"{log_text(expected_messages()[:1])}\n{failure_log('room_close', 'other')}", 0, 0
+        )
+        self.assertTrue(valid["evidence_valid"])
+        self.assertIsNone(valid["failure_record"])
+        self.assertEqual(valid["cleanup_record"], {"phase": "room_close", "category": "other"})
+
+        invalid_detach = room_attach.summarize_room_logs(
+            failure_log("detach", "sqlite"), 0, 0
+        )
+        self.assertFalse(invalid_detach["evidence_valid"])
+        self.assertIsNone(invalid_detach["cleanup_record"])
+
     def test_main_saves_failure_location_and_phase_before_returning_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
