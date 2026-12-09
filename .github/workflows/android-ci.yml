@@ -178,7 +178,7 @@ jobs:
       # The full suite runs in the parallel `unit-tests` shards; merge their
       # results back into the paths the evidence scripts read.
       - name: Merge unit test shard results
-        if: env.IMMO_BACKUP_PROFILE != 'true'
+        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
         uses: actions/download-artifact@v4
         with:
           pattern: unit-test-results-*
