@@ -62,6 +62,7 @@ app/src/main/java/com/example/data/OfflineRestoreRecovery.kt
 app/src/main/java/com/example/data/OfflineRestoreReferenceSnapshot.kt
 app/src/main/java/com/example/data/OfflineRestoreRollbackBundle.kt
 app/src/main/java/com/example/data/OfflineRestoreRollbackVerifier.kt
+app/src/main/java/com/example/data/OfflineRestoreRowTransfer.kt
 app/src/main/java/com/example/data/OfflineRestoreStagedDatabase.kt
 app/src/main/java/com/example/data/PersistentPreferenceInventory.kt
 app/src/main/java/com/example/data/ReceiptDatabase.kt
@@ -120,6 +121,7 @@ app/src/test/java/com/example/data/OfflineBackupSnapshotTest.kt
 app/src/test/java/com/example/data/OfflineBackupStreamCipherTest.kt
 app/src/test/java/com/example/data/OfflineBackupWorkSchedulerTest.kt
 app/src/test/java/com/example/data/OfflineBackupWorkerTest.kt
+app/src/test/java/com/example/data/OfflineRestoreConnectionStateTest.kt
 app/src/test/java/com/example/data/OfflineRestoreCredentialSnapshotTest.kt
 app/src/test/java/com/example/data/OfflineRestoreDatabaseSnapshotTest.kt
 app/src/test/java/com/example/data/OfflineRestoreDatabaseVerifierTest.kt
@@ -153,3 +155,4 @@ docs/backup-persistence-inventory.md
 .github/workflows/android-ci.yml
 .github/workflows/bank-performance.yml
 app/src/androidTest/java/com/example/e2e/OfflineBackupPickerEmulatorTest.kt
+app/src/androidTest/java/com/example/e2e/OfflineBackupRestoreEmulatorTest.kt
