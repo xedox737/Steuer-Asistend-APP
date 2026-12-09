@@ -54,7 +54,8 @@ jobs:
         run: |
           args=()
           while IFS= read -r class; do args+=(--tests "$class"); done < <(python3 .github/scripts/unit-test-shard.py --shard "${{ matrix.shard }}" --total 3)
-          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.record=true --stacktrace --no-daemon
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.record=true \
+            -I .github/scripts/robolectric-mirror.init.gradle --stacktrace --no-daemon
 
       # Results and the synthetic Phase 10B evidence are merged in `verify`.
       - name: Upload unit test results (shard ${{ matrix.shard }})
@@ -191,7 +192,8 @@ jobs:
           classes=$(python3 .github/scripts/backup-ci.py classes test)
           args=()
           while IFS= read -r class; do args+=(--tests "$class"); done <<< "$classes"
-          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true --max-workers=1 --stacktrace --no-daemon
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true \
+            -I .github/scripts/robolectric-mirror.init.gradle --max-workers=1 --stacktrace --no-daemon
 
       - name: Verify actual backup JVM methods
         if: always() && env.IMMO_BACKUP_PROFILE == 'true'
