@@ -5,6 +5,9 @@ für die ausdrücklich auf SDK 36 deklarierten Tests; Lint, Android-/Release-Bui
 bleiben auf Java 17. Die SDK-34-/35-/36-Deklarationen dürfen nicht durch eine globale
 Erlaubnisliste ausgeblendet werden. Das Repository besitzt keinen eingecheckten Gradle-Wrapper;
 lokal ein kompatibles `gradle` verwenden oder die GitHub-CI als Referenz nutzen.
+Die CI verteilt den vollständigen JVM-Task auf drei parallele Shards
+(`.github/scripts/unit-test-shard.py`, jede Klasse genau einmal); `verify` führt die
+Ergebnisse zusammen, bevor die Ausführungs-Wächter laufen.
 
 ## Vor Beginn
 
