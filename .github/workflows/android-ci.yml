@@ -15,7 +15,64 @@ permissions:
   contents: write
 
 jobs:
+  # The checked-in JVM tests are split across parallel shards: one Gradle
+  # invocation of the whole suite exceeds the former 20-minute step limit and
+  # kept `verify` from ever reaching the APK build. Every class still runs
+  # exactly once (see .github/scripts/unit-test-shard.py).
+  unit-tests:
+    if: github.head_ref != 'feat/local-full-backup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Only JVM tests need Java 21 for Robolectric SDK 36.
+      - name: Set up Java 21 for Robolectric
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      # Cold compilation must not consume the test execution budget.
+      - name: Compile unit test sources
+        timeout-minutes: 10
+        run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
+
+      - name: Run unit tests (shard ${{ matrix.shard }})
+        timeout-minutes: 18
+        run: |
+          args=()
+          while IFS= read -r class; do args+=(--tests "$class"); done < <(python3 .github/scripts/unit-test-shard.py --shard "${{ matrix.shard }}" --total 3)
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.record=true --stacktrace --no-daemon
+
+      # Results and the synthetic Phase 10B evidence are merged in `verify`.
+      - name: Upload unit test results (shard ${{ matrix.shard }})
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results-${{ matrix.shard }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/phase10b/**
+            app/build/reports/e11a03-repair/**
+          if-no-files-found: ignore
+
   verify:
+    needs: unit-tests
+    # Runs when a shard failed so the failure is reported on `verify` itself.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -25,6 +82,13 @@ jobs:
       RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
 
     steps:
+      # A failed shard must not be reported as a skipped check on this job.
+      - name: Require successful unit test shards
+        if: github.head_ref != 'feat/local-full-backup' && needs.unit-tests.result != 'success'
+        run: |
+          echo "::error::Unit test shards did not succeed: ${{ needs.unit-tests.result }}"
+          exit 1
+
       - name: Check out repository
         uses: actions/checkout@v4
         with:
@@ -95,25 +159,31 @@ jobs:
         timeout-minutes: 10
         run: gradle lintDebug --stacktrace --no-daemon
 
-      # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
-      # lint, release and the emulator job keep the existing Java 17 runtime.
+      # Only the scoped backup-profile run still executes JVM tests in this job;
+      # it needs Java 21 for Robolectric SDK 36. Android build, lint, release and
+      # the emulator job keep the existing Java 17 runtime.
       - name: Set up Java 21 for Robolectric
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      # Cold compilation must not consume the test execution budget.
+      # Cold compilation must not consume the scoped test execution budget.
       - name: Compile unit test sources
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         timeout-minutes: 10
         run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
 
-      # Each class now gets an isolated JVM; allow for measured startup work,
-      # rather than masking an individual test failure or adding retries.
-      - name: Run unit tests
+      # The full suite runs in the parallel `unit-tests` shards; merge their
+      # results back into the paths the evidence scripts read.
+      - name: Merge unit test shard results
         if: env.IMMO_BACKUP_PROFILE != 'true'
-        timeout-minutes: 20
-        run: gradle testDebugUnitTest -Proborazzi.test.record=true --stacktrace --no-daemon
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-test-results-*
+          path: app/build
+          merge-multiple: true
 
       - name: Run scoped backup JVM tests
         if: env.IMMO_BACKUP_PROFILE == 'true'
