@@ -11,10 +11,12 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -97,5 +99,26 @@ class OfflineRestoreConnectionStateTest {
         assertTrue("Room-TEMPTabelle fehlt nach der Wiederherstellung", after.hasTrackingTable)
         assertEquals(restored, live.propertyDao().getPropertyByPropertyId("restored-house"))
         assertNull(live.propertyDao().getPropertyByPropertyId("old-house"))
+    }
+
+    @Test fun roomInvalidationBookkeepingStaysWritableWhileMaintenanceHoldsTheGate() = runBlocking<Unit> {
+        val coordinator = OfflineBackupCoordinator()
+        val database = Room.inMemoryDatabaseBuilder(target, AppDatabase::class.java)
+            .openHelperFactory(coordinator.sqliteFactory()).build()
+        try {
+            // Room creates its connection-local TEMP invalidation log once an observer starts tracking.
+            database.invalidationTracker.createFlow("property_metadata").first()
+            val db = database.openHelper.writableDatabase
+            coordinator.beginMaintenance().use {
+                // Business rows stay locked for the whole restore.
+                assertThrows(OfflineBackupValidationException::class.java) {
+                    db.execSQL("DELETE FROM property_metadata")
+                }
+                // Room's refresh coroutine runs without the maintenance permit; its bookkeeping
+                // write must not be rejected or it crashes the process as an uncaught exception.
+                db.execSQL("UPDATE room_table_modification_log SET invalidated = 0 WHERE invalidated = 1")
+                db.execSQL("INSERT OR IGNORE INTO room_table_modification_log VALUES(999, 0)")
+            }
+        } finally { database.close() }
     }
 }
