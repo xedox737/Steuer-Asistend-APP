@@ -796,26 +796,27 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        @OptIn(androidx.room.ExperimentalRoomApi::class)
+        private fun liveDatabaseBuilder(context: Context, name: String) =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                .openHelperFactory(OfflineBackupCoordinator.shared.sqliteFactory())
+                // Android can replace the primary connection when restore first attaches a database.
+                // Keep Room's invalidation table and triggers across that connection change.
+                .setInMemoryTrackingMode(false)
+
         /** Opens only the existing current-schema database, without startup repair callbacks or migrations. */
         internal fun openForRestoreRecovery(context: Context, token: OfflineBackupCoordinator.Maintenance): AppDatabase {
             OfflineBackupCoordinator.shared.requireMaintenance(token)
             return token.writing {
                 val existing = context.getDatabasePath("receipt_database").canonicalFile
                 require(existing.isFile) { "Die bestehende Datenbank für den Wiederanlauf fehlt." }
-                Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, existing.path)
-                    .openHelperFactory(OfflineBackupCoordinator.shared.sqliteFactory())
-                    .build()
+                liveDatabaseBuilder(context, existing.path).build()
             }
         }
 
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "receipt_database"
-                )
-                .openHelperFactory(OfflineBackupCoordinator.shared.sqliteFactory())
+                val instance = liveDatabaseBuilder(context, "receipt_database")
                 // Never erase user receipts when a migration is missing. Unsupported legacy
                 // schemas must fail visibly so they can be migrated explicitly.
                 .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34)

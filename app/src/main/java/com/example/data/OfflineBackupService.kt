@@ -38,7 +38,7 @@ internal class OfflineBackupService(private val context: Context, private val da
     private fun schema(db: SupportSQLiteDatabase): Map<String, List<Column>> {
         val names = db.query("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").use { cursor ->
             buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
-        }.filterNot { it.startsWith("sqlite_") || it.startsWith("document_search_fts") || it in setOf("room_master_table", "android_metadata") }
+        }.filterNot { it.startsWith("sqlite_") || it.startsWith("document_search_fts") || it in OfflineBackupMetadataWriter.SYSTEM_TABLES }
         return names.associateWith { name ->
             requireBackup(Regex("[a-z_]+").matches(name)) { "Unbekannte Datenbankstruktur." }
             db.query("PRAGMA table_info(`$name`)").use { cursor -> buildList {

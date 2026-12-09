@@ -13,8 +13,14 @@ import com.example.data.OfflineRestoreCoordinator
 import com.example.data.PropertyMetadata
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -47,10 +53,23 @@ class OfflineBackupRestoreEmulatorTest {
             OfflineBackupArchiveEngine(source, database).prepare().use { archive ->
                 properties.deletePropertyByPropertyId(property.propertyId)
                 assertNull(properties.getPropertyByPropertyId(property.propertyId))
-                OfflineBackupRestoreInspector.inspect(target, password.toCharArray(), archive.file::inputStream).use { prepared ->
-                    prepared.acquireLease().use {
-                        OfflineRestoreCoordinator.restore(target, database, prepared, false, {})
+                val initial = CompletableDeferred<PropertyMetadata?>()
+                val restored = async {
+                    properties.getAllPropertiesFlow()
+                        .map { rows -> rows.singleOrNull { it.propertyId == property.propertyId } }
+                        .onEach { initial.complete(it) }
+                        .first { it == property }
+                }
+                try {
+                    assertNull(withTimeout(10_000) { initial.await() })
+                    OfflineBackupRestoreInspector.inspect(target, password.toCharArray(), archive.file::inputStream).use { prepared ->
+                        prepared.acquireLease().use {
+                            OfflineRestoreCoordinator.restore(target, database, prepared, false, {})
+                        }
                     }
+                    assertEquals(property, withTimeout(10_000) { restored.await() })
+                } finally {
+                    restored.cancel()
                 }
                 assertEquals(property, properties.getPropertyByPropertyId(property.propertyId))
                 assertEquals(OfflineBackupHistory.Outcome.RESTORED, OfflineBackupHistory(target).load().lastRestore?.outcome)
