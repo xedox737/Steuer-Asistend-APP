@@ -31,7 +31,7 @@ internal object OfflineRestoreCoordinator {
             val journal = OfflineRestoreJournal(context)
             val history = OfflineBackupHistory(context)
             val operationId = UUID.randomUUID().toString()
-            coordinator.beginMaintenance().use { token -> token.suspending {
+            val result = coordinator.beginMaintenance().use { token -> token.suspending {
                 var plan: OfflineRestoreFilePlanStore.Snapshot? = null
                 var rollback: OfflineRestoreRollbackBundle.Prepared? = null
                 var historyStarted = false
@@ -100,5 +100,11 @@ internal object OfflineRestoreCoordinator {
                     throw error
                 }
             } }
+            // The row transfer fired the live connection's TEMP invalidation triggers. Notify
+            // Room's observers only after the restore gate is released: Room's own refresh
+            // coroutine has no maintenance permit, so its bookkeeping write would be rejected
+            // while the gate is still armed.
+            database.invalidationTracker.refreshAsync()
+            result
         }
 }

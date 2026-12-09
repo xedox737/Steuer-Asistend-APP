@@ -50,8 +50,8 @@ internal object OfflineRestoreLiveDatabase {
                             database.setTransactionSuccessful()
                         } finally { database.endTransaction() }
                     }
-                    // The invalidations were recorded by the live connection's TEMP triggers.
-                    live.invalidationTracker.refreshAsync()
+                    // The invalidations were recorded by the live connection's TEMP triggers;
+                    // the coordinator notifies Room's observers once the restore gate is released.
                     // The search index is derived and can be replayed after a process interruption.
                     ReceiptRepository(live.receiptDao(), live.propertyDao(), managedDocumentDao = live.managedDocumentDao())
                         .rebuildDocumentSearchIndex()
