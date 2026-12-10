@@ -292,7 +292,7 @@ internal class OfflineBackupMetadataWriter(
     internal companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
         val PATH_COLUMNS = setOf("imageUrl", "pdfPath", "bildPfad", "localUri")
-        val SYSTEM_TABLES = setOf("room_master_table", "room_table_modification_log", "android_metadata")
+        val SYSTEM_TABLES = setOf("room_master_table", "android_metadata")
         val LOCAL_TABLES = setOf("document_migration_journal")
         val BUSINESS_TABLES = setOf("receipts", "receipt_entities", "belege", "property_metadata", "loans", "receipt_documents",
             "export_audit_runs", "logbook_trips", "standard_routes", "managed_documents", "bank_accounts", "bank_transactions",

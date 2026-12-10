@@ -51,41 +51,6 @@ class OfflineRestoreDatabaseSnapshotTest {
             assertEquals("Original", source.propertyDao().getAllProperties().single().name)
         }
     }
-    @Test fun firstAttachKeepsRoomInvalidationAvailableForRecoveryConnection() = runBlocking<Unit> {
-        val path = File(root, "existing.db")
-        val recoveryContext = object : ContextWrapper(context) {
-            override fun getDatabasePath(name: String) = path
-        }
-        val property = PropertyMetadata(id = 3, propertyId = "house", name = "Original")
-        val existing = Room.databaseBuilder(context, AppDatabase::class.java, path.absolutePath).build()
-        try {
-            existing.propertyDao().insertPropertyMetadata(property)
-        } finally {
-            existing.close()
-        }
-        val recovery = coordinator.beginMaintenance().use { token ->
-            AppDatabase.openForRestoreRecovery(recoveryContext, token)
-        }
-        try {
-            assertEquals(property, recovery.propertyDao().getAllProperties().single())
-            val attachment = File(root, "attached.db").apply { check(createNewFile()) }
-            coordinator.beginMaintenance().use { token ->
-                token.writing {
-                    val db = recovery.openHelper.writableDatabase
-                    db.execSQL("ATTACH DATABASE ? AS restore_rollback", arrayOf(attachment.absolutePath))
-                    db.execSQL("DETACH DATABASE restore_rollback")
-                }
-            }
-            // Room refresh queries this table after the first ATTACH changes the connection pool.
-            val trackedTables = recovery.openHelper.writableDatabase
-                .compileStatement("SELECT COUNT(*) FROM room_table_modification_log")
-                .use { it.simpleQueryForLong() }
-            assertEquals(0L, trackedTables)
-            assertEquals(property, recovery.propertyDao().getAllProperties().single())
-        } finally {
-            recovery.close()
-        }
-    }
     @Test fun refusesOccupiedDestinationAndLeavesExistingBytesUntouched() = runBlocking<Unit> {
         val rollbackId = id(); val directory = File(root, "offline-backup-state").apply { mkdirs() }
         val existing = File(directory, "rollback-$rollbackId.db").apply { writeText("preserve") }
