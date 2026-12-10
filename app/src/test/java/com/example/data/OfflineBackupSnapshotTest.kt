@@ -332,7 +332,7 @@ class OfflineBackupSnapshotTest {
             val error = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
                 OfflineBackupArchiveEngine(keyContext, database).prepare()
             } }
-            assertTrue(error.message.orEmpty(), error.message.orEmpty().contains("Objekt- oder Einheitenbeziehung"))
+            assertTrue(error.stackTraceToString(), error.message.orEmpty().contains("Objekt- oder Einheitenbeziehung"))
         }
         noPreparedArchiveLeft()
         assertEquals("missing-house", database.receiptDao().getAllReceiptsIncludingDeletedList().single().propertyId)
