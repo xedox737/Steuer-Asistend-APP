@@ -29,14 +29,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
 class Phase7BComposeTest {
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
-    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val databaseIsolation = IsolatedAppDatabaseRule()
+    @get:Rule(order = 2) val ui = createAndroidComposeRule<MainActivity>()
     private val vm get() = ViewModelProvider(ui.activity)[ReceiptViewModel::class.java]
     private lateinit var db: AppDatabase
-    @Before fun clear() {
+    @Before fun verifyEmptyFixture() {
         db = AppDatabase.getDatabase(ui.activity.application as Application, CoroutineScope(Dispatchers.IO))
-        runBlocking(Dispatchers.IO) { db.clearAllTables() }
         PersistentPreferenceInventory.stores.forEach { ui.activity.getSharedPreferences(it.name, 0).edit().clear().commit() }
-        ui.waitUntil(10_000) { vm.properties.value.isEmpty() && vm.receipts.value.isEmpty() }
+        ui.waitUntilAndroidState(10_000) { vm.properties.value.isEmpty() && vm.receipts.value.isEmpty() }
     }
     private fun batch(count: Int, scale: Float, tablet: Boolean = false) {
         val p = PropertyMetadata(id = 91, propertyId = "batch", name = "Haus",
