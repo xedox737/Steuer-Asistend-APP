@@ -247,6 +247,8 @@ class OfflineBackupRestoreInspectorTest {
         val encrypted = archive()
         val prepared = OfflineBackupRestoreInspector.inspect(target, password()) { encrypted.inputStream() }
         try {
+            val probe = prepared.probe.database.openHelper.writableDatabase
+            assertFalse("The private validation database must use a single connection", probe.isWriteAheadLoggingEnabled)
             val operation = UUID.randomUUID().toString(); val staging = UUID.randomUUID().toString()
             val plan = OfflineRestoreFilePlan.prepare(target, operation, prepared.probe.manifest)
             val journal = OfflineRestoreJournal(target)
