@@ -141,7 +141,10 @@ class MoreMenuComposeTest {
         openMore()
         listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & 15%-Prüfung",
             "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Google Drive Backup").forEach { (title, content) ->
-            click(title); scrollMenuTo(hasText(content)); ui.onNodeWithText(content).assertExists(); shell()
+            click(title)
+            if (title == "Backup & Cloud") ui.onNodeWithText("Zurück zu Mehr").assertIsDisplayed()
+            scrollMenuTo(hasText(content))
+            ui.onNodeWithText(content).assertExists(); shell()
             assertEquals("Internal pages keep the existing More route", AppScreen.MORE, vm.currentScreen.value)
             if (back) systemBack()
             else if (title == "AfA Gebäude") ui.onNodeWithContentDescription("Zurück").performClick()
