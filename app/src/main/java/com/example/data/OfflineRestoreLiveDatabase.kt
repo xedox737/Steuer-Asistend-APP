@@ -1,7 +1,6 @@
 package com.example.data
 
 import android.content.Context
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,44 +17,41 @@ internal object OfflineRestoreLiveDatabase {
             withContext(Dispatchers.IO) { token.suspending {
                 OfflineRestoreDatabaseVerifier.verify(context, entry)
                 OfflineRestoreStagedDatabase.prepare(context, token, entry, archive).use { staged ->
-                    val source = staged.database.openHelper.writableDatabase
-                    // The live connection must see the completed isolated transaction, including WAL pages.
-                    source.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
-                        require(cursor.moveToFirst() && cursor.getInt(0) == 0)
-                    }
-                    val sourceFile = File(requireNotNull(source.path)).canonicalFile
-                    val stagingRoot = File(context.filesDir, "offline-backup-staging").canonicalFile
-                    require(sourceFile.isFile && sourceFile.path.startsWith(stagingRoot.path + File.separator))
+                    // Rows are transferred through the live Room connection. ATTACH DATABASE is not
+                    // usable here: the framework disables WAL for the whole pool on the first ATTACH
+                    // and drops Room's connection-local TEMP invalidation table.
+                    val source = OfflineRestoreRowTransfer.of(staged.database.openHelper.writableDatabase)
                     val plan = OfflineRestoreImportedFiles.verifyInstalled(context, token, entry)
                     require(OfflineRestoreJournal(context).load() == entry)
                     currentCoroutineContext().ensureActive()
                     token.writing {
                         val database = live.openHelper.writableDatabase
-                        var attached = false
+                        val tables = OfflineBackupMetadataWriter.BUSINESS_TABLES.sorted()
+                        database.beginTransaction()
                         try {
-                            database.execSQL("ATTACH DATABASE ? AS restore_import", arrayOf(sourceFile.path)); attached = true
-                            database.beginTransaction()
-                            try {
-                                database.execSQL("PRAGMA defer_foreign_keys=ON")
-                                val tables = OfflineBackupMetadataWriter.BUSINESS_TABLES.sorted()
-                                tables.forEach { database.execSQL("DELETE FROM main.`$it`") }
-                                // Device-local migration work refers to the old inventory and must not restart.
-                                OfflineBackupMetadataWriter.LOCAL_TABLES.sorted().forEach { database.execSQL("DELETE FROM main.`$it`") }
-                                tables.forEach { database.execSQL("INSERT INTO main.`$it` SELECT * FROM restore_import.`$it`") }
-                                tables.forEach { table ->
-                                    database.execSQL("DELETE FROM main.sqlite_sequence WHERE name = ?", arrayOf(table))
-                                    database.execSQL("INSERT INTO main.sqlite_sequence SELECT * FROM restore_import.sqlite_sequence WHERE name = ?", arrayOf(table))
-                                    require(!database.query("SELECT * FROM main.`$table` EXCEPT SELECT * FROM restore_import.`$table`").use { it.moveToFirst() })
-                                    require(!database.query("SELECT * FROM restore_import.`$table` EXCEPT SELECT * FROM main.`$table`").use { it.moveToFirst() })
-                                    require(!database.query("SELECT name, seq FROM main.sqlite_sequence WHERE name = ? EXCEPT SELECT name, seq FROM restore_import.sqlite_sequence WHERE name = ?", arrayOf(table, table)).use { it.moveToFirst() })
-                                    require(!database.query("SELECT name, seq FROM restore_import.sqlite_sequence WHERE name = ? EXCEPT SELECT name, seq FROM main.sqlite_sequence WHERE name = ?", arrayOf(table, table)).use { it.moveToFirst() })
+                            database.execSQL("PRAGMA defer_foreign_keys=ON")
+                            tables.forEach { database.execSQL("DELETE FROM main.`$it`") }
+                            // Device-local migration work refers to the old inventory and must not restart.
+                            OfflineBackupMetadataWriter.LOCAL_TABLES.sorted().forEach { database.execSQL("DELETE FROM main.`$it`") }
+                            tables.forEach { table ->
+                                val expected = staged.manifest.rowCounts.getValue(table)
+                                require(OfflineRestoreRowTransfer.copy(source, database, table) == expected) {
+                                    "Die Zeilenzahl der Tabelle $table weicht ab."
                                 }
-                                require(!database.query("PRAGMA main.foreign_key_check").use { it.moveToFirst() })
-                                require(OfflineRestoreJournal(context).load() == entry)
-                                database.setTransactionSuccessful()
-                            } finally { database.endTransaction() }
-                        } finally { if (attached) database.execSQL("DETACH DATABASE restore_import") }
+                                OfflineRestoreRowTransfer.copySequence(source, database, table)
+                            }
+                            tables.forEach { table ->
+                                OfflineRestoreRowTransfer.requireIdentical(source, database, table,
+                                    staged.manifest.rowCounts.getValue(table))
+                                OfflineRestoreRowTransfer.requireSequence(source, database, table)
+                            }
+                            require(!database.query("PRAGMA main.foreign_key_check").use { it.moveToFirst() })
+                            require(OfflineRestoreJournal(context).load() == entry)
+                            database.setTransactionSuccessful()
+                        } finally { database.endTransaction() }
                     }
+                    // The invalidations were recorded by the live connection's TEMP triggers;
+                    // the coordinator notifies Room's observers once the restore gate is released.
                     // The search index is derived and can be replayed after a process interruption.
                     ReceiptRepository(live.receiptDao(), live.propertyDao(), managedDocumentDao = live.managedDocumentDao())
                         .rebuildDocumentSearchIndex()

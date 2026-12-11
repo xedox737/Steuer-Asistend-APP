@@ -1,7 +1,7 @@
 # Robolectric runtime artifact preparation
 
-CI prepares the four pinned `android-all-instrumented` SDK JARs before lint and
-unit-test compilation. A valid cache hit is checked for the exact four-file set
+Each JVM shard and the scoped backup JVM path prepare the four pinned
+`android-all-instrumented` SDK JARs before unit-test compilation. A valid cache hit is checked for the exact four-file set
 and each SHA-512; the test tasks then use `robolectric.dependency.dir`, so these
 SDK JARs are available without Robolectric making per-SDK network requests.
 This does not make the entire Gradle build offline: Gradle plugins and other
@@ -15,6 +15,8 @@ Central checksum sidecars, and any JAR SHA-512 mismatch fail closed without
 switching sources. The mirror response is checked against the repository's
 independent manifest pin. A successful response is staged; only a complete,
 verified four-artifact directory is published to the existing Actions cache.
+Only the first full-suite shard saves a cache miss, after its tests and a
+fresh verification of all four files.
 There are no automatic retries.
 
 ## Mirror evidence and limits

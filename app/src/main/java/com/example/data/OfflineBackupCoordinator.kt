@@ -354,6 +354,15 @@ internal class OfflineBackupCoordinator {
             try { action() } finally { settleTransaction(create = true) }
         }
 
+        // Room schedules its own invalidation bookkeeping from RoomDatabase.endTransaction on a
+        // scope that never inherits the maintenance permit. It only touches the connection-local
+        // TEMP log and triggers (room_table_modification*), never business rows, so it must not be
+        // rejected while a restore holds the gate: that exception is uncaught inside Room's refresh
+        // coroutine and crashes the process (e.g. after the derived search-index rebuild).
+        private fun <T> mutateSql(sql: String, action: () -> T): T =
+            if (sql.contains("room_table_modification", ignoreCase = true)) action()
+            else coordinator.beginWrite().use { try { action() } finally { settleTransaction(create = true) } }
+
         override fun endTransaction() {
             try { database.endTransaction() } finally { settleTransaction(create = false) }
         }
@@ -366,13 +375,13 @@ internal class OfflineBackupCoordinator {
         override fun compileStatement(sql: String): SupportSQLiteStatement {
             val statement = database.compileStatement(sql)
             return object : SupportSQLiteStatement by statement {
-                override fun execute() = mutate { statement.execute() }
-                override fun executeInsert(): Long = mutate { statement.executeInsert() }
-                override fun executeUpdateDelete(): Int = mutate { statement.executeUpdateDelete() }
+                override fun execute() = mutateSql(sql) { statement.execute() }
+                override fun executeInsert(): Long = mutateSql(sql) { statement.executeInsert() }
+                override fun executeUpdateDelete(): Int = mutateSql(sql) { statement.executeUpdateDelete() }
                 override fun simpleQueryForLong(): Long = if (readOnly(sql)) statement.simpleQueryForLong()
-                    else mutate { statement.simpleQueryForLong() }
+                    else mutateSql(sql) { statement.simpleQueryForLong() }
                 override fun simpleQueryForString(): String? = if (readOnly(sql)) statement.simpleQueryForString()
-                    else mutate { statement.simpleQueryForString() }
+                    else mutateSql(sql) { statement.simpleQueryForString() }
             }
         }
 
@@ -404,8 +413,8 @@ internal class OfflineBackupCoordinator {
             }
         }
 
-        override fun execSQL(sql: String) = mutate { database.execSQL(sql) }
-        override fun execSQL(sql: String, bindArgs: Array<out Any?>) = mutate { database.execSQL(sql, bindArgs) }
+        override fun execSQL(sql: String) = mutateSql(sql) { database.execSQL(sql) }
+        override fun execSQL(sql: String, bindArgs: Array<out Any?>) = mutateSql(sql) { database.execSQL(sql, bindArgs) }
         override fun insert(table: String, conflictAlgorithm: Int, values: ContentValues): Long =
             mutate { database.insert(table, conflictAlgorithm, values) }
         override fun update(table: String, conflictAlgorithm: Int, values: ContentValues, whereClause: String?, whereArgs: Array<out Any?>?): Int =

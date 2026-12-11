@@ -1,0 +1,12 @@
+// Robolectric downloads its android-all-instrumented jars at test runtime from Maven
+// Central. GitHub-hosted runners are rate-limited there (HTTP 429), which fails whole
+// test classes before a single assertion runs. Google publishes an official mirror of
+// Maven Central that serves the same artifacts without that rate limit.
+//
+// Applied explicitly with `-I` where JVM tests run, so local builds keep the default.
+allprojects {
+    tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url',
+            'https://maven-central.storage-download.googleapis.com/maven2'
+    }
+}

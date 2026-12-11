@@ -15,7 +15,101 @@ permissions:
   contents: read
 
 jobs:
+  # The checked-in JVM tests are split across parallel shards: one Gradle
+  # invocation of the whole suite exceeds the former 20-minute step limit and
+  # kept `verify` from ever reaching the APK build. Every class still runs
+  # exactly once (see .github/scripts/unit-test-shard.py).
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Only JVM tests need Java 21 for Robolectric SDK 36.
+      - name: Set up Java 21 for Robolectric
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Restore pinned Robolectric runtime artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      - name: Prepare and verify pinned Robolectric runtime artifacts
+        env:
+          ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
+        run: |
+          robolectric_dir="$HOME/.cache/robolectric-runtime"
+          args=(--manifest .github/robolectric-runtime-artifacts.json --directory "$robolectric_dir")
+          if [ "$ROBOLECTRIC_CACHE_HIT" = 'true' ]; then args+=(--cache-hit); fi
+          python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
+
+      # Cold compilation must not consume the test execution budget.
+      - name: Compile unit test sources
+        timeout-minutes: 10
+        run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
+
+      - name: Verify Robolectric artifacts before JVM tests
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
+
+      - name: Run unit tests (shard ${{ matrix.shard }})
+        timeout-minutes: 18
+        run: |
+          args=()
+          while IFS= read -r class; do args+=(--tests "$class"); done < <(python3 .github/scripts/unit-test-shard.py --shard "${{ matrix.shard }}" --total 3)
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.record=true \
+            --stacktrace --no-daemon
+
+      - name: Verify Robolectric artifacts before cache save
+        if: matrix.shard == 1 && steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
+
+      - name: Save verified Robolectric runtime artifacts
+        if: matrix.shard == 1 && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      # Results and the synthetic Phase 10B evidence are merged in `verify`.
+      - name: Upload unit test results (shard ${{ matrix.shard }})
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results-${{ matrix.shard }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/phase10b/**
+            app/build/reports/e11a03-repair/**
+          if-no-files-found: ignore
+
   verify:
+    needs: unit-tests
+    # Runs when a shard failed so the failure is reported on `verify` itself.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -24,6 +118,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # A failed shard must not be reported as a skipped check on this job.
+      - name: Require successful unit test shards
+        if: needs.unit-tests.result != 'success'
+        run: |
+          echo "::error::Unit test shards did not succeed: ${{ needs.unit-tests.result }}"
+          exit 1
 
       - name: Validate backup-only PR scope
         if: github.event_name == 'pull_request' && github.head_ref == 'feat/local-full-backup'
@@ -75,7 +176,22 @@ jobs:
         if: env.IMMO_BACKUP_PROFILE != 'true'
         run: python3 -m unittest discover -s .github/scripts/tests -v
 
+      - name: Run lint
+        timeout-minutes: 10
+        run: gradle lintDebug --stacktrace --no-daemon
+
+      # Only the scoped backup-profile run still executes JVM tests in this job;
+      # it needs Java 21 for Robolectric SDK 36. Android build, lint, release and
+      # the emulator job keep the existing Java 17 runtime.
+      - name: Set up Java 21 for Robolectric
+        if: env.IMMO_BACKUP_PROFILE == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Restore pinned Robolectric runtime artifacts
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         id: robolectric-cache
         uses: actions/cache/restore@v4
         with:
@@ -83,6 +199,7 @@ jobs:
           key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
 
       - name: Prepare and verify pinned Robolectric runtime artifacts
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         env:
           ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
         run: |
@@ -92,49 +209,28 @@ jobs:
           python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
           echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
 
-      - name: Run lint
-        timeout-minutes: 10
-        run: gradle lintDebug --stacktrace --no-daemon
-
-      - name: Verify Robolectric artifacts before cache save
-        run: >-
-          python3 .github/scripts/prepare-robolectric-runtime.py
-          --manifest .github/robolectric-runtime-artifacts.json
-          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
-
-      # Save only after lint succeeds and the complete pinned set was verified.
-      - name: Save verified Robolectric runtime artifacts
-        if: steps.robolectric-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/robolectric-runtime
-          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
-
-      # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
-      # lint, release and the emulator job keep the existing Java 17 runtime.
-      - name: Set up Java 21 for Robolectric
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      # Cold compilation must not consume the test execution budget.
+      # Cold compilation must not consume the scoped test execution budget.
       - name: Compile unit test sources
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         timeout-minutes: 10
         run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
 
+      # The full suite runs in the parallel `unit-tests` shards; merge their
+      # results back into the paths the evidence scripts read.
+      - name: Merge unit test shard results
+        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-test-results-*
+          path: app/build
+          merge-multiple: true
+
       - name: Verify Robolectric artifacts before JVM tests
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         run: >-
           python3 .github/scripts/prepare-robolectric-runtime.py
           --manifest .github/robolectric-runtime-artifacts.json
           --directory "$HOME/.cache/robolectric-runtime" --cache-hit
-
-      # Each class now gets an isolated JVM; allow for measured startup work,
-      # rather than masking an individual test failure or adding retries.
-      - name: Run unit tests
-        if: env.IMMO_BACKUP_PROFILE != 'true'
-        timeout-minutes: 20
-        run: gradle testDebugUnitTest -Proborazzi.test.record=true --stacktrace --no-daemon
 
       - name: Run scoped backup JVM tests
         if: env.IMMO_BACKUP_PROFILE == 'true'
@@ -142,7 +238,8 @@ jobs:
           classes=$(python3 .github/scripts/backup-ci.py classes test)
           args=()
           while IFS= read -r class; do args+=(--tests "$class"); done <<< "$classes"
-          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true --max-workers=1 --stacktrace --no-daemon
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true \
+            --max-workers=1 --stacktrace --no-daemon
 
       - name: Verify actual backup JVM methods
         if: always() && env.IMMO_BACKUP_PROFILE == 'true'

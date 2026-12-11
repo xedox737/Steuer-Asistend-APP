@@ -31,7 +31,7 @@ internal object OfflineRestoreCoordinator {
             val journal = OfflineRestoreJournal(context)
             val history = OfflineBackupHistory(context)
             val operationId = UUID.randomUUID().toString()
-            coordinator.beginMaintenance().use { token -> token.suspending {
+            val result = coordinator.beginMaintenance().use { token -> token.suspending {
                 var plan: OfflineRestoreFilePlanStore.Snapshot? = null
                 var rollback: OfflineRestoreRollbackBundle.Prepared? = null
                 var historyStarted = false
@@ -88,17 +88,24 @@ internal object OfflineRestoreCoordinator {
                                         OfflineBackupHistory.Failure.UNKNOWN else null)) }
                                 catch (historyError: Exception) { error.addSuppressed(historyError) }
                             }
+                            // The maintenance token still excludes writers while private files are removed.
+                            if (coordinator.restorePending.value) coordinator.clearRestorePending(context, token)
                             val fixedPlan = plan; val fixedRollback = rollback
                             if (fixedPlan != null) {
                                 if (fixedRollback != null) OfflineRestoreRollbackBundle.discardUnjournalled(context, token, fixedRollback, fixedPlan)
                                 else OfflineRestoreFilePlanStore.discardUnjournalled(context, token, fixedPlan)
                             }
-                            if (coordinator.restorePending.value) coordinator.clearRestorePending(context, token)
                         }
                     } catch (cleanup: Throwable) { error.addSuppressed(cleanup) }
                     if (committed) return@suspending Result(preparationCleanupFailed = true)
                     throw error
                 }
             } }
+            // The row transfer fired the live connection's TEMP invalidation triggers. Notify
+            // Room's observers only after the restore gate is released: Room's own refresh
+            // coroutine has no maintenance permit, so its bookkeeping write would be rejected
+            // while the gate is still armed.
+            database.invalidationTracker.refreshAsync()
+            result
         }
 }

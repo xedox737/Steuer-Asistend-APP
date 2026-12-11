@@ -38,42 +38,46 @@ class AndroidCiReleaseContractTest(unittest.TestCase):
         self.assertRegex(self.release, r"if: success\(\) && env\.RELEASE_SIGNING_AVAILABLE == 'true'")
 
     def test_robolectric_cache_is_reverified_before_save_and_jvm_tests(self):
-        steps = [
-            "Run lint",
-            "Verify Robolectric artifacts before cache save",
-            "Save verified Robolectric runtime artifacts",
-            "Compile unit test sources",
-            "Verify Robolectric artifacts before JVM tests",
-            "Run unit tests",
-            "Run scoped backup JVM tests",
-        ]
-        positions = [self.verify.index(f"      - name: {step}") for step in steps]
-        self.assertEqual(positions, sorted(positions))
-        step_names = re.findall(r"^      - name: (.+)$", self.verify, re.MULTILINE)
-        self.assertEqual(
-            step_names[step_names.index("Verify Robolectric artifacts before cache save") + 1],
-            "Save verified Robolectric runtime artifacts",
-        )
-        jvm_verify_index = step_names.index("Verify Robolectric artifacts before JVM tests")
-        self.assertEqual(step_names[jvm_verify_index + 1:jvm_verify_index + 3], steps[5:7])
+        shards = job_block(self.workflow, "unit-tests")
+        prepare = "Prepare and verify pinned Robolectric runtime artifacts"
+        compile_sources = "Compile unit test sources"
+        reverify = "Verify Robolectric artifacts before JVM tests"
+        verify_save = "Verify Robolectric artifacts before cache save"
+        save = "Save verified Robolectric runtime artifacts"
+        scoped = "Run scoped backup JVM tests"
+        run_shard = "Run unit tests (shard ${{ matrix.shard }})"
 
-        verify_command_parts = (
-            "python3 .github/scripts/prepare-robolectric-runtime.py",
-            "--manifest .github/robolectric-runtime-artifacts.json",
-            '--directory "$HOME/.cache/robolectric-runtime" --cache-hit',
-        )
-        for step in steps[1:2] + steps[4:5]:
-            start = self.verify.index(f"      - name: {step}")
-            end = self.verify.find("      - name:", start + 1)
-            block = self.verify[start:end if end >= 0 else None]
-            for command_part in verify_command_parts:
-                self.assertIn(command_part, block)
+        def step_names(block):
+            return re.findall(r"^      - name: (.+)$", block, re.MULTILINE)
 
-        save_start = self.verify.index("      - name: Save verified Robolectric runtime artifacts")
-        save_end = self.verify.find("      - name:", save_start + 1)
-        save_block = self.verify[save_start:save_end if save_end >= 0 else None]
-        self.assertNotIn("always()", save_block)
-        self.assertNotIn("failure()", save_block)
+        def step_block(block, name):
+            start = block.index(f"      - name: {name}\n")
+            end = block.find("      - name:", start + 1)
+            return block[start:end if end >= 0 else None]
+
+        for block, run in ((shards, run_shard), (self.verify, scoped)):
+            names = step_names(block)
+            positions = [names.index(name) for name in (prepare, compile_sources, reverify, run)]
+            self.assertEqual(positions, sorted(positions))
+            self.assertEqual(names[positions[-2] + 1], run)
+            self.assertIn("ROBOLECTRIC_DEPENDENCY_DIR", step_block(block, prepare))
+
+        names = step_names(shards)
+        self.assertGreater(names.index(verify_save), names.index(run_shard))
+        self.assertEqual(names[names.index(verify_save) + 1], save)
+        self.assertNotIn(save, step_names(self.verify))
+
+        for block, step in ((shards, reverify), (shards, verify_save), (self.verify, reverify)):
+            command = step_block(block, step)
+            self.assertIn("python3 .github/scripts/prepare-robolectric-runtime.py", command)
+            self.assertIn("--manifest .github/robolectric-runtime-artifacts.json", command)
+            self.assertIn('--directory "$HOME/.cache/robolectric-runtime" --cache-hit', command)
+
+        for step in (verify_save, save):
+            block = step_block(shards, step)
+            self.assertIn("matrix.shard == 1 && steps.robolectric-cache.outputs.cache-hit != 'true'", block)
+            self.assertNotIn("always()", block)
+            self.assertNotIn("failure()", block)
 
 
 if __name__ == "__main__":
