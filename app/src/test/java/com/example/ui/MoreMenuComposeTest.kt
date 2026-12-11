@@ -141,7 +141,13 @@ class MoreMenuComposeTest {
         openMore()
         listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & 15%-Prüfung",
             "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Google Drive Backup").forEach { (title, content) ->
-            click(title)
+            val groupIndex = groups.values.indexOfFirst { title in it }
+            menu().performScrollToIndex(groupIndex)
+            val entryTag = "more_item_$title"
+            menu().performScrollToNode(hasTestTag(entryTag))
+            val entry = ui.onNodeWithTag(entryTag).assertIsDisplayed()
+            val entryTop = entry.fetchSemanticsNode().boundsInRoot.top
+            entry.performClick()
             if (title == "Backup & Cloud") ui.onNodeWithText("Zurück zu Mehr").assertIsDisplayed()
             scrollMenuTo(hasText(content))
             ui.onNodeWithText(content).assertExists(); shell()
@@ -154,6 +160,12 @@ class MoreMenuComposeTest {
                 ui.onNodeWithText("Zurück zu Mehr").performClick()
             }
             assertMenu()
+            assertEquals(
+                "$title must return to the same menu position",
+                entryTop,
+                entry.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top,
+                1f
+            )
         }
         systemBack()
         assertEquals("Internal pages must not add duplicate main backstack entries", AppScreen.DASHBOARD, vm.currentScreen.value)
