@@ -648,7 +648,7 @@ class Phase11ESyncRegressionTest {
         val saved = requireNotNull(com.example.api.DriveSyncReport.fromJson(report.toJson()))
         val step = saved.steps.single { it.internalReceiptId == row.internalId &&
             it.failure?.check == com.example.api.DriveSyncCheck.INDEX_BINDING_MISMATCH }
-        assertEquals(listOf("mainDriveFileId"), step.failure!!.differentFields)
+        assertEquals(listOf("driveFileId"), step.failure!!.differentFields)
         assertEquals(2, saved.notAttempted)
         assertTrue(saved.germanText().contains("interne Beleg-ID=" + row.internalId))
         assertFalse(saved.germanText().contains("different-local-original"))

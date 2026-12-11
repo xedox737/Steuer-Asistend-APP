@@ -132,7 +132,11 @@ class OfflineRestoreReferenceSnapshotTest {
         val error = assertThrows(OfflineBackupValidationException::class.java) {
             runBlocking { OfflineBackupMetadataWriter(context, database).write(output) }
         }
-        assertEquals("Beleg stable, Hauptdokument „rechnung.pdf“: Die lokale Originaldatei konnte nicht zugeordnet werden.", error.message)
+        assertEquals(
+            "Beleganhang ohne lokale Originalzuordnung: Hauptdokument „rechnung.pdf“ (Beleg-ID: stable). " +
+                "Bitte das zugehörige Original lokal bereitstellen.",
+            error.message
+        )
         assertFalse(output.exists())
         assertEquals("old-main", database.receiptDocumentDao().getDocumentsForReceipt("stable").single().id)
     }
