@@ -520,6 +520,40 @@ class OfflineBackupSnapshotTest {
         }
     }
 
+    @Test fun driveUsesLocalArchiveBytesAndProviderFailurePreservesLocalHistory() = runBlocking<Unit> {
+        withEngineKeys { keyContext ->
+            val backend = PublishingBackend({}, {})
+            val destination = OfflineBackupDestination(keyContext, android.net.Uri.parse("content://engine.test/tree/root"), backend)
+            val engine = OfflineBackupArchiveEngine(keyContext, database)
+            var driveResult: Result<OfflineBackupArchiveEngine.Published>? = null
+            val driveTarget = object : OfflineBackupArchiveEngine.Target {
+                override fun preflight(expectedCipherBytes: Long) = Unit
+                override suspend fun publish(
+                    source: OfflineBackupArchiveEngine.Prepared,
+                    generation: OfflineBackupKeyEnvelope.Generation,
+                    progress: (OfflineBackupArchiveEngine.Stage) -> Unit
+                ): OfflineBackupArchiveEngine.Published {
+                    assertArrayEquals(backend.documents.values.single(), source.file.readBytes())
+                    throw java.io.IOException("synthetic upload failure")
+                }
+            }
+            val first = engine.publish(destination, driveTargetProvider = { driveTarget },
+                onDriveResult = { driveResult = it })
+            assertTrue(requireNotNull(driveResult).exceptionOrNull() is java.io.IOException)
+            val firstBytes = backend.documents.getValue(first.uri)
+            assertEquals(first.backupId, OfflineBackupHistory(keyContext).load().lastFullSuccess?.archiveId)
+
+            val second = engine.publish(destination,
+                driveTargetProvider = {
+                    assertEquals(2, backend.documents.size)
+                    throw SecurityException("synthetic authorization failure")
+                }, onDriveResult = { driveResult = it })
+            assertTrue(requireNotNull(driveResult).exceptionOrNull() is SecurityException)
+            assertArrayEquals(firstBytes, backend.documents.getValue(first.uri))
+            assertEquals(second.backupId, OfflineBackupHistory(keyContext).load().lastFullSuccess?.archiveId)
+        }
+    }
+
     @Test fun engineRejectsUnavailableDestinationBeforeStartingSnapshotWork() = runBlocking<Unit> {
         withEngineKeys { keyContext ->
             val backend = PublishingBackend({}, {}).apply { access = access.copy(availableBytes = null) }
