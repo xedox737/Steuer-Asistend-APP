@@ -71,6 +71,13 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
+  // Robolectric's SDK artifacts are prepared and SHA-512 verified by CI before
+  // any test class starts. Local runs keep Robolectric's normal download path.
+  providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_DIR").orNull?.let {
+    systemProperty("robolectric.dependency.dir", it)
+  }
+  systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+
   // Respect each test's @Config SDK (34/35/36); a global allow-list silently
   // turns other SDK classes into Gradle suite placeholders without methods.
   // SDK 34/35/36 native JNI registrations cannot share a worker JVM. Fresh

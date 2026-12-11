@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "artifacts": [
+    {
+      "group": "org.robolectric",
+      "artifact": "android-all-instrumented",
+      "version": "16-robolectric-13921718-i7",
+      "sha512": "0576318b89abb0a1c9a760a61bb68ccd2d509b33164b8265d6b1fb587a4b7629e1e805b6c7f8fbefab94fc03c8db8100b1d4856a32728803c242d2677aa7ec76"
+    },
+    {
+      "group": "org.robolectric",
+      "artifact": "android-all-instrumented",
+      "version": "15-robolectric-13954326-i7",
+      "sha512": "5fc64ffccf4788154162686b3966ddd63abea8326542c465e2a7f0129fc92770d0e1e8ddcfabd7f1500e491ec02e3b4104b9e51b61fccd9cf08006c9dc02987c"
+    },
+    {
+      "group": "org.robolectric",
+      "artifact": "android-all-instrumented",
+      "version": "7.0.0_r1-robolectric-r1-i7",
+      "sha512": "0776aacfdcc10a0f11485b22016c04162697506b4c5b30678ca224cafc2550c1f4c0ab36a57f1ed899b1df02d5d8ee7d9130608dcf52173becd879a5689ad9a9"
+    },
+    {
+      "group": "org.robolectric",
+      "artifact": "android-all-instrumented",
+      "version": "14-robolectric-10818077-i7",
+      "sha512": "7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455"
+    }
+  ]
+}
