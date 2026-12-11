@@ -925,6 +925,8 @@ private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<Wohne
 fun MoreScreen(viewModel: ReceiptViewModel) {
     var showLearnedRules by remember { mutableStateOf(false) }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Keep the menu state in composition even while a full-screen child replaces its list.
+    val menuListState = rememberLazyListState()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     when (page) {
@@ -948,9 +950,7 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         return
     }
     androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
-    // A sub-page starts at its own top so its back action is always visible, while the
-    // menu keeps its scroll position for when the user returns.
-    val menuListState = rememberLazyListState()
+    // Each list sub-page starts at its own top with its back action visible.
     val pageListState = remember(page) { LazyListState() }
     LazyColumn(
         Modifier.fillMaxSize().testTag("more_menu"),
