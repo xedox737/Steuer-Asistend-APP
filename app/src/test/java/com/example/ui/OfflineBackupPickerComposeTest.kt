@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -269,6 +271,12 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithTag("offline_backup_legacy_export").performScrollTo().performClick()
         ui.waitUntil(10_000) {
             pickerLaunches == 1 && staging.isDirectory && staging.listFiles()?.isEmpty() == true
+        }
+        // The cancel result re-enables the export button in a later recomposition; wait for
+        // that state instead of racing it on a loaded CI runner.
+        ui.waitUntil(10_000) {
+            ui.onAllNodesWithTag("offline_backup_legacy_export").fetchSemanticsNodes()
+                .any { it.config.getOrNull(SemanticsProperties.Disabled) == null }
         }
         ui.onNodeWithTag("offline_backup_legacy_export").assertIsEnabled()
         ui.onAllNodes(hasText("Vollständige lokale Sicherung gespeichert", substring = true)).assertCountEquals(0)

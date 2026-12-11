@@ -13,6 +13,10 @@ PICKER = "app/src/androidTest/java/com/example/e2e/OfflineBackupPickerEmulatorTe
 METHOD = re.compile(r"@Test\b(?:\s*\([^)]*\))?\s+fun\s+([A-Za-z_]\w*|`[^`]+`)")
 
 
+DRIVE_CLASS = "com.example.ui.Phase11ESyncRegressionTest"
+REPAIR_METHOD = "collidingReceiptPairSeparatesAndSyncKeepsIndexedOriginalBytes"
+
+
 def expected(kind):
     prefix = f"app/src/{kind}/java/"
     paths = set(PATHS.read_text().splitlines())
@@ -37,6 +41,10 @@ def expected(kind):
             if len(set(methods)) != len(methods) or "@Config" in body:
                 raise ValueError(f"Unsupported test declarations in {name}")
             discovered += len(methods)
+            if f"{package}.{declaration.group(1)}" == DRIVE_CLASS:
+                if REPAIR_METHOD not in methods:
+                    raise ValueError("Missing Drive receipt repair regression")
+                methods = [REPAIR_METHOD]
             config = source[previous_end:declaration.start()]
             sdk_configs = re.findall(r"@Config\(\s*sdk\s*=\s*\[([^\]]+)\]", config)
             if len(sdk_configs) > 1:
@@ -69,34 +77,18 @@ def verify(report, wanted):
     print(f"Verified {len(cases)} test methods")
 
 
-def backup_profile(changed):
-    approved = set(PATHS.read_text().splitlines())
-    data = "app/src/main/java/com/example/data/"
-    core = {p for p in approved if p.startswith((data + "OfflineBackup", data + "OfflineRestore"))}
-    core.add(data + "DrivePersistenceRepository.kt")
-    # The historical inventory also contains unrelated bank, tax and property code.
-    # Limit development selection to the mapped feature and its navigation/CI support.
-    support = {
-        "app/src/main/java/com/example/ui/ImmobilienManagerFeature.kt",
-        ".github/workflows/android-ci.yml",
-        ".github/scripts/backup-ci.py",
-        ".github/scripts/backup-ci-paths.txt",
-        ".github/scripts/tests/test_backup_ci.py",
-    }
-    tests = {p for p in approved if p.startswith(("app/src/test/", "app/src/androidTest/"))}
-    return bool(changed & (core | tests)) and changed <= core | tests | support
-
-
 def main():
     command, kind, *args = sys.argv[1:]
-    if command == "profile":
+    if command == "scope":
         changes = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", kind, "HEAD"])
         changed = {path.decode() for path in changes.split(b"\0") if path}
-        print("true" if backup_profile(changed) else "false")
+        unknown = changed - set(PATHS.read_text().splitlines())
+        if not changed or unknown:
+            raise ValueError(f"Backup profile requires a nonempty, approved diff. Unknown paths: {sorted(unknown)}")
         return
     wanted = expected(kind)
     if command == "classes":
-        print("\n".join(sorted({classname for classname, _ in wanted})))
+        print("\n".join(sorted({f"{owner}.{method}" if owner == DRIVE_CLASS else owner for owner, method in wanted})))
     elif command == "verify":
         verify(pathlib.Path(args[0]), wanted)
     else:

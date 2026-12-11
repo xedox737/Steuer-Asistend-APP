@@ -178,7 +178,11 @@ class PrimaryNavigationComposeTest {
     private fun openMorePage(label: String, content: String) {
         clickTab(AppScreen.MORE)
         clickMore(label)
-        if (label == "Backup & Cloud") ui.onNodeWithTag("more_menu").performScrollToNode(hasText(content))
+        // More sub-pages start at their top, so content further down must be scrolled
+        // into the LazyColumn's composed window before it can be asserted.
+        if (ui.onAllNodesWithTag("more_menu").fetchSemanticsNodes().isNotEmpty()) {
+            ui.onNodeWithTag("more_menu").performScrollToNode(hasText(content))
+        }
         ui.onNodeWithText(content).assertExists()
     }
     @Test fun propertyUnitToEveryPrimaryRootIncludingActiveProperties() = matrix { openPropertyUnit() }

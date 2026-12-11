@@ -8,6 +8,7 @@ import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
@@ -53,7 +54,11 @@ internal object OfflineBackupRoomProbe {
                     invalid("Für die private Datenbankprüfung ist nicht genügend Speicherplatz verfügbar.")
                 val directory = File(parent, "probe-${UUID.randomUUID()}")
                 check(directory.mkdir()); owned = directory
-                val probe = Room.databaseBuilder(context, AppDatabase::class.java, File(directory, "database.db").absolutePath).build()
+                // This private probe is processed serially. Use the same non-WAL mode as
+                // the private rollback copy so validation does not use a WAL reader pool.
+                val probe = Room.databaseBuilder(context, AppDatabase::class.java, File(directory, "database.db").absolutePath)
+                    .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+                    .build()
                 database = probe
                 val db = probe.openHelper.writableDatabase
                 val cancellation = currentCoroutineContext()
@@ -78,7 +83,11 @@ internal object OfflineBackupRoomProbe {
                 filtered.keys().forEach { name ->
                     require(filtered.getJSONObject(name).keys().asSequence().toSet() == parser.preferences.getJSONObject(name).keys().asSequence().toSet())
                 }
-                db.query("PRAGMA integrity_check").use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
+                db.query("PRAGMA integrity_check").use {
+                    require(it.moveToFirst())
+                    require(it.getString(0) == "ok")
+                    require(!it.moveToNext())
+                }
                 db.query("PRAGMA foreign_key_check").use { require(!it.moveToFirst()) }
                 manifest.rowCounts.forEach { (table, count) ->
                     cancellation.ensureActive()
