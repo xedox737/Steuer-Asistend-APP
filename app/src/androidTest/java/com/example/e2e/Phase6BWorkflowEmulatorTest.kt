@@ -86,7 +86,10 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.onNode(hasText("Belege zuordnen") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithTag("renovation_pick_receipt_681").performScrollTo().performClick()
         ui.onNodeWithTag("renovation_assignment_status").performScrollTo().performClick()
-        ui.onNode(hasText("Für 15%-Prüfung vorgemerkt") and hasAnyAncestor(isPopup())).performClick()
+        val statusInPopup = hasText("Für 15%-Prüfung vorgemerkt") and hasAnyAncestor(isPopup())
+        ui.onNode(statusInPopup).performClick()
+        // The exit transition can leave the popup intercepting the next touch.
+        ui.waitUntil(10_000) { ui.onAllNodes(statusInPopup).fetchSemanticsNodes().isEmpty() }
         ui.onNodeWithTag("renovation_assignment_save").performClick()
         ui.waitUntil(10_000) { model.renovationReview.value.relations.size == 1 }
         ui.onNodeWithTag("renovation_measure_detail").performScrollToNode(hasText("MW Badhandwerk"))

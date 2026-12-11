@@ -29,12 +29,9 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
-import okio.Buffer
-import okio.ForwardingSink
 import okio.ForwardingSource
 import okio.BufferedSink
 import okio.buffer
-import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -326,17 +323,17 @@ internal class DriveBackupArchiveTransport(
         override fun contentLength() = expectedBytes
         override fun writeTo(sink: BufferedSink) {
             val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(64 * 1024)
             var written = 0L
-            val counting = object : ForwardingSink(sink) {
-                override fun write(source: Buffer, byteCount: Long) {
-                    require(byteCount <= Int.MAX_VALUE.toLong()) { "Ein Übertragungsblock ist zu groß." }
-                    digest.update(source.duplicate().readByteArray(byteCount.toInt()))
-                    written += byteCount
-                    super.write(source, byteCount)
+            file.inputStream().use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    written += count
+                    require(written <= expectedBytes) { "Das Archiv ist während der Übertragung gewachsen." }
+                    digest.update(buffer, 0, count)
+                    sink.write(buffer, 0, count)
                 }
-            }
-            counting.buffer().use { buffered ->
-                file.inputStream().source().buffer().use { input -> buffered.writeAll(input) }
             }
             require(written == expectedBytes) { "Das Archiv wurde nicht vollständig übertragen." }
             require(hex(digest.digest()) == expectedSha256) { "Das Archiv wurde während der Übertragung geändert." }

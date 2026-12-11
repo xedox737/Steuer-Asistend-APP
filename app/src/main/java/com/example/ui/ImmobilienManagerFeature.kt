@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -923,6 +925,8 @@ private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<Wohne
 fun MoreScreen(viewModel: ReceiptViewModel) {
     var showLearnedRules by remember { mutableStateOf(false) }
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Keep the menu state in composition even while a full-screen child replaces its list.
+    val menuListState = rememberLazyListState()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     when (page) {
@@ -946,13 +950,11 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         return
     }
     androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
-    val menuScroll = androidx.compose.foundation.lazy.rememberLazyListState()
-    val listScroll = if (page == null) menuScroll else androidx.compose.runtime.key(page) {
-        androidx.compose.foundation.lazy.rememberLazyListState()
-    }
+    // Each list sub-page starts at its own top with its back action visible.
+    val pageListState = remember(page) { LazyListState() }
     LazyColumn(
         Modifier.fillMaxSize().testTag("more_menu"),
-        state = listScroll,
+        state = if (page == null) menuListState else pageListState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
     ) {

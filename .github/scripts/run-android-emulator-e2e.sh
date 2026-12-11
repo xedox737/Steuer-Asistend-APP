@@ -74,14 +74,6 @@ test_selection=()
 if [[ "${IMMO_BACKUP_PROFILE:-}" == true ]]; then
   classes=$(python3 .github/scripts/backup-ci.py classes androidTest)
   test_selection+=("-Pandroid.testInstrumentationRunnerArguments.class=$(paste -sd, <<< "$classes")")
-else
-  # Check post-restore Room observation and the previously crashing navigation on one emulator.
-  restore_test='com.example.e2e.OfflineBackupRestoreEmulatorTest#encryptedArchiveRestoresStablePropertyWithoutSourceKeyState'
-  navigation_test='com.example.e2e.Phase10AIdentity10EmulatorTest#commaNamePrecisionAndRelationsSurviveRenameReopenAndRecreate'
-  gradle connectedDebugAndroidTest \
-    "-Pandroid.testInstrumentationRunnerArguments.class=$restore_test,$navigation_test" \
-    -Pandroid.testInstrumentationRunnerArguments.immopilotDisposableEmulator=true \
-    --stacktrace --no-daemon
 fi
 gradle connectedDebugAndroidTest "${test_selection[@]}" \
   -Pandroid.testInstrumentationRunnerArguments.immopilotDisposableEmulator=true \

@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "agent/**"]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,23 +12,119 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  verify:
+  # The checked-in JVM tests are split across parallel shards: one Gradle
+  # invocation of the whole suite exceeds the former 20-minute step limit and
+  # kept `verify` from ever reaching the APK build. Every class still runs
+  # exactly once (see .github/scripts/unit-test-shard.py).
+  unit-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
-    env:
-      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-      RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Only JVM tests need Java 21 for Robolectric SDK 36.
+      - name: Set up Java 21 for Robolectric
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Restore pinned Robolectric runtime artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      - name: Prepare and verify pinned Robolectric runtime artifacts
+        env:
+          ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
+        run: |
+          robolectric_dir="$HOME/.cache/robolectric-runtime"
+          args=(--manifest .github/robolectric-runtime-artifacts.json --directory "$robolectric_dir")
+          if [ "$ROBOLECTRIC_CACHE_HIT" = 'true' ]; then args+=(--cache-hit); fi
+          python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
+
+      # Cold compilation must not consume the test execution budget.
+      - name: Compile unit test sources
+        timeout-minutes: 10
+        run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
+
+      - name: Verify Robolectric artifacts before JVM tests
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
+
+      - name: Run unit tests (shard ${{ matrix.shard }})
+        timeout-minutes: 18
+        run: |
+          args=()
+          while IFS= read -r class; do args+=(--tests "$class"); done < <(python3 .github/scripts/unit-test-shard.py --shard "${{ matrix.shard }}" --total 3)
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.record=true \
+            --stacktrace --no-daemon
+
+      - name: Verify Robolectric artifacts before cache save
+        if: matrix.shard == 1 && steps.robolectric-cache.outputs.cache-hit != 'true'
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
+
+      - name: Save verified Robolectric runtime artifacts
+        if: matrix.shard == 1 && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      # Results and the synthetic Phase 10B evidence are merged in `verify`.
+      - name: Upload unit test results (shard ${{ matrix.shard }})
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results-${{ matrix.shard }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            app/build/reports/phase10b/**
+            app/build/reports/e11a03-repair/**
+          if-no-files-found: ignore
+
+  verify:
+    needs: unit-tests
+    # Runs when a shard failed so the failure is reported on `verify` itself.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # A failed shard must not be reported as a skipped check on this job.
+      - name: Require successful unit test shards
+        if: needs.unit-tests.result != 'success'
+        run: |
+          echo "::error::Unit test shards did not succeed: ${{ needs.unit-tests.result }}"
+          exit 1
 
       - name: Validate backup-only PR scope
         if: github.event_name == 'pull_request' && github.head_ref == 'feat/local-full-backup'
@@ -57,30 +153,19 @@ jobs:
           test -f app/build.gradle.kts
           gradle --version
 
-      # A transient keystore is permitted for CI checks, never for an installable product release.
-      # Configure PRODUCTION_DEBUG_KEYSTORE_BASE64 with the persistent debug.keystore bytes
-      # (store/key password: android; alias: androiddebugkey).
-      - name: Prepare product debug signing identity
-        env:
-          PRODUCTION_DEBUG_KEYSTORE_BASE64: ${{ secrets.PRODUCTION_DEBUG_KEYSTORE_BASE64 }}
-          PRODUCTION_DEBUG_SHA1: ${{ vars.PRODUCTION_DEBUG_SHA1 }}
+      # This job is untrusted PR verification: use an ephemeral CI-only signing key.
+      # The main publisher independently rebuilds with the persistent product identity.
+      - name: Prepare CI-only debug signing identity
         run: |
-          if [ -n "$PRODUCTION_DEBUG_KEYSTORE_BASE64" ] && [ -n "$PRODUCTION_DEBUG_SHA1" ]; then
-            python3 .github/scripts/prepare-product-signing.py
-            echo "STABLE_PRODUCT_DEBUG_SIGNING=true" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Missing persistent keystore or approved SHA-1: CI-only APK. Publishing is disabled."
-            echo "STABLE_PRODUCT_DEBUG_SIGNING=false" >> "$GITHUB_ENV"
-            keytool -genkeypair \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000
-          fi
+          keytool -genkeypair \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'SHA1:|SHA256:'
 
       - name: Test backup method evidence parser
@@ -95,27 +180,57 @@ jobs:
         timeout-minutes: 10
         run: gradle lintDebug --stacktrace --no-daemon
 
-      # Only JVM tests need Java 21 for Robolectric SDK 36. Android build,
-      # lint, release and the emulator job keep the existing Java 17 runtime.
+      # Only the scoped backup-profile run still executes JVM tests in this job;
+      # it needs Java 21 for Robolectric SDK 36. Android build, lint, release and
+      # the emulator job keep the existing Java 17 runtime.
       - name: Set up Java 21 for Robolectric
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
-      # Cold compilation must not consume the test execution budget.
+      - name: Restore pinned Robolectric runtime artifacts
+        if: env.IMMO_BACKUP_PROFILE == 'true'
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/robolectric-runtime
+          key: robolectric-runtime-${{ runner.os }}-${{ hashFiles('.github/robolectric-runtime-artifacts.json') }}
+
+      - name: Prepare and verify pinned Robolectric runtime artifacts
+        if: env.IMMO_BACKUP_PROFILE == 'true'
+        env:
+          ROBOLECTRIC_CACHE_HIT: ${{ steps.robolectric-cache.outputs.cache-hit }}
+        run: |
+          robolectric_dir="$HOME/.cache/robolectric-runtime"
+          args=(--manifest .github/robolectric-runtime-artifacts.json --directory "$robolectric_dir")
+          if [ "$ROBOLECTRIC_CACHE_HIT" = 'true' ]; then args+=(--cache-hit); fi
+          python3 .github/scripts/prepare-robolectric-runtime.py "${args[@]}"
+          echo "ROBOLECTRIC_DEPENDENCY_DIR=$robolectric_dir" >> "$GITHUB_ENV"
+
+      # Cold compilation must not consume the scoped test execution budget.
       - name: Compile unit test sources
+        if: env.IMMO_BACKUP_PROFILE == 'true'
         timeout-minutes: 10
         run: gradle compileDebugUnitTestKotlin compileDebugUnitTestJavaWithJavac --stacktrace --no-daemon
 
-      # Each class now gets an isolated JVM; allow for measured startup work,
-      # rather than masking an individual test failure or adding retries.
-      - name: Run unit tests
-        if: env.IMMO_BACKUP_PROFILE != 'true'
-        timeout-minutes: 45
-        env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
-        run: gradle testDebugUnitTest -Proborazzi.test.record=true --stacktrace --no-daemon
+      # The full suite runs in the parallel `unit-tests` shards; merge their
+      # results back into the paths the evidence scripts read.
+      - name: Merge unit test shard results
+        if: always() && env.IMMO_BACKUP_PROFILE != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-test-results-*
+          path: app/build
+          merge-multiple: true
+
+      - name: Verify Robolectric artifacts before JVM tests
+        if: env.IMMO_BACKUP_PROFILE == 'true'
+        run: >-
+          python3 .github/scripts/prepare-robolectric-runtime.py
+          --manifest .github/robolectric-runtime-artifacts.json
+          --directory "$HOME/.cache/robolectric-runtime" --cache-hit
 
       - name: Run scoped backup JVM tests
         if: env.IMMO_BACKUP_PROFILE == 'true'
@@ -123,7 +238,8 @@ jobs:
           classes=$(python3 .github/scripts/backup-ci.py classes test)
           args=()
           while IFS= read -r class; do args+=(--tests "$class"); done <<< "$classes"
-          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true --max-workers=1 --stacktrace --no-daemon
+          gradle testDebugUnitTest "${args[@]}" -Proborazzi.test.verify=true \
+            --max-workers=1 --stacktrace --no-daemon
 
       - name: Verify actual backup JVM methods
         if: always() && env.IMMO_BACKUP_PROFILE == 'true'
@@ -170,24 +286,6 @@ jobs:
       - name: Verify actual APK identity and provider authorities
         run: python3 .github/scripts/e11a-inspect-apk.py app/build/outputs/apk/debug/app-debug.apk --package com.aistudio.steuerassistent.vnhqkp
 
-      - name: Verify built persistent product certificate
-        if: env.STABLE_PRODUCT_DEBUG_SIGNING == 'true'
-        run: python3 .github/scripts/verify-product-update-identity.py
-
-      - name: Prepare release keystore
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-
-      - name: Build signed release APK
-        if: env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        timeout-minutes: 10
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
-          STORE_PASSWORD: ${{ env.RELEASE_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ env.RELEASE_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ env.RELEASE_KEY_ALIAS }}
-        run: gradle assembleRelease --stacktrace --no-daemon
-
       - name: Upload reports
         if: always()
         continue-on-error: true
@@ -199,10 +297,9 @@ jobs:
             app/build/test-results/**
           if-no-files-found: ignore
 
-      # Do not expose a transiently signed main-branch APK as an installable update.
-      # PR artifacts remain available for isolated CI validation.
+      # PR debug artifacts are CI-only; verified main publishing rebuilds separately.
       - name: Upload debug APK
-        if: success() && (github.ref != 'refs/heads/main' || env.STABLE_PRODUCT_DEBUG_SIGNING == 'true')
+        if: success() && github.ref != 'refs/heads/main'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -210,16 +307,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload signed release APK
-        if: success() && env.RELEASE_KEYSTORE_BASE64 != '' && env.RELEASE_STORE_PASSWORD != '' && env.RELEASE_KEY_PASSWORD != '' && env.RELEASE_KEY_ALIAS != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-
-      # The sole automatic publisher runs only after BOTH CI jobs succeed.
-      # Signed app-debug artifacts remain available; no parallel release can overwrite them.
+      # The sole publisher runs only after both CI jobs succeed on a trusted main push.
 
   android-emulator-e2e:
     needs: verify
@@ -323,3 +411,69 @@ jobs:
             app/build/reports/phase10b/emulator-ci-evidence-summary.json
           if-no-files-found: warn
           retention-days: 14
+
+  release-build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, android-emulator-e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out verified main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Check release signing configuration
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && \
+             [ -n "$RELEASE_KEY_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ]; then
+            echo 'RELEASE_SIGNING_AVAILABLE=true' >> "$GITHUB_ENV"
+          else
+            echo 'RELEASE_SIGNING_AVAILABLE=false' >> "$GITHUB_ENV"
+            echo '::notice::Signed release APK skipped because release signing is not configured.'
+          fi
+
+      - name: Set up Java 17 for signed release
+        if: env.RELEASE_SIGNING_AVAILABLE == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 9.3.1 for signed release
+        if: env.RELEASE_SIGNING_AVAILABLE == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Prepare release keystore
+        if: env.RELEASE_SIGNING_AVAILABLE == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        if: env.RELEASE_SIGNING_AVAILABLE == 'true'
+        timeout-minutes: 10
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Upload signed release APK
+        if: success() && env.RELEASE_SIGNING_AVAILABLE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

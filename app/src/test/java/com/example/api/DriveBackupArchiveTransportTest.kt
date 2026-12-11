@@ -23,7 +23,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -108,7 +107,10 @@ class DriveBackupArchiveTransportTest {
                     })
                     fileId = body.getString("id")
                     if (duplicateMetadata) {
-                        if (duplicateWrongParent) duplicateParentOverride = "foreign-folder"
+                        if (duplicateWrongParent) {
+                            duplicateParentOverride = "foreign-folder"
+                            properties = body.getJSONObject("appProperties")
+                        }
                         json(request, 409, JSONObject().put("error", JSONObject().put("code", 409)).toString())
                     } else {
                         properties = body.getJSONObject("appProperties")
@@ -154,7 +156,7 @@ class DriveBackupArchiveTransportTest {
                         .put("sha256Checksum", if (omitChecksum) "" else if (badRemoteHash) "0".repeat(64) else sha256)
                     json(request, 200, meta.toString())
                 }
-                else -> fail("Unexpected synthetic request: ${request.method} $path")
+                else -> throw AssertionError("Unexpected synthetic request: ${request.method} $path")
             }
         }
 

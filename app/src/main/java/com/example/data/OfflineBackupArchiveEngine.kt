@@ -27,8 +27,14 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
     )
 
     interface Target {
+        /** Checks access and available space without creating or changing destination data. */
         fun preflight(expectedCipherBytes: Long = 0)
 
+        /**
+         * Publishes a new archive and verifies the stored bytes before reporting success.
+         * The caller owns [source] and holds [generation] for the duration of this call.
+         * A failure or cancellation may clean up only data created by this call.
+         */
         suspend fun publish(
             source: Prepared,
             generation: OfflineBackupKeyEnvelope.Generation,

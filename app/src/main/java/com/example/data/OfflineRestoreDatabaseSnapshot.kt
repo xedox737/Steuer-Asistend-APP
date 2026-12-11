@@ -2,7 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.room.Room
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.RoomDatabase
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -37,23 +37,34 @@ internal object OfflineRestoreDatabaseSnapshot {
                     val file = File(directory, "rollback-$id.db")
                     if (!file.createNewFile()) invalid("Der private Rückfallplatz ist bereits belegt.")
                     owned = file
-                    // Rollback later opens this sealed file read-only. WAL readers can leave
-                    // -wal/-shm files, which the verified cleanup correctly refuses to delete.
-                    val copy = Room.databaseBuilder(context, AppDatabase::class.java, file.absolutePath)
-                        .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE).build()
+                    // The private copy stays in rollback-journal mode so the hashed artifact is a
+                    // single self-contained file. The live database is only read here; ATTACH would
+                    // disable its WAL mode and drop Room's TEMP invalidation table.
+                    val rollback = Room.databaseBuilder(context, AppDatabase::class.java, file.absolutePath)
+                        .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+                        .build()
                     val counts = try {
-                        val database = copy.openHelper.writableDatabase
-                        database.query("PRAGMA journal_mode=DELETE").use {
-                            require(it.moveToFirst() && it.getString(0).equals("delete", ignoreCase = true))
-                        }
+                        val target = rollback.openHelper.writableDatabase
+                        val rows = OfflineRestoreRowTransfer.of(original)
+                        val copied = linkedMapOf<String, Long>()
                         original.beginTransaction()
                         try {
-                            OfflineRestoreRowCopy.replace(original::query, database, tables)
+                            target.beginTransaction()
+                            try {
+                                target.execSQL("PRAGMA defer_foreign_keys=ON")
+                                for (table in tables) copied[table] = OfflineRestoreRowTransfer.copy(rows, target, table)
+                                OfflineRestoreRowTransfer.copySequences(rows, target)
+                                target.setTransactionSuccessful()
+                            } finally { target.endTransaction() }
+                            for (table in tables) {
+                                OfflineRestoreRowTransfer.requireIdentical(rows, target, table, copied.getValue(table))
+                            }
+                            OfflineRestoreRowTransfer.requireSequences(rows, target)
+                            target.query("PRAGMA integrity_check").use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
                             original.setTransactionSuccessful()
+                            copied
                         } finally { original.endTransaction() }
-                        database.query("PRAGMA integrity_check").use { require(it.moveToFirst() && it.getString(0) == "ok" && !it.moveToNext()) }
-                        tables.associateWith { scalar(database, "SELECT COUNT(*) FROM `$it`") }
-                    } finally { copy.close() }
+                    } finally { rollback.close() }
                     FileOutputStream(file, true).use { it.fd.sync() }
                     val digest = MessageDigest.getInstance("SHA-256")
                     file.inputStream().use { input -> val buffer = ByteArray(8192); while (true) {
@@ -78,6 +89,7 @@ internal object OfflineRestoreDatabaseSnapshot {
             }
         }
     }
-    private fun scalar(database: SupportSQLiteDatabase, sql: String): Long = database.query(sql).use { require(it.moveToFirst()); it.getLong(0) }
+    private fun scalar(database: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): Long =
+        database.query(sql).use { require(it.moveToFirst()); it.getLong(0) }
     private fun invalid(message: String): Nothing = throw OfflineBackupValidationException(message)
 }

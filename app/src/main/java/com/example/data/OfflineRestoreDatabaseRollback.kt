@@ -22,13 +22,28 @@ internal object OfflineRestoreDatabaseRollback {
                     require(index == verified.files.index && OfflineRestoreJournal(context).load() == entry)
                     currentCoroutineContext().ensureActive()
                     token.writing {
-                        val db = live.openHelper.writableDatabase
-                        SQLiteDatabase.openDatabase(index.database.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { source ->
-                            OfflineRestoreRowCopy.replace({ sql -> source.rawQuery(sql, null) }, db, tables) {
+                        // Read-only: the verified rollback artifact must keep its recorded bytes.
+                        // ATTACH on the live connection would disable its WAL mode and drop Room's
+                        // connection-local TEMP invalidation table.
+                        val rollback = SQLiteDatabase.openDatabase(index.database.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+                        try {
+                            val source = OfflineRestoreRowTransfer.of(rollback)
+                            val db = live.openHelper.writableDatabase
+                            db.beginTransaction()
+                            try {
+                                db.execSQL("PRAGMA defer_foreign_keys=ON")
+                                tables.forEach { db.execSQL("DELETE FROM main.`$it`") }
+                                for (table in tables) OfflineRestoreRowTransfer.copy(source, db, table)
+                                OfflineRestoreRowTransfer.copySequences(source, db)
+                                for (table in tables) OfflineRestoreRowTransfer.requireIdentical(source, db, table)
+                                OfflineRestoreRowTransfer.requireSequences(source, db)
                                 require(OfflineRestoreJournal(context).load() == entry)
-                            }
-                        }
+                                db.setTransactionSuccessful()
+                            } finally { db.endTransaction() }
+                        } finally { rollback.close() }
                     }
+                    // The invalidations were recorded by the live connection's TEMP triggers.
+                    live.invalidationTracker.refreshAsync()
                     // Search is a derived FTS cache, not part of the business-table snapshot.
                     // If interrupted, the journal remains in ROLLBACK and replay can start again.
                     ReceiptRepository(live.receiptDao(), live.propertyDao(), managedDocumentDao = live.managedDocumentDao())
