@@ -150,12 +150,14 @@ app/src/test/java/com/example/data/PreferenceBackupCompletenessTest.kt
 app/src/test/java/com/example/data/ReceiptOriginalStorageVersionTest.kt
 app/src/test/java/com/example/ui/DriveConnectionRegressionTest.kt
 app/src/test/java/com/example/ui/EncryptedBackupControlsTest.kt
+app/src/test/java/com/example/ui/MoreMenuComposeTest.kt
 app/src/test/java/com/example/ui/OfflineBackupBankExportCoordinationTest.kt
 app/src/test/java/com/example/ui/OfflineBackupControllerTest.kt
 app/src/test/java/com/example/ui/OfflineBackupPickerComposeTest.kt
 app/src/test/java/com/example/ui/OfflineBackupViewModelSnapshotTest.kt
 app/src/test/java/com/example/ui/OfflineRestoreStartupComposeTest.kt
 app/src/test/java/com/example/ui/Phase11ESyncRegressionTest.kt
+app/src/test/java/com/example/ui/PrimaryNavigationComposeTest.kt
 app/src/test/java/com/example/ui/ReceiptOriginalPersistenceTest.kt
 app/src/test/java/com/example/util/Phase5BDatevOutputTest.kt
 docs/backup-persistence-inventory.md

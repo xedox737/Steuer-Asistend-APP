@@ -198,6 +198,15 @@ internal class OfflineBackupMetadataWriter(
             }
         }
         if (table == "receipt_documents") text("driveFileId").takeIf(String::isNotBlank)?.let { driveId ->
+            val role = when (text("role")) {
+                "MAIN_RECEIPT" -> "Hauptdokument"
+                "ATTACHMENT" -> "Anhang"
+                "DELIVERY_NOTE" -> "Lieferschein"
+                "PAYMENT_PROOF" -> "Zahlungsnachweis"
+                "EMAIL" -> "E-Mail"
+                "E_INVOICE_XML" -> "E-Rechnung"
+                else -> "Dokument"
+            }
             val filename = Uri.parse(text("filename")).lastPathSegment.orEmpty().substringAfterLast('\\')
             val linkedLocal = database.openHelper.writableDatabase.query(
                 """SELECT 1 FROM managed_documents WHERE documentId=? AND receiptInternalId=?
@@ -205,7 +214,9 @@ internal class OfflineBackupMetadataWriter(
                     AND length(sha256)=64 AND (? IS NULL OR fileSizeBytes=?)""",
                 arrayOf<Any?>(text("id"), text("receiptInternalId"), row["sizeBytes"], row["sizeBytes"])
             ).use { it.moveToFirst() }
-            if (!linkedLocal) attachmentDriveIds.putIfAbsent(driveId, "„$filename“ (Beleg-ID: ${text("receiptInternalId")})")
+            val label = if (filename.isBlank()) "$role (Beleg-ID: ${text("receiptInternalId")})"
+                else "$role „$filename“ (Beleg-ID: ${text("receiptInternalId")})"
+            if (!linkedLocal) attachmentDriveIds.putIfAbsent(driveId, label)
         }
         PATH_COLUMNS.forEach { column ->
             val stored = text(column)
