@@ -72,20 +72,28 @@ class EmulatorEnvironmentRule(private val fontScale: () -> Float) : ExternalReso
         // a previous test's reset to 1.0 arriving after the next 1.5 test had already launched.
         // Settle that reset first, then wait for both the setting and real system configuration.
         val deadline = android.os.SystemClock.uptimeMillis() + 10_000
-        fun awaitApplied(scale: Float) {
+        fun awaitApplied(scale: Float, reassertLostWrite: Boolean = false) {
             ui.waitUntil((deadline - android.os.SystemClock.uptimeMillis()).coerceAtLeast(1)) {
-                fontScaleIsApplied(scale)
+                val stored = shell("settings get system font_scale")
+                if (reassertLostWrite && stored.toFloatOrNull() != scale) {
+                    // Android may persist the previous configuration after its WindowManager
+                    // state is already visible. Reassert the fixture only if the write was lost.
+                    shell("settings put system font_scale $scale")
+                    false
+                } else {
+                    fontScaleIsApplied(scale, stored)
+                }
             }
         }
         awaitApplied(priorScale)
         val requested = fontScale()
         shell("settings put system font_scale $requested")
-        awaitApplied(requested)
+        awaitApplied(requested, reassertLostWrite = true)
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
     }
 
-    private fun fontScaleIsApplied(expected: Float): Boolean {
-        val stored = shell("settings get system font_scale").let { if (it == "null") 1.0f else it.toFloatOrNull() }
+    private fun fontScaleIsApplied(expected: Float, storedSetting: String): Boolean {
+        val stored = (if (storedSetting == "null") 1.0f else storedSetting.toFloatOrNull())
             ?: return false
         val applied = Regex("(?m)^\\s*mGlobalConfiguration=\\{([0-9]+(?:\\.[0-9]+)?)\\s")
             .find(shell("dumpsys window"))?.groupValues?.get(1)?.toFloatOrNull() ?: return false
