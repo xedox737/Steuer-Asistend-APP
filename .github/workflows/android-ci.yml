@@ -20,7 +20,6 @@ jobs:
   # kept `verify` from ever reaching the APK build. Every class still runs
   # exactly once (see .github/scripts/unit-test-shard.py).
   unit-tests:
-    if: github.head_ref != 'feat/local-full-backup'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -90,7 +89,7 @@ jobs:
 
       # A failed shard must not be reported as a skipped check on this job.
       - name: Require successful unit test shards
-        if: github.head_ref != 'feat/local-full-backup' && needs.unit-tests.result != 'success'
+        if: needs.unit-tests.result != 'success'
         run: |
           echo "::error::Unit test shards did not succeed: ${{ needs.unit-tests.result }}"
           exit 1
