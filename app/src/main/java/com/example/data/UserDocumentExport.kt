@@ -28,7 +28,9 @@ internal class UserDocumentExport(private val context: Context, private val data
         val inventory = database.withTransaction {
             Inventory(database.receiptDao().getAllReceiptsList(), database.managedDocumentDao().getAll(), database.propertyDao().getAllProperties())
         }
-        val export = File.createTempFile("original-export-", ".tmp", context.noBackupFilesDir)
+        val staging = File(context.filesDir, "offline-backup-staging")
+        require(staging.isDirectory || staging.mkdirs()) { "Export-Arbeitsbereich nicht verfügbar." }
+        val export = File.createTempFile("original-export-", ".tmp", staging)
         try {
             val receipts = inventory.receipts.filter { selected == null || it.id in selected }
             require(selected == null || receipts.size == selected.size) { "Die Belegauswahl wurde zwischenzeitlich geändert." }
