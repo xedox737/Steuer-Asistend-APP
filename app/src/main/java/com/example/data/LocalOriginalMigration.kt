@@ -37,9 +37,19 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                 OfflineBackupCoordinator.shared.beginWrite().use {
                     val replacements = paths.map { path ->
                         if (isPersistentPrivateFile(path)) path else {
-                            val copied = copyOriginal(path, reference)
-                            copies += copied
-                            copied.absolutePath
+                            val linked = linkedReceiptOriginal(path, reference)
+                            if (linked != null && isPersistentPrivateFile(linked.first)) {
+                                val verified = resolver.observe(linked.first, label(reference))
+                                check(verified.sha256.equals(linked.second, true) &&
+                                    (linked.third == null || verified.bytes == linked.third)) {
+                                    "Das zugeordnete lokale Original stimmt nicht mit seinem Inhaltsnachweis überein."
+                                }
+                                linked.first
+                            } else {
+                                val copied = copyOriginal(path, reference, linked)
+                                copies += copied
+                                copied.absolutePath
+                            }
                         }
                     }
                     val newValue = if (paths.size == 1) replacements.single()
@@ -106,15 +116,18 @@ internal class LocalOriginalMigration(private val context: Context, private val 
         return result
     }
 
-    private suspend fun copyOriginal(path: String, reference: Reference): File {
+    private suspend fun copyOriginal(path: String, reference: Reference,
+        linked: Triple<String, String, Long?>? = linkedReceiptOriginal(path, reference)): File {
         check(destination.isDirectory || destination.mkdirs()) { "Der lokale Originalspeicher ist nicht verfügbar." }
         val staging = File(destination, "legacy-import-${UUID.randomUUID()}.tmp")
-        val name = reference.filename.ifBlank { Uri.parse(path).lastPathSegment.orEmpty() }
+        val source = linked?.first ?: path
+        val name = reference.filename.ifBlank { Uri.parse(source).lastPathSegment.orEmpty() }
         val extension = name.substringAfterLast('.', "bin").lowercase()
             .takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "bin"
         val final = File(destination, "${UUID.randomUUID()}.$extension")
         try {
-            val actualHash = resolver.copy(path, staging, label(reference), reference.sha256, reference.size, emptyList())
+            val actualHash = resolver.copy(source, staging, label(reference), linked?.second ?: reference.sha256,
+                linked?.third ?: reference.size, emptyList())
             check(!final.exists() && staging.renameTo(final)) { "Die lokale Originalkopie konnte nicht veröffentlicht werden." }
             val verified = resolver.observe(final.absolutePath, label(reference))
             check(verified.sha256 == actualHash && verified.bytes == final.length()) {
@@ -125,6 +138,24 @@ internal class LocalOriginalMigration(private val context: Context, private val 
             final.delete()
             throw error
         } finally { staging.delete() }
+    }
+
+    /** A legacy Drive receipt may store only the remote filename while its linked document
+     * already contains a verified local original. Never guess when the join is ambiguous. */
+    private fun linkedReceiptOriginal(path: String, reference: Reference): Triple<String, String, Long?>? {
+        if (reference.table != "receipts" || '/' in path || '\\' in path || Uri.parse(path).scheme != null) return null
+        return database.openHelper.writableDatabase.query(
+            """SELECT d.localUri, d.sha256, d.fileSizeBytes FROM receipts r JOIN managed_documents d
+                 ON d.receiptInternalId=r.internalId AND d.driveFileId=r.driveFileId
+                AND d.propertyId=r.propertyId
+                WHERE r.rowid=? AND r.imageUrl=? AND r.internalId<>'' AND r.driveFileId<>''
+                  AND r.imageUrl IN (d.storedFilename,d.originalFilename)
+                  AND d.localUri<>'' AND length(d.sha256)=64 LIMIT 2""",
+            arrayOf(reference.rowId, path)
+        ).use { cursor ->
+            if (cursor.count != 1 || !cursor.moveToFirst()) null else Triple(cursor.getString(0), cursor.getString(1),
+                cursor.getLong(2).takeIf { it > 0 })
+        }
     }
 
     private fun replaceIfCurrent(reference: Reference, replacement: String, copies: List<File>, copiedHash: String?): Boolean {

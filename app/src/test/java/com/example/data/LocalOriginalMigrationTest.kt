@@ -16,6 +16,36 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class LocalOriginalMigrationTest {
+    @Test fun resolvesLegacyDriveFilenameFromExactlyLinkedLocalDocument() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val source = File(context.cacheDir, "linked-${UUID.randomUUID()}.pdf")
+        val bytes = "%PDF-1.4\nLinked original\n%%EOF".toByteArray()
+        source.writeBytes(bytes)
+        try {
+            val id = database.receiptDao().insertReceipt(Receipt(aussteller = "Test", datum = "2026-01-01",
+                uhrzeit = "", bruttobetrag = 1.0, hauptkategorie = "Ausgaben", unterkategorie = "Test",
+                kontoNr = "", beschreibung = "", internalId = "linked-receipt", propertyId = "property-1",
+                driveFileId = "drive-original-1", imageUrl = source.name))
+            database.managedDocumentDao().upsert(ManagedDocument(documentId = "linked-document", propertyId = "property-1",
+                receiptInternalId = "linked-receipt", driveFileId = "drive-original-1", localUri = source.absolutePath,
+                originalFilename = source.name, storedFilename = source.name,
+                sha256 = StableDocumentIdentity.sha256(bytes), fileSizeBytes = bytes.size.toLong()))
+            val report = LocalOriginalMigration(context, database).run()
+            assertEquals(report.unresolved.toString(), 2, report.migrated)
+            val migrated = database.receiptDao().getReceiptById(id.toInt())!!.imageUrl
+            assertEquals(database.managedDocumentDao().getById("linked-document")!!.localUri, migrated)
+            assertArrayEquals(bytes, File(migrated).readBytes())
+            assertArrayEquals(bytes, source.readBytes())
+            File(migrated).delete()
+            File(database.managedDocumentDao().getById("linked-document")!!.localUri).delete()
+        } finally {
+            database.close()
+            source.delete()
+        }
+        Unit
+    }
+
     @Test fun copiesPersistedProviderReferenceBeforeReplacingDocumentPath() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
