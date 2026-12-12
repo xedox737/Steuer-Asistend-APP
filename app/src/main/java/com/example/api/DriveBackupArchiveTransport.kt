@@ -7,6 +7,7 @@ import com.example.data.OfflineBackupArchiveEngine
 import com.example.data.OfflineBackupArchiveHeader
 import com.example.data.StableDocumentIdentity
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
@@ -51,9 +52,12 @@ internal class DriveBackupArchiveTransport(
     private val executor: suspend (Request) -> Response = { request -> defaultExecutor(request, accessToken) }
 ) : OfflineBackupArchiveEngine.Target {
 
+    data class RemoteArchive(val fileId: String, val name: String, val archiveId: String,
+        val bytes: Long, val sha256: String)
+
     init {
         require(accessToken.isNotBlank()) { "Drive-Zugang fehlt." }
-        require(folderId.isNotBlank()) { "Drive-Zielordner fehlt." }
+        require(folderId.matches(Regex("[A-Za-z0-9_-]{1,256}"))) { "Drive-Zielordner fehlt oder ist ungültig." }
         require(mimeType.contains('/') && mimeType.isNotBlank()) { "Ungültiger MIME-Typ." }
     }
 
@@ -63,6 +67,92 @@ internal class DriveBackupArchiveTransport(
         require(expectedCipherBytes in 1..MAX_CIPHER_BYTES) {
             "Die verschlüsselte Sicherung liegt außerhalb der unterstützten Größe."
         }
+    }
+
+    /** Only finished archives in this app's backup folder are offered for restore. */
+    suspend fun listCompleted(): List<RemoteArchive> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<RemoteArchive>()
+        var pageToken: String? = null
+        val seenPages = mutableSetOf<String>()
+        do {
+            pageToken?.let { require(seenPages.add(it)) { "Die Drive-Archivliste wiederholt eine Seite." } }
+            val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
+                .addQueryParameter("q", "'$folderId' in parents and trashed = false")
+                .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size,parents,appProperties,sha256Checksum)")
+                .addQueryParameter("pageSize", "1000")
+                .apply { pageToken?.let { addQueryParameter("pageToken", it) } }.build()
+            val request = Request.Builder().url(url).header("Authorization", "Bearer $accessToken").build()
+            val page = execute(request).use { response ->
+                if (!response.isSuccessful) throw DriveAccessFailure(DriveAccessFailure.Reason.HTTP, response.code)
+                JSONObject(response.body?.string().orEmpty())
+            }
+            val files = page.getJSONArray("files")
+            for (index in 0 until files.length()) {
+                currentCoroutineContext().ensureActive()
+                parseComplete(files.getJSONObject(index))?.let(result::add)
+            }
+            require(result.size <= 10_000) { "Zu viele Drive-Sicherungen im Zielordner." }
+            pageToken = page.optString("nextPageToken").takeIf(String::isNotBlank)
+        } while (pageToken != null)
+        result.sortedByDescending { it.name }
+    }
+
+    /** Download is never installed directly. The encrypted bytes must pass restore inspection. */
+    suspend fun downloadForRestore(remote: RemoteArchive, destination: File): File = withContext(Dispatchers.IO) {
+        require(!destination.exists()) { "Der private Downloadplatz ist bereits belegt." }
+        val current = parseComplete(readMetadata(remote.fileId))
+            ?: throw DriveAccessFailure(DriveAccessFailure.Reason.INVALID_METADATA)
+        require(current == remote) { "Die ausgewählte Drive-Sicherung hat sich geändert. Bitte neu auswählen." }
+        val url = "https://www.googleapis.com/drive/v3/files/${remote.fileId}?alt=media".toHttpUrl()
+        val request = Request.Builder().url(url).header("Authorization", "Bearer $accessToken").build()
+        var complete = false
+        try {
+            execute(request).use { response ->
+                if (!response.isSuccessful) throw DriveAccessFailure(DriveAccessFailure.Reason.HTTP, response.code)
+                val input = response.body?.byteStream()
+                    ?: throw DriveAccessFailure(DriveAccessFailure.Reason.INVALID_METADATA)
+                val hash = MessageDigest.getInstance("SHA-256")
+                var copied = 0L
+                input.use { source -> FileOutputStream(destination).use { target ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= remote.bytes) { "Die Drive-Sicherung ist größer als angegeben." }
+                        target.write(buffer, 0, count)
+                        hash.update(buffer, 0, count)
+                    }
+                    target.fd.sync()
+                } }
+                require(copied == remote.bytes && hex(hash.digest()) == remote.sha256) {
+                    "Die Drive-Sicherung ist unvollständig oder beschädigt."
+                }
+            }
+            val header = destination.inputStream().use { OfflineBackupArchiveHeader.read(it) }
+            require(header.dataKey.archiveId == remote.archiveId) { "Die Drive-Sicherung hat eine andere Archiv-ID." }
+            complete = true
+            destination
+        } finally { if (!complete) destination.delete() }
+    }
+
+    private fun parseComplete(meta: JSONObject): RemoteArchive? {
+        val id = meta.optString("id")
+        val props = meta.optJSONObject("appProperties") ?: return null
+        val parents = meta.optJSONArray("parents") ?: return null
+        val archiveId = props.optString("archiveId")
+        val hash = props.optString("contentSha256").lowercase(Locale.ROOT)
+        val bytes = meta.optLong("size", -1L)
+        if (!id.matches(Regex("[A-Za-z0-9_-]{1,256}")) || parents.length() != 1 ||
+            parents.optString(0) != folderId || meta.optString("mimeType") != mimeType ||
+            props.optString("appName") != DriveEnvironment.appIdentifier ||
+            props.optString("entityType") != ENTITY_TYPE || props.optString("schemaVersion") != SCHEMA_VERSION ||
+            props.optString("state") != STATE_COMPLETE || archiveId.isBlank() ||
+            !hash.matches(Regex("[0-9a-f]{64}")) || bytes !in 1..MAX_CIPHER_BYTES) return null
+        val driveHash = meta.optString("sha256Checksum").takeIf(String::isNotBlank)
+        if (driveHash != null && !driveHash.equals(hash, true)) return null
+        return RemoteArchive(id, meta.optString("name"), archiveId, bytes, hash)
     }
 
     override suspend fun publish(

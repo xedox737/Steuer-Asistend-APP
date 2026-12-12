@@ -7,7 +7,8 @@ lokal korrigiert und gezielt erneut bestanden. Die neue CI-Prüfung steht aus.
 Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.possibleDuplicateCannotPersistChangedOriginal`,
 `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
 `UserDocumentExportTest.normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals`,
-`lintDebug` und `assembleDebug` für beide Änderungen.
+`DriveBackupArchiveTransportTest.completedArchiveCanBeListedAndDownloadedOnlyWithMatchingBytes`,
+`lintDebug` und `assembleDebug` für die bisherigen Änderungen.
 
 | Nr. | Kriterium | Nachweis und Status |
 | --- | --- | --- |
@@ -22,7 +23,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 9 | DATEV unverändert | CI #1508 enthält JVM- und Android-Tests; `Phase10BPortfolioAcceptanceTest` prüft DATEV-Stapel; **Regressionsprüfung nach Endstand offen**. |
 | 10 | Manuelle lokale Sicherung ohne Internet | `OfflineBackupServiceTest`, `OfflineBackupDestinationTest`, `OfflineBackupPickerEmulatorTest`; **echter Gerätetest offen**. |
 | 11 | Automatische Sicherung | `OfflineBackupWorkerTest`, `OfflineBackupScheduleEmulatorTest`; **Neustart/Energiesparen/Berechtigungsentzug am Gerät offen**. |
-| 12 | Drive optional, gleiches Archiv | `DriveBackupArchiveTransportTest` prüft Upload des Archivformats; **Archiv-Restore aus Drive fehlt noch**. |
+| 12 | Drive optional, gleiches Archiv | `DriveBackupArchiveTransportTest` prüft Upload, fertige Archivliste und verifizierten Download; anschließend nutzt die App den vorhandenen verschlüsselten Restore-Dialog. **Echter Google-Konto-Test offen.** |
 | 13 | Drive-Ausfall beeinträchtigt lokale Sicherung nicht | `OfflineBackupControllerTest`; **automatisiert belegt**, realer Drive-Test offen. |
 | 14 | Restore auf frischer Installation | `OfflineBackupRestoreEmulatorTest`; **Zweitgerätetest offen**. |
 | 15 | IDs, Zuordnungen und Checksummen nach Restore | `OfflineBackupRestoreEmulatorTest`, `OfflineBackupServiceTest`; **synthetisch belegt**, Zweitgerätetest offen. |
@@ -35,4 +36,4 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 22 | 7 tägliche, 4 wöchentliche, 3 monatliche Generationen | `OfflineBackupRetentionTest`, `OfflineBackupGenerationStoreTest`; **automatisiert belegt**. |
 | 23 | Kein Cache, Archiv oder Schlüssel im Backup | `OfflineBackupFileInventoryTest`, `OfflineBackupCredentialSectionTest`; **automatisiert belegt**. |
 
-Offene Hauptarbeiten: vollständige Altverweis-Migration, ausdrücklich unvollständige Rettungssicherung, vollständiger Dokumentexport und Auswahl/Download/Wiederherstellung eines Drive-Archivs. PR #199 bleibt bis zu deren Umsetzung und Prüfung ein Entwurf.
+Offene Hauptarbeiten: vollständige Altverweis-Migration, ausdrücklich unvollständige Rettungssicherung und vollständiger Dokumentexport. Der neue Drive-Archiv-Restore benötigt noch einen echten Konto- und Gerätetest. PR #199 bleibt bis zur Umsetzung und Prüfung ein Entwurf.

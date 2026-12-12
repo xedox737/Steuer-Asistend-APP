@@ -56,6 +56,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
     var exportArchive by remember { mutableStateOf<File?>(null) }
     var prepared by remember { mutableStateOf<OfflineBackupService.Prepared?>(null) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var driveArchives by remember { mutableStateOf<List<com.example.api.DriveBackupArchiveTransport.RemoteArchive>?>(null) }
+    var driveRestoreFile by remember { mutableStateOf<File?>(null) }
     var inspected by remember { mutableStateOf<OfflineBackupRestoreInspector.Prepared?>(null) }
     var inspectStatus by remember { mutableStateOf<String?>(null) }
     var inspectJob by remember { mutableStateOf<Job?>(null) }
@@ -67,7 +69,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
                 com.example.util.DiagnosticLog.e("OfflineBackup", "Private restore inspection cleanup failed")
             }
         }
-        prepared?.close(); exportArchive?.delete()
+        prepared?.close(); exportArchive?.delete(); driveRestoreFile?.delete()
     } }
     fun closeInspected() {
         val owned = inspected ?: return
@@ -148,6 +150,44 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
             OutlinedButton(onClick = { inspectPicker.launch(arrayOf("application/octet-stream")) },
                 enabled = !busy && !backupState.busy && prepared == null && inspected == null && restoreUri == null,
                 modifier = Modifier.fillMaxWidth().testTag("offline_backup_restore_inspect")) { Text("Verschlüsselte Sicherung prüfen") }
+            OutlinedButton(onClick = {
+                busy = true
+                inspectStatus = "Drive-Sicherungen werden geladen …"
+                scope.launch {
+                    try {
+                        driveArchives = viewModel.offlineBackupDriveArchives()
+                        inspectStatus = if (driveArchives.isNullOrEmpty()) "Keine fertige ImmoPilot-Vollsicherung in Google Drive gefunden." else null
+                    } catch (error: CancellationException) { throw error
+                    } catch (_: Exception) { inspectStatus = "Drive-Sicherungen konnten nicht geladen werden. Bitte Verbindung und Anmeldung prüfen."
+                    } finally { busy = false }
+                }
+            }, enabled = !busy && !backupState.busy && inspected == null && restoreUri == null,
+                modifier = Modifier.fillMaxWidth().testTag("offline_backup_drive_restore_list")) {
+                Text("Sicherung aus Google Drive wiederherstellen")
+            }
+            driveArchives?.forEach { archive ->
+                TextButton(onClick = {
+                    busy = true
+                    inspectStatus = "Drive-Sicherung wird geprüft und heruntergeladen …"
+                    scope.launch {
+                        val file = File(context.filesDir, "offline-backup-staging/drive-restore-${java.util.UUID.randomUUID()}.immopilot")
+                        try {
+                            require(file.parentFile!!.isDirectory || file.parentFile!!.mkdirs())
+                            viewModel.downloadOfflineBackupDriveArchive(archive, file)
+                            driveRestoreFile = file
+                            driveArchives = null
+                            restoreUri = android.net.Uri.fromFile(file)
+                            inspectStatus = null
+                        } catch (error: CancellationException) { file.delete(); throw error
+                        } catch (_: Exception) {
+                            file.delete()
+                            inspectStatus = "Die ausgewählte Drive-Sicherung konnte nicht vollständig geladen und geprüft werden."
+                        } finally { busy = false }
+                    }
+                }, enabled = !busy && !backupState.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("${archive.name.ifBlank { archive.archiveId }} · ${archive.bytes / 1024 / 1024} MB")
+                }
+            }
             if (inspectJob?.isActive == true) {
                 androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                 TextButton(onClick = { inspectJob?.cancel() }, modifier = Modifier.testTag("offline_restore_cancel")) { Text("Prüfung abbrechen") }
@@ -193,8 +233,10 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
         }
     }
     restoreUri?.let { uri ->
-        EncryptedRestorePasswordDialog(onDismiss = { restoreUri = null }, onConfirm = { password ->
+        EncryptedRestorePasswordDialog(onDismiss = { restoreUri = null; driveRestoreFile?.delete(); driveRestoreFile = null }, onConfirm = { password ->
             restoreUri = null
+            val downloaded = driveRestoreFile
+            driveRestoreFile = null
             busy = true
             inspectStatus = "Sicherung wird vollständig entschlüsselt und geprüft …"
             val job = scope.launch {
@@ -209,7 +251,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
                     throw error
                 } catch (error: OfflineBackupValidationException) { inspectStatus = error.message }
                 catch (_: Exception) { inspectStatus = "Die Sicherung konnte nicht geprüft werden. Es wurden keine Daten übernommen." }
-                finally { password.fill('\u0000'); busy = false }
+                finally { downloaded?.delete(); password.fill('\u0000'); busy = false }
             }
             job.invokeOnCompletion { password.fill('\u0000') }
             inspectJob = job

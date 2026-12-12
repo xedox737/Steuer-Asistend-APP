@@ -117,6 +117,14 @@ class DriveBackupArchiveTransportTest {
                         json(request, 200, JSONObject().put("id", fileId).toString())
                     }
                 }
+                request.method == "GET" && path == "/drive/v3/files" -> {
+                    calls += "list"
+                    val meta = JSONObject().put("id", fileId).put("name", "ImmoPilot-synthetic.immopilot")
+                        .put("mimeType", "application/octet-stream").put("size", bytes.size)
+                        .put("parents", JSONArray().put(folderId)).put("appProperties", properties)
+                        .put("sha256Checksum", sha256)
+                    json(request, 200, JSONObject().put("files", JSONArray().put(meta)).toString())
+                }
                 request.method == "PATCH" && path.startsWith("/drive/v3/files/") -> {
                     calls += "finalize"
                     val body = JSONObject(requireNotNull(request.body).let { sink ->
@@ -171,6 +179,30 @@ class DriveBackupArchiveTransportTest {
     private fun transport(fake: FakeDrive) = DriveBackupArchiveTransport(
         context, token, folderId, executor = { request -> fake.executor(request) }
     )
+
+    @Test fun completedArchiveCanBeListedAndDownloadedOnlyWithMatchingBytes() = runBlocking {
+        val archive = preparedArchive()
+        val bytes = archive.prepared.file.readBytes()
+        val fake = FakeDrive(bytes, archive.sha256, folderId)
+        val output = File(context.cacheDir, "drive-restore-${UUID.randomUUID()}.immopilot")
+        try {
+            val transport = transport(fake)
+            assertTrue(transport.listCompleted().isEmpty())
+            transport.publish(archive.prepared, archive.generation) {}
+            val selected = transport.listCompleted().single()
+            assertEquals(archive.archiveId, selected.archiveId)
+            transport.downloadForRestore(selected, output)
+            org.junit.Assert.assertArrayEquals(bytes, output.readBytes())
+            output.delete()
+            fake.extraBytes = true
+            assertTrue(runCatching { transport.downloadForRestore(selected, output) }.isFailure)
+            assertTrue(!output.exists())
+        } finally {
+            output.delete()
+            archive.generation.close()
+            archive.prepared.close()
+        }
+    }
 
     @Test fun streamsEncryptedFileWithReservedIdAndVerifiesHashAndSize() = runBlocking {
         val archive = preparedArchive()

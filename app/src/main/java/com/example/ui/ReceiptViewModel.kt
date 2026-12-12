@@ -1526,6 +1526,30 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
     }
 
+    internal suspend fun offlineBackupDriveArchives(): List<com.example.api.DriveBackupArchiveTransport.RemoteArchive> {
+        val target = offlineBackupArchiveTransport() ?: return emptyList()
+        return target.listCompleted()
+    }
+
+    internal suspend fun downloadOfflineBackupDriveArchive(
+        archive: com.example.api.DriveBackupArchiveTransport.RemoteArchive, destination: java.io.File
+    ): java.io.File {
+        val target = offlineBackupArchiveTransport()
+            ?: throw IllegalStateException("Google Drive ist nicht verbunden.")
+        return target.downloadForRestore(archive, destination)
+    }
+
+    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? {
+        val session = driveSession.get()
+        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
+        if (!_isDriveConnected.value) return null
+        ensureDriveSession(session)
+        val token = getValidToken(email)
+        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
+        ensureDriveSession(session)
+        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+    }
+
     internal suspend fun refreshPreferencesAfterRestore() {
         val application = getApplication<Application>()
         renovationStore.refresh()
