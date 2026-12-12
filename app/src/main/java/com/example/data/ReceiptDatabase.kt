@@ -14,6 +14,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -402,6 +403,18 @@ interface ReceiptDocumentDao {
 
     @Query("DELETE FROM receipt_documents WHERE id = :id")
     suspend fun deleteDocumentById(id: String)
+
+    @Query("""
+        DELETE FROM receipt_documents
+        WHERE receiptInternalId = :internalId AND role = 'MAIN_RECEIPT' AND id != :currentReferenceId
+          AND driveFileId != ''
+          AND NOT EXISTS (
+              SELECT 1 FROM managed_documents
+              WHERE managed_documents.receiptInternalId = receipt_documents.receiptInternalId
+                AND (documentId = receipt_documents.id OR driveFileId = receipt_documents.driveFileId)
+          )
+    """)
+    suspend fun deleteSupersededMainReferences(internalId: String, currentReferenceId: String)
 
     @Query("DELETE FROM receipt_documents")
     suspend fun deleteAll()
@@ -1030,7 +1043,34 @@ class ReceiptRepository(
     suspend fun getReceiptsByMetadataFileId(metadataFileId: String): List<Receipt> =
         metadataFileId.takeIf(String::isNotBlank)?.let { receiptDao.getReceiptsByMetadataFileId(it) }.orEmpty()
 
-    suspend fun insert(receipt: Receipt): Long {
+    internal suspend fun saveRepairedOriginal(database: AppDatabase, receipt: Receipt, verifiedSha256: String) {
+        val documents = requireNotNull(receiptDocumentDao)
+        val driveId = requireNotNull(receipt.driveFileId)
+        database.withTransaction {
+            requireUniqueReceiptIdentity(receipt)
+            insert(receipt, verifiedSha256)
+            val existing = documents.getDocumentsForReceipt(receipt.internalId).firstOrNull {
+                it.role == ReceiptDocumentRole.MAIN_RECEIPT.name && it.driveFileId == driveId
+            }
+            val reference = ReceiptDocumentReference(
+                id = existing?.id ?: java.util.UUID.randomUUID().toString(),
+                receiptInternalId = receipt.internalId,
+                driveFileId = driveId,
+                driveFolderId = receipt.driveFolderId,
+                filename = requireNotNull(receipt.storedFilename),
+                mimeType = requireNotNull(receipt.originalMimeType),
+                sizeBytes = receipt.fileSizeBytes,
+                role = ReceiptDocumentRole.MAIN_RECEIPT.name,
+                createdAt = existing?.createdAt ?: java.time.LocalDateTime.now().toString()
+            )
+            documents.insertDocument(reference)
+            documents.deleteSupersededMainReferences(receipt.internalId, reference.id)
+        }
+    }
+
+    suspend fun insert(receipt: Receipt): Long = insert(receipt, verifiedOriginalSha256 = null)
+
+    private suspend fun insert(receipt: Receipt, verifiedOriginalSha256: String?): Long {
         OfflineBackupCoordinator.shared.beginWrite().use {
             val previousReceipt = if (receipt.id > 0) receiptDao.getReceiptById(receipt.id) else null
             ReceiptItemConverter.validateJsonForWrite(receipt.positionenJson)
@@ -1077,7 +1117,7 @@ class ReceiptRepository(
                     bildPfad = finalReceipt.imageUrl
                 )
             )
-            indexReceiptDocument(finalReceipt, previousReceipt)
+            indexReceiptDocument(finalReceipt, previousReceipt, verifiedOriginalSha256)
             return id
         }
     }
@@ -1118,11 +1158,19 @@ class ReceiptRepository(
         }
     }
 
-    private suspend fun indexReceiptDocument(receipt: Receipt, previousReceipt: Receipt?) {
+    private suspend fun indexReceiptDocument(receipt: Receipt, previousReceipt: Receipt?,
+        verifiedOriginalSha256: String? = null) {
         val dao = managedDocumentDao ?: return
         if (receipt.internalId.isBlank()) return
         val existing = dao.getById(StableDocumentIdentity.receiptDocumentId(receipt.internalId))
-            ?: dao.getByReceiptId(receipt.internalId)
+            ?: if (verifiedOriginalSha256 == null) dao.getByReceiptId(receipt.internalId) else {
+                val oldDriveId = previousReceipt?.driveFileId?.takeIf(String::isNotBlank)
+                val oldPath = ReceiptOriginalChain.paths(previousReceipt?.imageUrl.orEmpty()).firstOrNull()
+                dao.getAllByReceiptId(receipt.internalId).singleOrNull {
+                    if (oldDriveId != null) it.driveFileId == oldDriveId
+                    else oldPath != null && it.localUri == oldPath
+                }
+            }
         val now = java.time.Instant.now().toString()
         // File/cache/sync writes are not authored document versions. In particular,
         // a restore download must not turn an old review into the newest conflict.
@@ -1134,7 +1182,8 @@ class ReceiptRepository(
         val propertyId = receipt.propertyId
         val localPath = com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull().orEmpty().removePrefix("file://")
         val localFile = java.io.File(localPath)
-        val localBytes = if (existing?.sha256.isNullOrBlank() && localFile.isFile) runCatching { localFile.readBytes() }.getOrNull() else null
+        val localBytes = if (verifiedOriginalSha256 == null && existing?.sha256.isNullOrBlank() && localFile.isFile)
+            runCatching { localFile.readBytes() }.getOrNull() else null
         val document = (existing ?: ManagedDocument(
             documentId = StableDocumentIdentity.receiptDocumentId(receipt.internalId),
             propertyId = propertyId,
@@ -1157,7 +1206,8 @@ class ReceiptRepository(
             localUri = com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull().orEmpty().ifBlank { existing?.localUri.orEmpty() },
             driveFileId = receipt.driveFileId ?: existing?.driveFileId,
             driveFolderId = receipt.driveFolderId ?: existing?.driveFolderId,
-            sha256 = existing?.sha256?.takeIf(String::isNotBlank) ?: localBytes?.let(StableDocumentIdentity::sha256).orEmpty(),
+            sha256 = verifiedOriginalSha256 ?: existing?.sha256?.takeIf(String::isNotBlank)
+                ?: localBytes?.let(StableDocumentIdentity::sha256).orEmpty(),
             fileSizeBytes = receipt.fileSizeBytes ?: existing?.fileSizeBytes?.takeIf { it > 0 } ?: localBytes?.size?.toLong() ?: 0L,
             updatedAt = if (existing == null || authoredChange) now else existing.updatedAt
         )

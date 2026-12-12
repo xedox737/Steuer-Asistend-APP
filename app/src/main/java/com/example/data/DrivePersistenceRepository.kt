@@ -4372,6 +4372,7 @@ class DrivePersistenceRepository(
         localRepository.requireUniqueReceiptIdentity(receipt)
         try {
             DiagnosticLog.d(TAG, "Starting repair and upload for receipt internalId")
+            require(receipt.internalId.isNotBlank()) { "Der Beleg hat keine stabile Identität." }
 
             // 1. Resolve Drive target folder
             val targetFolderId = getReceiptTargetFolderId(
@@ -4444,7 +4445,7 @@ class DrivePersistenceRepository(
             val localDocDir = File(context.filesDir, "receipt_documents")
             if (!localDocDir.exists()) localDocDir.mkdirs()
             val permanentFile = File(localDocDir, "repaired_${receipt.internalId}_${System.currentTimeMillis()}.$ext")
-            localFile.copyTo(permanentFile, overwrite = true)
+            permanentFile.writeBytes(checkBytes)
 
             // 7. Preserve old mainDriveFileId
             val legacyFileId = receipt.driveFileId
@@ -4464,23 +4465,8 @@ class DrivePersistenceRepository(
                 lastSyncedAt = nowStr
             )
 
-            // Save locally
-            localRepository.insert(updatedReceipt)
-
-            // Save document reference locally
-            val existingDocs = localRepository.getDocumentsForReceipt(updatedReceipt.internalId)
-            val docRef = existingDocs.find { it.driveFileId == uploadedFileId } ?: ReceiptDocumentReference(
-                id = UUID.randomUUID().toString(),
-                receiptInternalId = updatedReceipt.internalId,
-                driveFileId = uploadedFileId,
-                driveFolderId = targetFolderId,
-                filename = newFilename,
-                mimeType = validationResult.mimeType,
-                sizeBytes = validationResult.sizeBytes,
-                role = "MAIN_RECEIPT",
-                createdAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault()).format(Date())
-            )
-            localRepository.insertDocument(docRef.copy(filename = newFilename, driveFileId = uploadedFileId, driveFolderId = targetFolderId, mimeType = validationResult.mimeType, sizeBytes = validationResult.sizeBytes))
+            val database = AppDatabase.getDatabase(this.context, CoroutineScope(Dispatchers.IO))
+            localRepository.saveRepairedOriginal(database, updatedReceipt, downloadedSha256)
 
             // Update in-place in receipt-index.json
             val indexEntry = ReceiptIndexEntry(

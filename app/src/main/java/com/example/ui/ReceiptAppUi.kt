@@ -4248,6 +4248,11 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                     }
                 }
                 DocumentState.AVAILABLE -> {
+                    if (File(receipt.imageUrl.orEmpty()).name.startsWith("repaired_${receipt.internalId}_")) {
+                        OutlinedButton(onClick = { repairFilePickerLauncher.launch(arrayOf("image/*", "application/pdf")) }) {
+                            Text("Original erneut zuordnen")
+                        }
+                    }
                     if (paths.isEmpty()) {
                         Card(
                             shape = RoundedCornerShape(8.dp),
