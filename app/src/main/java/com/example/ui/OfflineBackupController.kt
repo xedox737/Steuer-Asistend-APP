@@ -69,7 +69,7 @@ internal class OfflineBackupController(private val context: Context, private val
     private var current: Job? = null
 
     fun reload(): Job? = perform(Operation.LOADING) { refresh() }
-    private val integrityFile = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "local-integrity.txt"))
+    private val integrityFile = android.util.AtomicFile(java.io.File(java.io.File(context.noBackupFilesDir, "offline-backup-state").apply { mkdirs() }, "local-integrity.txt"))
 
     fun checkIntegrity(): Job? = perform(Operation.CHECKING) {
         val message = try {
