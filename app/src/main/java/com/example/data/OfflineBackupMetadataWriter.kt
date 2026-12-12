@@ -135,19 +135,27 @@ internal class OfflineBackupMetadataWriter(
                 if (path in claims) invalid("Eine fehlende Originalzuordnung ist nicht eindeutig.")
                 claims[path] = Claim("original-${claims.size}", path).also { it.owners += owner }
             }
+            val missingOwners = mutableListOf<String>()
             receipts.forEachIndexed { index, receipt ->
                 if (receipt.id !in documentsWithOriginal) {
                     if (referenceMode == ReferenceMode.STRICT_BACKUP)
-                        invalid("${receipt.owner}: Das Original liegt nur in der Cloud oder fehlt lokal. Bitte zuerst lokal herunterladen.")
-                    unavailable("receipt", "${receipt.id}\u0000$index", receipt.owner)
+                        missingOwners += "${receipt.owner}: Das Original liegt nur in der Cloud oder fehlt lokal."
+                    else unavailable("receipt", "${receipt.id}\u0000$index", receipt.owner)
                 }
             }
             val missingAttachments = attachmentDriveIds.keys - availableDriveIds
-            if (missingAttachments.isNotEmpty() && referenceMode == ReferenceMode.STRICT_BACKUP)
-                invalid("Beleganhang ohne lokale Originalzuordnung: ${attachmentDriveIds.getValue(missingAttachments.first())}. Bitte das zugehörige Original lokal bereitstellen.")
+            if (referenceMode == ReferenceMode.STRICT_BACKUP) missingAttachments.sorted().forEach { driveId ->
+                missingOwners += "Beleganhang ohne lokale Originalzuordnung: ${attachmentDriveIds.getValue(driveId)}."
+            }
             if (referenceMode == ReferenceMode.ROLLBACK_INVENTORY) missingAttachments.sorted().forEach { driveId ->
                 unavailable("attachment", driveId, "Beleganhang mit nicht verfügbarer Originalzuordnung")
             }
+            if (missingOwners.isNotEmpty()) invalid(buildString {
+                append("Originaldateien fehlen lokal (insgesamt ${missingOwners.size}):")
+                missingOwners.take(20).forEach { append("\n").append(it) }
+                if (missingOwners.size > 20) append("\nWeitere ${missingOwners.size - 20} Einträge sind betroffen.")
+                append("\nBitte die zugehörigen Originale lokal bereitstellen.")
+            })
             val hashes = claims.values.associate { claim ->
                 if (referenceMode == ReferenceMode.STRICT_BACKUP && (claim.hashes.size > 1 || claim.sizes.size > 1))
                     invalid("${claim.owners.joinToString("; ")}: Widersprüchliche Originalmetadaten.")

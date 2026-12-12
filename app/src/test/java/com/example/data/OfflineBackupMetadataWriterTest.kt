@@ -161,6 +161,23 @@ class OfflineBackupMetadataWriterTest {
         assertTrue(original.isFile)
     }
 
+    @Test fun allCloudOnlyReceiptsAreNamedWithoutLeakingDriveIds() = runBlocking {
+        database.managedDocumentDao().upsert(document().copy(receiptInternalId = ""))
+        database.receiptDao().insertReceipt(receipt.copy(id = 42, internalId = "second-receipt",
+            aussteller = "Zweiter Aussteller", driveFileId = "private-drive-second", originalMimeType = "application/pdf"))
+        database.openHelper.writableDatabase.execSQL("UPDATE receipts SET driveFileId='private-drive-first', originalMimeType='application/pdf' WHERE id=41")
+        val error = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
+            OfflineBackupMetadataWriter(context, database).write(output("missing-both.json"))
+        } }
+        val message = error.message.orEmpty()
+        assertTrue(message.contains("insgesamt 2"))
+        assertTrue(message.contains("stable-receipt"))
+        assertTrue(message.contains("second-receipt"))
+        assertFalse(message.contains("private-drive-first"))
+        assertFalse(message.contains("private-drive-second"))
+        assertFalse(output("missing-both.json").exists())
+    }
+
     @Test fun unknownTablesAndMetadataOverflowFailWithoutChangingSourceOrKeepingPartialOutput() = runBlocking {
         database.openHelper.writableDatabase.execSQL("CREATE TABLE unclassified_source(id INTEGER PRIMARY KEY, value TEXT)")
         val unknown = output("unknown.json")
