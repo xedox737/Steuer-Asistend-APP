@@ -2,20 +2,15 @@ package com.example.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -32,7 +27,6 @@ internal fun EncryptedBackupControls(
     blocked: Boolean = false,
     onFolder: () -> Unit,
     onConfigure: (CharArray, CharArray, Boolean) -> Unit,
-    onManualCredentials: (Boolean) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     onReload: () -> Unit,
@@ -49,13 +43,6 @@ internal fun EncryptedBackupControls(
         Text(state.folderLabel)
         OutlinedButton(onClick = onFolder, enabled = enabled, modifier = Modifier.testTag("offline_backup_folder")) {
             Text("Sicherungsordner wählen")
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .testTag("offline_backup_include_credentials")
-            .toggleable(state.config.manualCredentials, enabled = enabled, role = Role.Checkbox, onValueChange = onManualCredentials),
-            verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = state.config.manualCredentials, onCheckedChange = null)
-            Text("Persönliche API-Schlüssel verschlüsselt mitsichern (nur manuelle Sicherungen)", Modifier.weight(1f))
         }
         Button(onClick = onSave, enabled = state.canSave && !blocked, modifier = Modifier.testTag("offline_backup_export")) {
             Text("Vollsicherung speichern")

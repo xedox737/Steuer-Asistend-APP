@@ -172,7 +172,7 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithTag("offline_backup_legacy_options").performScrollTo().performClick()
         ui.onNodeWithTag("offline_backup_legacy_export").assertDoesNotExist()
         ui.onNodeWithTag("offline_backup_export").assertIsNotEnabled()
-        ui.onNodeWithTag("offline_backup_include_credentials").assertIsOff()
+        ui.onNodeWithTag("offline_backup_include_credentials").assertDoesNotExist()
         cancelPicker = true
         ui.onNodeWithTag("offline_backup_folder").performScrollTo().performClick()
         ui.runOnIdle {

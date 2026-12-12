@@ -58,6 +58,14 @@ internal class OfflineBackupMetadataWriter(
             val rowCounts = linkedMapOf<String, Long>()
             database.withTransaction {
                 val db = database.openHelper.writableDatabase
+                if (referenceMode == ReferenceMode.STRICT_BACKUP) {
+                    db.query("PRAGMA quick_check(1)").use {
+                        if (!it.moveToFirst() || it.getString(0) != "ok") invalid("Die lokale Datenbank ist beschädigt.")
+                    }
+                    db.query("PRAGMA foreign_key_check").use {
+                        if (it.moveToFirst()) invalid("Die Datenbank enthält einen ungültigen Verweis in der Tabelle ${it.getString(0)}.")
+                    }
+                }
                 val allTables = db.query("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").use { cursor ->
                     buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
                 }

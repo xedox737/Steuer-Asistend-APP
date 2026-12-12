@@ -2222,6 +2222,7 @@ fun ReceiptsListScreen(viewModel: ReceiptViewModel) {
             )
         }
 
+        UserDocumentExportControl(viewModel, receipts.map { it.id })
         if (viewMode == "grid") {
             // Grid / Preview Cards View (Rasteransicht mit Beleg-Vorschau Header)
             if (receipts.isEmpty()) {
@@ -5100,7 +5101,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
     val context = LocalContext.current
     val activity = context as? Activity
 
-    fun importOriginals(uris: List<Uri>, analyzeAfterCopy: Boolean = false) {
+    fun importOriginals(uris: List<Uri>) {
         if (originalImportInProgress) return
         originalImportInProgress = true
         originalImportError = null
@@ -5123,10 +5124,6 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
             selectedFiles = selectedFiles + imported
             originalImportInProgress = false
             originalImportError = failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
-            if (analyzeAfterCopy && failures.isEmpty()) {
-                val bitmaps = imported.flatMap { it.bitmaps }
-                if (bitmaps.isNotEmpty()) viewModel.analyzeReceipt(text = "", bitmaps = bitmaps)
-            }
         }
     }
 
@@ -5139,7 +5136,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
             if (scanningResult != null) {
                 val pages = scanningResult.pages
                 if (!pages.isNullOrEmpty()) {
-                    importOriginals(pages.map { it.imageUri }, analyzeAfterCopy = true)
+                    importOriginals(pages.map { it.imageUri })
                 }
             }
         }
@@ -5315,9 +5312,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
                 onCropped = { croppedBitmap ->
                     croppingFile = null
                     previewingFile = null
-                    // Trigger Gemini AI analysis with optimized cropped bitmap
-                    viewModel.analyzeReceipt(text = "", bitmaps = listOf(croppedBitmap))
-                    // Update selected file list
+                    // Keep the crop for an explicitly requested analysis.
                     val updatedFiles = selectedFiles.map {
                         if (it.uri == file.uri) {
                             it.copy(bitmaps = listOf(croppedBitmap))

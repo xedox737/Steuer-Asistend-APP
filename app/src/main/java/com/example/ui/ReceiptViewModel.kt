@@ -1502,6 +1502,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal suspend fun exportOriginalDocuments(target: android.net.Uri, receiptIds: Set<Int>?, includeDocuments: Boolean): Int =
+        com.example.data.UserDocumentExport(getApplication(), database).write(target, receiptIds, includeDocuments)
+
     internal fun offlineBackupServiceForUi() = com.example.data.OfflineBackupService(getApplication(), database)
 
     private val offlineBackupController by lazy {

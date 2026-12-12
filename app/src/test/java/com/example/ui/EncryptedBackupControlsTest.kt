@@ -38,7 +38,6 @@ class EncryptedBackupControlsTest {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 EncryptedBackupControls(state, onFolder = { folderCalls++ },
                     onConfigure = { password, confirmation, change -> configured = Triple(password, confirmation, change) },
-                    onManualCredentials = { state = state.copy(config = state.config.copy(manualCredentials = it)) },
                     onSave = { saveCalls++ }, onCancel = { cancelCalls++ }, onReload = {})
             }
         }
@@ -61,7 +60,7 @@ class EncryptedBackupControlsTest {
     @Test fun setupRequiresMatchingPasswordAndTransfersOnlyConfirmedInput() {
         show()
         node("export").assertIsNotEnabled()
-        node("include_credentials").assertIsOff()
+        node("include_credentials").assertDoesNotExist()
         openPasswordDialog()
         ui.onNodeWithText("Ohne dieses Passwort ist eine Wiederherstellung nicht möglich. Bitte außerhalb der App sicher aufbewahren.").assertExists()
         node("password").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -85,7 +84,7 @@ class EncryptedBackupControlsTest {
         state = state.copy(generationId = "generation", folderReady = true, folderLabel = "Sicherungen")
         show()
         node("folder").performClick()
-        node("include_credentials").performClick().assertIsOn()
+        node("include_credentials").assertDoesNotExist()
         node("export").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(1, folderCalls); assertEquals(1, saveCalls) }
         openPasswordDialog()
@@ -105,7 +104,7 @@ class EncryptedBackupControlsTest {
         show()
         node("password_setup").assertIsNotEnabled()
         node("folder").assertIsNotEnabled()
-        node("include_credentials").assertIsNotEnabled()
+        node("include_credentials").assertDoesNotExist()
         node("export").assertIsNotEnabled()
         node("progress").assertExists()
         node("v2_status").assertTextEquals("Zielsicherung wird geprüft")

@@ -22,7 +22,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
+import com.example.util.DiagnosticLog
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,8 +51,7 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
                 OfflineBackupCoordinator.shared.awaitInitialization()
                 return object : OfflineBackupScheduledRunner.PreparedExport {
                     override suspend fun publish(operationId: String) {
-                        OfflineBackupArchiveEngine(applicationContext, database).publish(destination,
-                            consent = OfflineBackupCredentialSection.Consent(scheduled = config.automaticCredentials),
+                        val published = OfflineBackupArchiveEngine(applicationContext, database).publish(destination,
                             trigger = OfflineBackupCredentialSection.Trigger.SCHEDULED,
                             snapshotProgress = { progress ->
                                 val text = when (progress.stage) {
@@ -67,6 +68,18 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
                                 }
                                 updateProgress(text, 0, 0)
                             }, operationId = operationId, cancellationOutcome = ::cancellationOutcome)
+                        try {
+                            OfflineBackupRetention(applicationContext).recordAndPrune(
+                                Uri.parse(requireNotNull(config.targetUri)), published,
+                                java.time.Instant.parse(published.archiveInfo.createdAt).atZone(config.rule.zone).toLocalDate())
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // The archive was already verified and recorded as successful. A catalog or
+                            // provider error during retention must not turn that result into a failed backup.
+                            DiagnosticLog.e("OfflineBackupWorker", "automatic_archive_retention_failed")
+                            showRetentionWarning()
+                        }
                     }
                 }
             }
@@ -116,6 +129,16 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
         val notification = NotificationCompat.Builder(applicationContext, FAILURE_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle("Lokale Sicherung nicht abgeschlossen")
             .setContentText("Bitte öffne ImmoPilot und prüfe den Sicherungsstatus.")
+            .setContentIntent(openApp()).setAutoCancel(true).build()
+        postIfAllowed(FAILURE_ID, notification)
+    }
+
+    private fun showRetentionWarning() {
+        channels()
+        val notification = NotificationCompat.Builder(applicationContext, FAILURE_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("Sicherung erfolgreich; Aufbewahrung prüfen")
+            .setContentText("Ältere automatische Sicherungen konnten nicht bereinigt werden.")
             .setContentIntent(openApp()).setAutoCancel(true).build()
         postIfAllowed(FAILURE_ID, notification)
     }
