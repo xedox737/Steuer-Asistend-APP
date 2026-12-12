@@ -1,9 +1,9 @@
 # Local-First-Abnahme für PR #199
 
 Stand: 12.12.2026. **Automatisierte Nachweise sind keine praktische Abnahme auf einem echten Smartphone.**
-CI #1508 war für Commit `066be41` grün. CI #1509 für `7a74fd8` scheiterte am neuen
-Robolectric-Test durch einen veralteten `FileProvider`-Test-Cache; die Testisolierung ist danach
-lokal korrigiert und gezielt erneut bestanden. Die neue CI-Prüfung steht aus.
+CI #1508 (`066be41`), #1510 (`61fe623`) und #1511 (`bb587a4`) waren grün.
+CI #1509 (`7a74fd8`) scheiterte an einem veralteten `FileProvider`-Test-Cache; die Testisolierung
+wurde korrigiert und in #1510 erneut erfolgreich geprüft. CI #1512 für `a82ae5c` läuft noch.
 Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.possibleDuplicateCannotPersistChangedOriginal`,
 `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
 `UserDocumentExportTest.normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals`,
@@ -20,7 +20,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 5 | Mehrseitige Belege und Anhänge | `ReceiptOriginalPersistenceTest` und Backup-Snapshot-Tests; **Gerätetest mit Scanner offen**. |
 | 6 | Dateien nach App-Neustart verfügbar | `ReceiptOriginalPersistenceTest`; **automatisiert belegt**, Gerätetest offen. |
 | 7 | Metadatenänderung verschiebt Original nicht | `ReceiptOriginalMetadataPreservationTest`; **automatisiert belegt**. |
-| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und einen eigenständigen Mietvertrag im verständlichen Ordner ohne DATEV-Freigabe; **vollständige Kategorien- und Dokumentabnahme offen**. |
+| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und einen eigenständigen Mietvertrag im verständlichen Ordner ohne DATEV-Freigabe; ein verwaist verknüpftes Dokument wird ebenfalls exportiert. **Vollständige Kategorien- und Dokumentabnahme offen.** |
 | 9 | DATEV unverändert | CI #1508 enthält JVM- und Android-Tests; `Phase10BPortfolioAcceptanceTest` prüft DATEV-Stapel; **Regressionsprüfung nach Endstand offen**. |
 | 10 | Manuelle lokale Sicherung ohne Internet | `OfflineBackupServiceTest`, `OfflineBackupDestinationTest`, `OfflineBackupPickerEmulatorTest`; **echter Gerätetest offen**. |
 | 11 | Automatische Sicherung | `OfflineBackupWorkerTest`, `OfflineBackupScheduleEmulatorTest`; **Neustart/Energiesparen/Berechtigungsentzug am Gerät offen**. |

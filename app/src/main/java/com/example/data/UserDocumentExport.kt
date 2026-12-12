@@ -53,6 +53,7 @@ internal class UserDocumentExport(private val context: Context, private val data
                     zip.closeEntry()
                 }
                 val documents = inventory.documents.groupBy { it.receiptInternalId }
+                val exportedDocumentIds = mutableSetOf<String>()
                 for (receipt in receipts.sortedBy { it.id }) {
                     val id = receipt.getEffectiveDisplayId()
                     require(receipt.internalId.isBlank() || duplicates[receipt.internalId] == 1) { "Mehrdeutige Beleg-ID: $id. Bitte die Originalzuordnung prüfen." }
@@ -66,6 +67,7 @@ internal class UserDocumentExport(private val context: Context, private val data
                             ?: original.extension
                         val path = folder(receipt.propertyId) + "/" + receiptPath(receipt, index, originals.size, ext)
                         copy(path, original.file, original.sha256, original.file.length())
+                        exportedDocumentIds += original.attachmentId
                         val values = listOf(id, folder(receipt.propertyId), receipt.datum, receipt.wohneinheit, receipt.aussteller,
                             receipt.unterkategorie.ifBlank { receipt.hauptkategorie }, receipt.bruttobetrag.toString(), path)
                         csv.append(values.joinToString(";") { value ->
@@ -74,7 +76,7 @@ internal class UserDocumentExport(private val context: Context, private val data
                     }
                 }
                 if (includeDocuments) {
-                    for (doc in inventory.documents.filter { it.receiptInternalId.isNullOrBlank() }) {
+                    for (doc in inventory.documents.filter { it.documentId !in exportedDocumentIds }) {
                         val file = File(doc.localUri.removePrefix("file://"))
                         require(file.isFile && file.canRead()) { "Dokument ${doc.documentId}: Original ${doc.originalFilename} fehlt lokal." }
                         val name = segment(doc.originalFilename.substringBeforeLast('.', doc.originalFilename), "Dokument")
