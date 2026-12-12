@@ -20,6 +20,9 @@ class PersistentStorageInventoryTest {
         "OfflineRestoreImportedFiles.kt" to listOf("""context\.filesDir\.(usableSpace|canonicalFile)"""),
         "OfflineRestoreDatabaseVerifier.kt" to listOf(portableRoot),
         "OfflineRestoreOwnedFilesRollback.kt" to listOf(portableRoot),
+        // The migrator classifies legacy paths against filesDir, then publishes copies only
+        // under managed_documents, an original root already included in the backup inventory.
+        "LocalOriginalMigration.kt" to listOf("""context\.filesDir\.canonicalFile"""),
     )
 
     @Test fun persistentFileRootsAndDataStoreOwnersRequireExplicitClassification() {
