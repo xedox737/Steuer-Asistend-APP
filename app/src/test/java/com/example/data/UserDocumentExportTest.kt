@@ -48,7 +48,8 @@ class UserDocumentExportTest {
             val id = database.receiptDao().insertReceipt(receipt.copy(propertyId = "export-property", imageUrl = receiptFile.absolutePath,
                 pruefstatus = "UNGEPRUEFT", exportStatus = "ZU_PRUEFEN"))
             database.managedDocumentDao().upsert(ManagedDocument(documentId = "export-doc", propertyId = "export-property",
-                documentCategory = "Mietverträge", originalFilename = "Vertrag.pdf", localUri = documentFile.absolutePath,
+                documentType = ManagedDocumentType.MIETVERTRAG.name,
+                documentCategory = "01_Einheiten/WE 01/Mietvertrag", originalFilename = "Vertrag.pdf", localUri = documentFile.absolutePath,
                 sha256 = StableDocumentIdentity.sha256(documentBytes), fileSizeBytes = documentBytes.size.toLong()))
             val zipFile = File(directory, "export.zip")
             UserDocumentExport(context, database).write(Uri.fromFile(zipFile), setOf(id.toInt()), includeDocuments = true)

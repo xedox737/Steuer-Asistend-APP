@@ -80,7 +80,7 @@ internal class UserDocumentExport(private val context: Context, private val data
                         val name = segment(doc.originalFilename.substringBeforeLast('.', doc.originalFilename), "Dokument")
                         val extension = doc.originalFilename.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,12}")) }
                         val filename = name + "_" + segment(doc.documentId, "ID-fehlt") + extension?.let { ".$it" }.orEmpty()
-                        val path = folder(doc.propertyId) + "/Dokumente/" + segment(doc.documentCategory, "Kategorie-fehlt") + "/" + filename
+                        val path = folder(doc.propertyId) + "/Dokumente/" + documentFolder(doc) + "/" + filename
                         copy(path, file, doc.sha256, doc.fileSizeBytes)
                     }
                 }
@@ -114,6 +114,16 @@ internal class UserDocumentExport(private val context: Context, private val data
     }
 
     companion object {
+        internal fun documentFolder(document: ManagedDocument): String = when (document.documentType) {
+            ManagedDocumentType.MIETVERTRAG.name -> "Mietverträge"
+            ManagedDocumentType.KAUFVERTRAG.name, ManagedDocumentType.NOTARUNTERLAGE.name,
+            ManagedDocumentType.GRUNDBUCHAUSZUG.name -> "Kaufunterlagen"
+            ManagedDocumentType.GRUNDRISS.name -> "Grundrisse"
+            ManagedDocumentType.VERSICHERUNGSPOLICE.name -> "Versicherungsverträge"
+            else -> segment(document.documentCategory.substringAfterLast('/').replace('_', ' ')
+                .replace(Regex("^\\d+\\s+"), ""), "Kategorie-fehlt")
+        }
+
         internal fun segment(raw: String, missing: String, maxBytes: Int = 40): String {
             val clean = raw.trim().replace(Regex("""[\p{Cntrl}\\/:*?"<>|]+"""), "-").trim(' ', '.', '-')
             var used = 0

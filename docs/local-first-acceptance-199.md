@@ -20,7 +20,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 5 | Mehrseitige Belege und Anhänge | `ReceiptOriginalPersistenceTest` und Backup-Snapshot-Tests; **Gerätetest mit Scanner offen**. |
 | 6 | Dateien nach App-Neustart verfügbar | `ReceiptOriginalPersistenceTest`; **automatisiert belegt**, Gerätetest offen. |
 | 7 | Metadatenänderung verschiebt Original nicht | `ReceiptOriginalMetadataPreservationTest`; **automatisiert belegt**. |
-| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und einen eigenständigen Dokumentexport ohne DATEV-Freigabe; **vollständige Kategorien- und Dokumentabnahme offen**. |
+| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und einen eigenständigen Mietvertrag im verständlichen Ordner ohne DATEV-Freigabe; **vollständige Kategorien- und Dokumentabnahme offen**. |
 | 9 | DATEV unverändert | CI #1508 enthält JVM- und Android-Tests; `Phase10BPortfolioAcceptanceTest` prüft DATEV-Stapel; **Regressionsprüfung nach Endstand offen**. |
 | 10 | Manuelle lokale Sicherung ohne Internet | `OfflineBackupServiceTest`, `OfflineBackupDestinationTest`, `OfflineBackupPickerEmulatorTest`; **echter Gerätetest offen**. |
 | 11 | Automatische Sicherung | `OfflineBackupWorkerTest`, `OfflineBackupScheduleEmulatorTest`; **Neustart/Energiesparen/Berechtigungsentzug am Gerät offen**. |
