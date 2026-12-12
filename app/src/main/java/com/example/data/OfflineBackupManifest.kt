@@ -159,7 +159,8 @@ internal object OfflineBackupManifest {
             if (parts.size < 3 || root !in setOf("managed_documents", "property-images", "offline-originals", "restored_receipts", "receipt_documents")) return null
             if (parts.size == 3 && parts[2].endsWith(".tmp")) {
                 val name = parts[2]
-                if ((root == "managed_documents" && (name.startsWith("document-download-") || name.startsWith("receipt-import-"))) ||
+                if ((root == "managed_documents" && (name.startsWith("document-download-") ||
+                    name.startsWith("document-import-") || name.startsWith("legacy-import-") || name.startsWith("receipt-import-"))) ||
                     (root == "property-images" && name.startsWith("restore-")) || (root == "offline-originals" && name.startsWith("original-"))) return null
             }
             return OfflineBackupFileInventory.Kind.ORIGINAL

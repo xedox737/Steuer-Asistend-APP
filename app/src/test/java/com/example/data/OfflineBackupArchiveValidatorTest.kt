@@ -190,7 +190,10 @@ class OfflineBackupArchiveValidatorTest {
             noOwnedDirectoryLeft()
         }
         for (path in listOf("files/../escape", "files/offline-backup-staging/private", "cache/offline-backup-keys/key",
-                "files/managed_documents/document-download-owned.tmp", "files/managed_documents/" + "x".repeat(8193))) {
+                "files/managed_documents/document-download-owned.tmp",
+                "files/managed_documents/document-import-owned.tmp",
+                "files/managed_documents/legacy-import-owned.tmp",
+                "files/managed_documents/" + "x".repeat(8193))) {
             val value = manifest().apply { getJSONArray("files").getJSONObject(0).put("id", path).put("portablePath", path) }
             assertThrows(OfflineBackupValidationException::class.java) { runBlocking { verifyManifest(value) } }
             noOwnedDirectoryLeft()
