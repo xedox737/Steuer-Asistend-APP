@@ -1,8 +1,19 @@
 package com.example.data
 
+import android.content.Context
+import android.net.Uri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.UUID
+import java.util.zip.ZipFile
 
+@RunWith(RobolectricTestRunner::class)
 class UserDocumentExportTest {
     private val receipt = Receipt(aussteller = "Hornbach", datum = "2026-03-15", uhrzeit = "",
         bruttobetrag = 120.0, hauptkategorie = "Renovierungs- / Reparaturkosten & Investitionen",
@@ -22,5 +33,39 @@ class UserDocumentExportTest {
         assertTrue(path.contains("Einheit-fehlt"))
         assertFalse(path.contains("../"))
         assertTrue(path.substringAfterLast('/').toByteArray().size < 255)
+    }
+
+    @Test fun normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val directory = File(context.filesDir, "export-test-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            database.propertyDao().insertPropertyMetadata(PropertyMetadata(propertyId = "export-property", name = "Testhaus"))
+            val receiptBytes = "%PDF-1.4\nOriginal receipt\n%%EOF".toByteArray()
+            val documentBytes = "%PDF-1.4\nOriginal document\n%%EOF".toByteArray()
+            val receiptFile = File(directory, "receipt.pdf").apply { writeBytes(receiptBytes) }
+            val documentFile = File(directory, "document.pdf").apply { writeBytes(documentBytes) }
+            val id = database.receiptDao().insertReceipt(receipt.copy(propertyId = "export-property", imageUrl = receiptFile.absolutePath,
+                pruefstatus = "UNGEPRUEFT", exportStatus = "ZU_PRUEFEN"))
+            database.managedDocumentDao().upsert(ManagedDocument(documentId = "export-doc", propertyId = "export-property",
+                documentCategory = "Mietverträge", originalFilename = "Vertrag.pdf", localUri = documentFile.absolutePath,
+                sha256 = StableDocumentIdentity.sha256(documentBytes), fileSizeBytes = documentBytes.size.toLong()))
+            val zipFile = File(directory, "export.zip")
+            UserDocumentExport(context, database).write(Uri.fromFile(zipFile), setOf(id.toInt()), includeDocuments = true)
+            ZipFile(zipFile).use { zip ->
+                val paths = zip.entries().asSequence().map { it.name }.toList()
+                val receiptPath = paths.single { it.contains("BLG-000123") && it.endsWith(".pdf") }
+                val documentPath = paths.single { it.contains("Vertrag_export-doc.pdf") }
+                assertTrue(documentPath.contains("/Dokumente/Mietverträge/"))
+                assertArrayEquals(receiptBytes, zip.getInputStream(zip.getEntry(receiptPath)).readBytes())
+                assertArrayEquals(documentBytes, zip.getInputStream(zip.getEntry(documentPath)).readBytes())
+                assertTrue(paths.contains("Beleguebersicht.csv"))
+            }
+            assertArrayEquals(receiptBytes, receiptFile.readBytes())
+            assertArrayEquals(documentBytes, documentFile.readBytes())
+        } finally {
+            database.close()
+            directory.deleteRecursively()
+        }
     }
 }

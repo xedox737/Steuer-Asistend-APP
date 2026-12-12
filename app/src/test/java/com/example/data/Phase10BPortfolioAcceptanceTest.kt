@@ -144,9 +144,13 @@ class Phase10BPortfolioAcceptanceTest {
         val property = PropertyMetadata(id = 1, propertyId = "duplicate-import-test", name = "Testobjekt")
         repository.updatePropertyMetadata(property)
         val service = ManagedDocumentService(context, repository)
-        val source = File(context.cacheDir, "same-name.pdf")
+        val source = File(context.cacheDir, "same-name.pdf").apply { writeBytes("first original".toByteArray()) }
+        // Robolectric recreates the app directory between tests; FileProvider caches old roots.
+        @Suppress("UNCHECKED_CAST")
+        val providerCache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            .apply { isAccessible = true }.get(null) as MutableMap<Any?, Any?>
+        providerCache.clear()
         val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", source)
-        source.writeBytes("first original".toByteArray())
         val first = service.prepareImport(uri, property) as ManagedDocumentImportResult.Imported
         source.writeBytes("other original".toByteArray())
         val pending = service.prepareImport(uri, property) as ManagedDocumentImportResult.PossibleDuplicate

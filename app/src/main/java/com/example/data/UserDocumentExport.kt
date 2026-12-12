@@ -56,9 +56,6 @@ internal class UserDocumentExport(private val context: Context, private val data
                 for (receipt in receipts.sortedBy { it.id }) {
                     val id = receipt.getEffectiveDisplayId()
                     require(receipt.internalId.isBlank() || duplicates[receipt.internalId] == 1) { "Mehrdeutige Beleg-ID: $id. Bitte die Originalzuordnung prüfen." }
-                    require(receipt.pruefstatus in setOf("GEPRUEFT", "KORRIGIERT") && receipt.exportStatus !in setOf("KI_VORSCHLAG", "ZU_PRUEFEN")) {
-                        "Bitte die Daten für $id vor dem Export prüfen."
-                    }
                     val originals = DatevOriginalAttachmentPolicy.resolveAll(
                         if (receipt.internalId.isBlank()) receipt.copy(internalId = "local-row-${receipt.id}") else receipt,
                         if (receipt.internalId.isBlank()) emptyList() else documents[receipt.internalId].orEmpty())
