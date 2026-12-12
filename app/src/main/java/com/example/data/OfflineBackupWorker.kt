@@ -50,7 +50,6 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
                 return object : OfflineBackupScheduledRunner.PreparedExport {
                     override suspend fun publish(operationId: String) {
                         OfflineBackupArchiveEngine(applicationContext, database).publish(destination,
-                            consent = OfflineBackupCredentialSection.Consent(scheduled = config.automaticCredentials),
                             trigger = OfflineBackupCredentialSection.Trigger.SCHEDULED,
                             snapshotProgress = { progress ->
                                 val text = when (progress.stage) {

@@ -121,8 +121,16 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
     Card(Modifier.fillMaxWidth(), shape = Ui2.shape, border = BorderStroke(1.dp, BorderColor),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White)) {
         Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Lokale Datenspeicherung", color = DarkNavy)
+            OutlinedButton(onClick = { controller.checkIntegrity() },
+                enabled = !busy && !backupState.busy && inspected == null && restoreUri == null) {
+                Text("Datenintegrität prüfen")
+            }
+            if (backupState.operation == OfflineBackupController.Operation.CHECKING) Text("Lokaler Bestand wird geprüft …")
+            backupState.integrityReport?.let { Text(it) }
+            UserDocumentExportControl(viewModel)
             Text("Lokale Vollsicherung", color = DarkNavy)
-            Text("Belege, Originaldateien, Immobilien, Mieten, Bank, AfA, Fahrtenbuch und Einstellungen – ohne Google-Konto. Neue Sicherungen sind passwortgeschützt. Persönliche API-Schlüssel werden nur mit ausdrücklicher Einwilligung mitgesichert.", color = SlateGray)
+            Text("Belege, Originaldateien, Immobilien, Mieten, Bank, AfA, Fahrtenbuch und Einstellungen – ohne Google-Konto. Neue Sicherungen sind passwortgeschützt. Persönliche API-Schlüssel bleiben auf diesem Gerät.", color = SlateGray)
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(includeDrive, enabled = !busy && !backupState.busy, role = Role.Checkbox,
                 onValueChange = { includeDrive = it }), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = includeDrive, onCheckedChange = null)
@@ -132,7 +140,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
             EncryptedBackupControls(backupState, blocked = busy || prepared != null || inspected != null || restoreUri != null,
                 onFolder = { folder.launch(backupState.config.targetUri?.let(android.net.Uri::parse)) },
                 onConfigure = { password, confirmation, change -> controller.configure(password, confirmation, change) },
-                onManualCredentials = { controller.setManualCredentials(it) },
                 onSave = { controller.save(
                     driveTargetProvider = if (includeDrive) ({ viewModel.offlineBackupDriveTarget() }) else null) },
                     onCancel = { controller.cancel() }, onReload = { controller.reload() })

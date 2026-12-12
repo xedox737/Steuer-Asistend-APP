@@ -8,7 +8,7 @@ import java.time.ZoneId
 
 /** Calendar calculation only; persistence and work registration are separate responsibilities. */
 internal object OfflineBackupSchedule {
-    enum class Cadence { DAILY, WEEKLY }
+    enum class Cadence { DAILY, WEEKLY, MONTHLY }
     data class Rule(val cadence: Cadence, val time: LocalTime, val day: DayOfWeek?, val zone: ZoneId) {
         init {
             require(time.second == 0 && time.nano == 0)
@@ -19,6 +19,11 @@ internal object OfflineBackupSchedule {
     /** First calendar occurrence strictly after [after], at most once per local date. */
     fun next(rule: Rule, after: Instant): Instant {
         var date = after.atZone(rule.zone).toLocalDate()
+        if (rule.cadence == Cadence.MONTHLY) {
+            val first = date.withDayOfMonth(1).atTime(rule.time).atZone(rule.zone)
+            return if (first.toInstant().isAfter(after)) first.toInstant()
+                else date.plusMonths(1).withDayOfMonth(1).atTime(rule.time).atZone(rule.zone).toInstant()
+        }
         repeat(8) {
             if (rule.cadence == Cadence.DAILY || date.dayOfWeek == rule.day) {
                 // java.time shifts a gap forward by its length and chooses the earlier

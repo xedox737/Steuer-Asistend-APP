@@ -25,7 +25,9 @@ internal class OfflineBackupSnapshot private constructor(
     private val directory: File,
     private val fixed: List<FixedFile>,
     val summary: Summary,
-    val archiveInfo: OfflineBackupArchiveInfo
+    val archiveInfo: OfflineBackupArchiveInfo,
+    val originalCount: Int,
+    val unreferencedOriginals: List<String>
 ) : AutoCloseable {
     enum class Stage { METADATA_CAPTURED, ORIGINALS_FIXED, SNAPSHOT_FIXED }
     data class Progress(val stage: Stage, val completed: Int, val total: Int)
@@ -185,6 +187,7 @@ internal class OfflineBackupSnapshot private constructor(
                         version(id, owned?.portablePath, owned?.kind ?: OfflineBackupFileInventory.Kind.ORIGINAL, payload)
                         aliases[reference.key] = payload.entry
                     }
+                    val unreferenced = available.filter { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL && it.portablePath !in versions }
                     available.forEach { entry ->
                         if (entry.portablePath !in versions) {
                             val payload = pin(entry.source.absolutePath, "Erhaltene Datei „${entry.portablePath}“", null, null, emptyList())
@@ -238,7 +241,8 @@ internal class OfflineBackupSnapshot private constructor(
                     val manifestFile = FixedFile("manifest.json", manifest, hex(manifestDigest.digest()), manifestBytes)
                     OfflineBackupCoordinator.shared.completeCapture(capture)
                     val result = OfflineBackupSnapshot(directory, listOf(manifestFile, metadataFile) + listOfNotNull(credentialFile) + payloads.values,
-                        Summary(metadata.rowCounts, versions.size, payloads.size, metadata.bytes + manifestBytes + credentialBytes + payloadBytes), archiveInfo)
+                        Summary(metadata.rowCounts, versions.size, payloads.size, metadata.bytes + manifestBytes + credentialBytes + payloadBytes), archiveInfo,
+                        versions.values.count { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL }, unreferenced.map { it.portablePath })
                     progress(Progress(Stage.SNAPSHOT_FIXED, versions.size, versions.size))
                     complete = true
                     result

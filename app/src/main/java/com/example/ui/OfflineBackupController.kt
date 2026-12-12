@@ -7,7 +7,6 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.example.data.AppDatabase
 import com.example.data.OfflineBackupArchiveEngine
-import com.example.data.OfflineBackupCredentialSection
 import com.example.data.OfflineBackupDestination
 import com.example.data.OfflineBackupGenerationStore
 import com.example.data.OfflineBackupKeyManager
@@ -41,10 +40,10 @@ internal class OfflineBackupController(private val context: Context, private val
     private val restoreAction: suspend (Context, AppDatabase, OfflineBackupRestoreInspector.Prepared, Boolean, suspend () -> Unit) -> OfflineRestoreCoordinator.Result =
         { ctx, db, prepared, credentials, refresh -> OfflineRestoreCoordinator.restore(ctx, db, prepared, credentials, refresh) },
     private val destination: (Uri) -> OfflineBackupDestination = { OfflineBackupDestination(context, it) }) {
-    enum class Operation { LOADING, PASSWORD, FOLDER, OPTIONS, SAVING, RESTORING }
+    enum class Operation { LOADING, CHECKING, PASSWORD, FOLDER, OPTIONS, SAVING, RESTORING }
     data class State(val loaded: Boolean = false, val operation: Operation? = null,
         val config: OfflineBackupSettings.Config = OfflineBackupSettings.Config(), val generationId: String? = null,
-        val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
+        val integrityReport: String? = null, val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
         val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
         val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
         val history: OfflineBackupHistory.History? = null, val historyProblem: String? = null,
@@ -70,6 +69,38 @@ internal class OfflineBackupController(private val context: Context, private val
     private var current: Job? = null
 
     fun reload(): Job? = perform(Operation.LOADING) { refresh() }
+    private val integrityFile = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "local-integrity.txt"))
+
+    fun checkIntegrity(): Job? = perform(Operation.CHECKING) {
+        val message = try {
+            OfflineBackupSnapshot.capture(context, database).use { snapshot ->
+                val rows = snapshot.summary.rowCounts
+                buildString {
+                    append("Belege: ${rows["receipts"] ?: 0}, Originaldateien: ${snapshot.originalCount}, ")
+                    append("Dokumentdatensätze: ${rows["managed_documents"] ?: 0}, Bankbuchungen: ${rows["bank_transactions"] ?: 0}.")
+                    append("\nErfasster Bestand: ${snapshot.summary.bytes} Byte.")
+                    if (snapshot.unreferencedOriginals.isNotEmpty()) {
+                        append("\nOriginaldateien ohne direkten Verweis: ${snapshot.unreferencedOriginals.size}.")
+                        snapshot.unreferencedOriginals.take(20).forEach { append("\n").append(it) }
+                    }
+                }
+            }
+        } catch (error: OfflineBackupValidationException) {
+            "Prüfung angehalten: ${error.message}"
+        }
+        val report = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+            .format(java.time.LocalDateTime.now()) + "\n" + message
+        mutable.update { it.copy(integrityReport = report) }
+        val output = integrityFile.startWrite()
+        try {
+            output.write(report.toByteArray(Charsets.UTF_8))
+            integrityFile.finishWrite(output)
+        } catch (error: Exception) {
+            integrityFile.failWrite(output)
+            throw error
+        }
+    }
+
     fun configure(password: CharArray, confirmation: CharArray, change: Boolean = false): Job? {
         val job = perform(Operation.PASSWORD) {
             if (!mutable.value.loaded || mutable.value.keyProblem != null)
@@ -102,10 +133,7 @@ internal class OfflineBackupController(private val context: Context, private val
         }
         refresh(); mutable.update { it.copy(status = "Sicherungsordner gespeichert und geprüft.") }
     }
-    fun setManualCredentials(enabled: Boolean): Job? = perform(Operation.OPTIONS) {
-        settings.setManualCredentials(enabled); refresh()
-    }
-    fun setSchedule(enabled: Boolean, rule: OfflineBackupSchedule.Rule, credentials: Boolean, warningDays: Int): Job? = perform(Operation.OPTIONS) {
+    fun setSchedule(enabled: Boolean, rule: OfflineBackupSchedule.Rule, warningDays: Int): Job? = perform(Operation.OPTIONS) {
         val target = settings.load().targetUri
         if (enabled) {
             if (!mutable.value.configured || target == null)
@@ -113,7 +141,7 @@ internal class OfflineBackupController(private val context: Context, private val
             destination(Uri.parse(target)).preflight()
         }
         val saved = OfflineBackupScheduleStore(context).configure(
-            OfflineBackupScheduleStore.Config(enabled, rule, target, enabled && credentials, warningDays), Instant.now())
+            OfflineBackupScheduleStore.Config(enabled, rule, target, false, warningDays), Instant.now())
         mutable.update { it.copy(schedule = saved, scheduleProblem = null) }
         OfflineBackupWorkScheduler(context, OfflineBackupWorker::class.java).reconcile()
     }
@@ -124,7 +152,7 @@ internal class OfflineBackupController(private val context: Context, private val
         val uri = config.targetUri?.let(Uri::parse)
             ?: throw OfflineBackupValidationException("Bitte zuerst einen Sicherungsordner wählen.")
         if (mutable.value.generationId == null) throw OfflineBackupValidationException("Bitte zuerst das Wiederherstellungspasswort einrichten.")
-        val result = engine.publish(destination(uri), OfflineBackupCredentialSection.Consent(manual = config.manualCredentials),
+        engine.publish(destination(uri),
             snapshotProgress = { progress -> mutable.update { it.copy(status = when (progress.stage) {
                 OfflineBackupSnapshot.Stage.METADATA_CAPTURED -> "Daten erfasst; Originale werden fixiert …"
                 OfflineBackupSnapshot.Stage.ORIGINALS_FIXED -> "${progress.completed} Dateiversionen fixiert …"
@@ -134,6 +162,9 @@ internal class OfflineBackupController(private val context: Context, private val
                 OfflineBackupArchiveEngine.Stage.VERIFYING -> "Zielsicherung wird vollständig rückgelesen und geprüft …"
                 OfflineBackupArchiveEngine.Stage.FINALIZING -> "Geprüfte Vollsicherung wird fertiggestellt …"
             }) } },
+            onLocalPublished = { local ->
+                mutable.update { it.copy(lastPublished = local, status = "Vollsicherung gespeichert und vollständig geprüft.") }
+            },
             driveTargetProvider = driveTargetProvider,
             driveProgress = { stage -> mutable.update { it.copy(driveStatus = when (stage) {
                 OfflineBackupArchiveEngine.Stage.WRITING -> "Drive-Kopie wird übertragen …"
@@ -143,10 +174,13 @@ internal class OfflineBackupController(private val context: Context, private val
             onDriveResult = { outcome ->
                 mutable.update { it.copy(
                     lastDrivePublished = outcome.getOrNull(),
-                    driveStatus = if (outcome.isSuccess) "Drive-Kopie geprüft." else "Drive-Kopie fehlgeschlagen."
+                    driveStatus = when {
+                        outcome.isSuccess -> "Drive-Kopie geprüft."
+                        outcome.exceptionOrNull() is CancellationException -> "Drive-Kopie abgebrochen."
+                        else -> "Drive-Kopie fehlgeschlagen."
+                    }
                 ) }
             })
-        mutable.update { it.copy(lastPublished = result, status = "Vollsicherung gespeichert und vollständig geprüft.") }
     }
 
     /** Returns true only after ownership was transferred to a ViewModel-scoped job. */
@@ -183,7 +217,9 @@ internal class OfflineBackupController(private val context: Context, private val
             try { destination(uri).preflight(); ready = true }
             catch (error: OfflineBackupValidationException) { folderProblem = error.message }
         }
-        mutable.update { it.copy(loaded = true, config = config, generationId = id, keyProblem = keyProblem,
+        val previousReport = try { integrityFile.openRead().bufferedReader().use { it.readText() } }
+            catch (_: java.io.FileNotFoundException) { null }
+        mutable.update { it.copy(loaded = true, integrityReport = previousReport, config = config, generationId = id, keyProblem = keyProblem,
             folderReady = ready, folderLabel = label, status = keyProblem ?: folderProblem ?: it.status) }
         try {
             val schedule = OfflineBackupScheduleStore(context).load()
@@ -208,10 +244,14 @@ internal class OfflineBackupController(private val context: Context, private val
     }
     private fun perform(operation: Operation, block: suspend () -> Unit): Job? = synchronized(lock) {
         if (current?.isActive == true || mutable.value.busy) return@synchronized null
-        mutable.update { it.copy(operation = operation, status = null) }
+        val previousPublication = mutable.value.lastPublished
+        mutable.update {
+            if (operation == Operation.SAVING) it.copy(operation = operation, status = null, driveStatus = null)
+            else it.copy(operation = operation, status = null)
+        }
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try { block() }
-            catch (error: CancellationException) { mutable.update { it.copy(status = if (operation == Operation.RESTORING)
+            catch (error: CancellationException) { mutable.update { it.copy(status = if (operation == Operation.SAVING && it.lastPublished !== previousPublication) it.status else if (operation == Operation.RESTORING)
                 "Wiederherstellung abgebrochen. Der Bestand wird gegebenenfalls wiederhergestellt." else "Vorgang abgebrochen. Bisherige Sicherungen bleiben unverändert.") }; throw error }
             catch (error: OfflineBackupValidationException) { mutable.update { it.copy(status = error.message) } }
             catch (_: Exception) { mutable.update { it.copy(status = if (operation == Operation.RESTORING)

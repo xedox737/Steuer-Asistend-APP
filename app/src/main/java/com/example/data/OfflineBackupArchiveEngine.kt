@@ -68,10 +68,10 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
         }
     }
     suspend fun publish(destination: Target,
-        consent: OfflineBackupCredentialSection.Consent = OfflineBackupCredentialSection.Consent(),
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
         destinationProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
+        onLocalPublished: (Published) -> Unit = {},
         driveTargetProvider: (suspend () -> Target?)? = null,
         driveProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
         onDriveResult: ((kotlin.Result<OfflineBackupArchiveEngine.Published>) -> Unit)? = null,
@@ -91,8 +91,10 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
             try {
                 destination.preflight()
                 OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
-                    prepareHeld(generation, consent, trigger, snapshotProgress, destination).use { source ->
+                    prepareHeld(generation, OfflineBackupCredentialSection.Consent(), trigger, snapshotProgress, destination).use { source ->
                         val localPublished = destination.publish(source, generation, destinationProgress).also { published = it }
+                        history.record(event(OfflineBackupHistory.Outcome.VERIFIED, localPublished))
+                        onLocalPublished(localPublished)
                         if (driveTargetProvider != null) {
                             val driveResult = try {
                                 val target = checkNotNull(driveTargetProvider()) { "Drive nicht verfügbar." }
@@ -130,10 +132,7 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                     throw OfflineBackupValidationException("Die Sicherung wurde geprüft gespeichert; private Arbeitsdaten konnten nicht vollständig entfernt werden.")
                 throw error
             }
-            val confirmed = requireNotNull(published)
-            try { history.record(event(OfflineBackupHistory.Outcome.VERIFIED, confirmed)) }
-            catch (_: Exception) { throw OfflineBackupValidationException("Die Sicherung wurde geprüft gespeichert, aber der lokale Verlauf konnte nicht gespeichert werden.") }
-            confirmed
+            requireNotNull(published)
         }
 
     private suspend fun prepareHeld(generation: OfflineBackupKeyEnvelope.Generation,
