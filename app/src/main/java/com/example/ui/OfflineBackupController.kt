@@ -124,7 +124,7 @@ internal class OfflineBackupController(private val context: Context, private val
         val uri = config.targetUri?.let(Uri::parse)
             ?: throw OfflineBackupValidationException("Bitte zuerst einen Sicherungsordner wählen.")
         if (mutable.value.generationId == null) throw OfflineBackupValidationException("Bitte zuerst das Wiederherstellungspasswort einrichten.")
-        val result = engine.publish(destination(uri), OfflineBackupCredentialSection.Consent(manual = config.manualCredentials),
+        engine.publish(destination(uri), OfflineBackupCredentialSection.Consent(manual = config.manualCredentials),
             snapshotProgress = { progress -> mutable.update { it.copy(status = when (progress.stage) {
                 OfflineBackupSnapshot.Stage.METADATA_CAPTURED -> "Daten erfasst; Originale werden fixiert …"
                 OfflineBackupSnapshot.Stage.ORIGINALS_FIXED -> "${progress.completed} Dateiversionen fixiert …"
@@ -134,6 +134,9 @@ internal class OfflineBackupController(private val context: Context, private val
                 OfflineBackupArchiveEngine.Stage.VERIFYING -> "Zielsicherung wird vollständig rückgelesen und geprüft …"
                 OfflineBackupArchiveEngine.Stage.FINALIZING -> "Geprüfte Vollsicherung wird fertiggestellt …"
             }) } },
+            onLocalPublished = { result ->
+                mutable.update { it.copy(lastPublished = result, status = "Vollsicherung gespeichert und vollständig geprüft.") }
+            },
             driveTargetProvider = driveTargetProvider,
             driveProgress = { stage -> mutable.update { it.copy(driveStatus = when (stage) {
                 OfflineBackupArchiveEngine.Stage.WRITING -> "Drive-Kopie wird übertragen …"
@@ -143,10 +146,13 @@ internal class OfflineBackupController(private val context: Context, private val
             onDriveResult = { outcome ->
                 mutable.update { it.copy(
                     lastDrivePublished = outcome.getOrNull(),
-                    driveStatus = if (outcome.isSuccess) "Drive-Kopie geprüft." else "Drive-Kopie fehlgeschlagen."
+                    driveStatus = when {
+                        outcome.isSuccess -> "Drive-Kopie geprüft."
+                        outcome.exceptionOrNull() is CancellationException -> "Drive-Kopie abgebrochen."
+                        else -> "Drive-Kopie fehlgeschlagen."
+                    }
                 ) }
             })
-        mutable.update { it.copy(lastPublished = result, status = "Vollsicherung gespeichert und vollständig geprüft.") }
     }
 
     /** Returns true only after ownership was transferred to a ViewModel-scoped job. */
@@ -208,11 +214,23 @@ internal class OfflineBackupController(private val context: Context, private val
     }
     private fun perform(operation: Operation, block: suspend () -> Unit): Job? = synchronized(lock) {
         if (current?.isActive == true || mutable.value.busy) return@synchronized null
-        mutable.update { it.copy(operation = operation, status = null) }
+        val previousLocal = mutable.value.lastPublished
+        mutable.update {
+            if (operation == Operation.SAVING) it.copy(operation = operation, status = null, driveStatus = null, lastDrivePublished = null)
+            else it.copy(operation = operation, status = null)
+        }
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try { block() }
-            catch (error: CancellationException) { mutable.update { it.copy(status = if (operation == Operation.RESTORING)
-                "Wiederherstellung abgebrochen. Der Bestand wird gegebenenfalls wiederhergestellt." else "Vorgang abgebrochen. Bisherige Sicherungen bleiben unverändert.") }; throw error }
+            catch (error: CancellationException) {
+                mutable.update {
+                    when {
+                        operation == Operation.RESTORING -> it.copy(status = "Wiederherstellung abgebrochen. Der Bestand wird gegebenenfalls wiederhergestellt.")
+                        operation == Operation.SAVING && it.lastPublished !== previousLocal -> it
+                        else -> it.copy(status = "Vorgang abgebrochen. Bisherige Sicherungen bleiben unverändert.")
+                    }
+                }
+                throw error
+            }
             catch (error: OfflineBackupValidationException) { mutable.update { it.copy(status = error.message) } }
             catch (_: Exception) { mutable.update { it.copy(status = if (operation == Operation.RESTORING)
                 "Die Wiederherstellung konnte nicht abgeschlossen werden. Bitte den angezeigten Wiederanlauf beachten." else "Der Sicherungsvorgang konnte nicht abgeschlossen werden. Bitte Ordner, Speicher und Einstellungen prüfen.") } }

@@ -224,6 +224,31 @@ class OfflineBackupControllerTest {
         assertFalse(unstarted.state.value.busy); assertFalse(unstarted.state.value.configured)
     }
 
+    @Test fun cancelingDriveCopyKeepsVerifiedLocalResultVisible() = runBlocking<Unit> {
+        configure()
+        await(controller.selectFolder(tree))
+        val driveStarted = CompletableDeferred<Unit>()
+        val job = requireNotNull(controller.save {
+            driveStarted.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        })
+        try {
+            withTimeout(10_000) { driveStarted.await() }
+            val local = requireNotNull(controller.state.value.lastPublished)
+            assertTrue(local.uri in backend.documents)
+            controller.cancel()
+            job.join()
+            val state = controller.state.value
+            assertEquals(local, state.lastPublished)
+            assertEquals(local.backupId, state.history?.lastFullSuccess?.archiveId)
+            assertEquals("Vollsicherung gespeichert und vollständig geprüft.", state.status)
+            assertEquals("Drive-Kopie abgebrochen.", state.driveStatus)
+        } finally {
+            controller.cancel()
+            job.join()
+        }
+    }
+
     @Test fun busyActionRejectsDuplicateRequestsAndCancelCleansOnlyCurrentAttempt() = runBlocking<Unit> {
         configure(); await(controller.selectFolder(tree)); backend.blockWrite = true
         val job = requireNotNull(controller.save())

@@ -72,6 +72,7 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
         destinationProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
+        onLocalPublished: (Published) -> Unit = {},
         driveTargetProvider: (suspend () -> Target?)? = null,
         driveProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
         onDriveResult: ((kotlin.Result<OfflineBackupArchiveEngine.Published>) -> Unit)? = null,
@@ -92,7 +93,9 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                 destination.preflight()
                 OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
                     prepareHeld(generation, consent, trigger, snapshotProgress, destination).use { source ->
-                        val localPublished = destination.publish(source, generation, destinationProgress).also { published = it }
+                        val localPublished = destination.publish(source, generation, destinationProgress)
+                        published = localPublished
+                        onLocalPublished(localPublished)
                         if (driveTargetProvider != null) {
                             val driveResult = try {
                                 val target = checkNotNull(driveTargetProvider()) { "Drive nicht verfügbar." }
