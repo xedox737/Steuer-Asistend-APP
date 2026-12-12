@@ -279,6 +279,46 @@ class OfflineBackupSnapshotTest {
         noOwnedRunLeft()
     }
 
+    @Test fun repairedMainOriginalReplacesStaleReferencesAndBacksUpVerifiedBytes() = runBlocking<Unit> {
+        val repository = ReceiptRepository(database.receiptDao(), database.propertyDao(),
+            database.receiptEntityDao(), database.belegDao(), receiptDocumentDao = database.receiptDocumentDao(),
+            managedDocumentDao = database.managedDocumentDao())
+        val main = ReceiptDocumentReference("stale-main", receipt.internalId, "stale-drive", null,
+            "old.pdf", "application/pdf", bytes.size.toLong(), ReceiptDocumentRole.MAIN_RECEIPT.name, receipt.datum)
+        val attachment = main.copy(id = "attachment", driveFileId = "attachment-drive",
+            role = ReceiptDocumentRole.ATTACHMENT.name)
+        val old = receipt.copy(imageUrl = original.absolutePath, driveFileId = "previous-drive")
+        repository.insert(old)
+        repository.insertDocument(main)
+        repository.insertDocument(main.copy(id = "previous-main", driveFileId = "previous-drive"))
+        repository.insertDocument(attachment)
+        database.managedDocumentDao().upsert(ManagedDocument(attachment.id, "house",
+            receiptInternalId = receipt.internalId, localUri = retained.absolutePath, driveFileId = attachment.driveFileId,
+            sha256 = StableDocumentIdentity.sha256(bytes), fileSizeBytes = bytes.size.toLong()))
+        val failure = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
+            OfflineBackupSnapshot.capture(context, database).close()
+        } }
+        assertTrue(failure.message.orEmpty().contains("Beleganhang ohne lokale Originalzuordnung"))
+
+        val replacement = File(original.parentFile, "replacement.pdf").apply { writeText("%PDF-1.4\nReplacement\n%%EOF") }
+        val replacementBytes = replacement.readBytes()
+        val repaired = old.copy(imageUrl = replacement.absolutePath, driveFileId = "repaired-drive",
+            storedFilename = replacement.name, originalMimeType = "application/pdf",
+            fileSizeBytes = replacement.length())
+        repeat(2) { repository.saveRepairedOriginal(database, repaired, StableDocumentIdentity.sha256(replacementBytes)) }
+        val references = repository.getDocumentsForReceipt(receipt.internalId)
+        assertEquals(attachment, references.single { it.role == ReceiptDocumentRole.ATTACHMENT.name })
+        assertEquals(repaired.driveFileId, references.single { it.role == ReceiptDocumentRole.MAIN_RECEIPT.name }.driveFileId)
+        assertArrayEquals(bytes, original.readBytes())
+        OfflineBackupSnapshot.capture(context, database).use { snapshot ->
+            val content = entries(snapshot)
+            val metadata = JSONObject(content.getValue("metadata.json").toString(Charsets.UTF_8))
+            val alias = field(metadata, "receipts", "imageUrl") as String
+            val manifest = JSONObject(content.getValue("manifest.json").toString(Charsets.UTF_8))
+            assertArrayEquals(replacementBytes, content.getValue(manifest.getJSONObject("aliases").getString(alias)))
+        }
+    }
+
     @Test fun bareLegacyFilenameRequiresLocalDownloadEvenWithIdenticallyNamedManagedFile() = runBlocking {
         legacyReferences(original.name)
         val error = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
