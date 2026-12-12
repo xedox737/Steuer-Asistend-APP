@@ -23,7 +23,7 @@ internal class OfflineBackupRetention(private val context: Context) {
     internal data class Entry(val tree: String, val uri: String, val archiveId: String, val date: LocalDate,
         val bytes: Long, val sha256: String)
 
-    private val catalog = AtomicFile(File(context.noBackupFilesDir, "automatic-archive-ownership.json"))
+    private val catalog = AtomicFile(File(File(context.noBackupFilesDir, "offline-backup-state").apply { mkdirs() }, "automatic-archive-ownership.json"))
 
     /** Called by the sole claimed schedule occurrence, after durable local verification. */
     suspend fun recordAndPrune(tree: Uri, published: OfflineBackupArchiveEngine.Published, date: LocalDate) {
