@@ -1,0 +1,35 @@
+# Local-First-Abnahme für PR #199
+
+Stand: 12.12.2026. **Automatisierte Nachweise sind keine praktische Abnahme auf einem echten Smartphone.**
+CI #1508 war für Commit `066be41` grün; die nachfolgenden lokalen Änderungen benötigen eigene CI-Prüfung.
+Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.possibleDuplicateCannotPersistChangedOriginal`,
+`Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
+`lintDebug` und `assembleDebug`.
+
+| Nr. | Kriterium | Nachweis und Status |
+| --- | --- | --- |
+| 1 | Start ohne Internet und Google-Konto | **Gerätetest offen.** Lokale Funktionen hängen im Code nicht von der Drive-Anmeldung ab. |
+| 2 | Offline importieren, speichern, öffnen, bearbeiten | `ReceiptOriginalPersistenceTest` deckt lokalen Import und Öffnen ab; **vollständiger Gerätetest offen**. |
+| 3 | PDF, JPG, PNG, WEBP bytegenau | `ReceiptOriginalPersistenceTest`, `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`; **automatisiert belegt**. |
+| 4 | Manuelle Belegerfassung ohne KI | `ReceiptOriginalPersistenceTest`; **automatisiert belegt**. |
+| 5 | Mehrseitige Belege und Anhänge | `ReceiptOriginalPersistenceTest` und Backup-Snapshot-Tests; **Gerätetest mit Scanner offen**. |
+| 6 | Dateien nach App-Neustart verfügbar | `ReceiptOriginalPersistenceTest`; **automatisiert belegt**, Gerätetest offen. |
+| 7 | Metadatenänderung verschiebt Original nicht | `ReceiptOriginalMetadataPreservationTest`; **automatisiert belegt**. |
+| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` deckt ZIP, CSV und einige Pfade ab; **vollständige Kategorien- und Dokumentabnahme offen**. |
+| 9 | DATEV unverändert | CI #1508 enthält JVM- und Android-Tests; `Phase10BPortfolioAcceptanceTest` prüft DATEV-Stapel; **Regressionsprüfung nach Endstand offen**. |
+| 10 | Manuelle lokale Sicherung ohne Internet | `OfflineBackupServiceTest`, `OfflineBackupDestinationTest`, `OfflineBackupPickerEmulatorTest`; **echter Gerätetest offen**. |
+| 11 | Automatische Sicherung | `OfflineBackupWorkerTest`, `OfflineBackupScheduleEmulatorTest`; **Neustart/Energiesparen/Berechtigungsentzug am Gerät offen**. |
+| 12 | Drive optional, gleiches Archiv | `DriveBackupArchiveTransportTest` prüft Upload des Archivformats; **Archiv-Restore aus Drive fehlt noch**. |
+| 13 | Drive-Ausfall beeinträchtigt lokale Sicherung nicht | `OfflineBackupControllerTest`; **automatisiert belegt**, realer Drive-Test offen. |
+| 14 | Restore auf frischer Installation | `OfflineBackupRestoreEmulatorTest`; **Zweitgerätetest offen**. |
+| 15 | IDs, Zuordnungen und Checksummen nach Restore | `OfflineBackupRestoreEmulatorTest`, `OfflineBackupServiceTest`; **synthetisch belegt**, Zweitgerätetest offen. |
+| 16 | Wiederholter Restore ohne Dubletten | Restore-Tests prüfen Wiederholung; **vollständige Merge-Konfliktabnahme offen**. |
+| 17 | Fehlerhafte Sicherung ersetzt gültige nicht | `OfflineBackupDestinationTest`, `OfflineBackupArchiveValidatorTest`; **automatisiert belegt**. |
+| 18 | Fehlerhafter Restore erhält Altbestand | `OfflineBackupRestoreInspectorTest`, `OfflineBackupRestoreEmulatorTest`; **automatisiert belegt**, Abbruch am Gerät offen. |
+| 19 | Ältere unterstützte Sicherungen | Vorhandene Restore-Kompatibilitätstests; **repräsentative Altarchive am Gerät offen**. |
+| 20 | Update erhält vorhandene Daten und Originale | **Nicht erfüllt nachgewiesen:** vollständige verlustfreie Migration von externen/Drive-Altverweisen fehlt. |
+| 21 | Fehlende Originale benannt und nicht übersprungen | `OfflineBackupResolverTest`, `OfflineBackupServiceTest` prüfen Fehler; **Rettungssicherung mit Unvollständigkeitskennzeichen fehlt**. |
+| 22 | 7 tägliche, 4 wöchentliche, 3 monatliche Generationen | `OfflineBackupRetentionTest`, `OfflineBackupGenerationStoreTest`; **automatisiert belegt**. |
+| 23 | Kein Cache, Archiv oder Schlüssel im Backup | `OfflineBackupFileInventoryTest`, `OfflineBackupCredentialSectionTest`; **automatisiert belegt**. |
+
+Offene Hauptarbeiten: vollständige Altverweis-Migration, ausdrücklich unvollständige Rettungssicherung, vollständiger Dokumentexport und Auswahl/Download/Wiederherstellung eines Drive-Archivs. PR #199 bleibt bis zu deren Umsetzung und Prüfung ein Entwurf.

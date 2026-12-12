@@ -140,6 +140,27 @@ class Phase10BPortfolioAcceptanceTest {
         assertTrue(service.prepareImport(android.net.Uri.parse("content://missing-e10b-provider/invalid"), property) is ManagedDocumentImportResult.Error)
     }
 
+    @Test fun possibleDuplicateCannotPersistChangedOriginal() = runTest {
+        val property = PropertyMetadata(id = 1, propertyId = "duplicate-import-test", name = "Testobjekt")
+        repository.updatePropertyMetadata(property)
+        val service = ManagedDocumentService(context, repository)
+        val source = File(context.cacheDir, "same-name.pdf")
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", source)
+        source.writeBytes("first original".toByteArray())
+        val first = service.prepareImport(uri, property) as ManagedDocumentImportResult.Imported
+        source.writeBytes("other original".toByteArray())
+        val pending = service.prepareImport(uri, property) as ManagedDocumentImportResult.PossibleDuplicate
+        source.writeBytes("third original".toByteArray())
+        assertTrue(service.persistPossibleDuplicate(pending.candidate, uri) is ManagedDocumentImportResult.Error)
+        assertEquals(1, repository.getAllManagedDocuments().size)
+        assertArrayEquals("first original".toByteArray(), File(first.document.localUri).readBytes())
+        source.writeBytes("other original".toByteArray())
+        val second = service.persistPossibleDuplicate(pending.candidate, uri) as ManagedDocumentImportResult.Imported
+        assertNotEquals(first.document.localUri, second.document.localUri)
+        assertArrayEquals("other original".toByteArray(), File(second.document.localUri).readBytes())
+        assertEquals(2, repository.getAllManagedDocuments().size)
+    }
+
     private fun mime(extension: String) = when (extension) {
         "pdf" -> "application/pdf"; "jpg", "jpeg" -> "image/jpeg"; else -> "image/$extension"
     }

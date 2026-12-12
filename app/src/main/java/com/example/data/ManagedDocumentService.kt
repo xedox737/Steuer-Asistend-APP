@@ -9,6 +9,7 @@ import com.example.api.ManagedDocumentAiResult
 import com.example.api.OpenAiClient
 import com.example.api.ReceiptAnalysisProvider
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -31,14 +32,15 @@ class ManagedDocumentService(
     suspend fun prepareImport(uri: Uri, property: PropertyMetadata, unitId: String? = null): ManagedDocumentImportResult {
         return try {
         val resolver = context.contentResolver
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: return ManagedDocumentImportResult.Error("Die ausgewählte Datei konnte nicht gelesen werden.")
-        if (bytes.isEmpty()) return ManagedDocumentImportResult.Error("Die ausgewählte Datei ist leer.")
         val originalName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }.orEmpty().ifBlank { "Dokument" }
         val mime = resolver.getType(uri).orEmpty().ifBlank { mimeFromName(originalName) }
         if (!isSupported(mime, originalName)) return ManagedDocumentImportResult.Error("Dieses Dateiformat wird nicht unterstützt.")
+        val staged = stageOriginal(uri)
+            ?: return ManagedDocumentImportResult.Error("Die ausgewählte Datei konnte nicht gelesen werden.")
+        try {
+        if (staged.length() == 0L) return ManagedDocumentImportResult.Error("Die ausgewählte Datei ist leer.")
         val now = Instant.now().toString()
         val id = UUID.randomUUID().toString()
         val extension = originalName.substringAfterLast('.', "bin").lowercase()
@@ -53,8 +55,8 @@ class ManagedDocumentService(
             storedFilename = DocumentFilenameGenerator.document(ManagedDocumentType.SONSTIGES, LocalDate.now().toString(), originalName.substringBeforeLast('.'), extension, id),
             mimeType = mime,
             localUri = File(localDir, "$id.$extension").absolutePath,
-            sha256 = StableDocumentIdentity.sha256(bytes),
-            fileSizeBytes = bytes.size.toLong(),
+            sha256 = digest(staged),
+            fileSizeBytes = staged.length(),
             createdAt = now,
             updatedAt = now,
             source = DocumentSource.DATEIIMPORT.name
@@ -63,8 +65,11 @@ class ManagedDocumentService(
         when (duplicate.kind) {
             DocumentDuplicateKind.EXACT -> ManagedDocumentImportResult.ExactDuplicate(repository.getManagedDocument(requireNotNull(duplicate.existingDocumentId))!!)
             DocumentDuplicateKind.POSSIBLE -> ManagedDocumentImportResult.PossibleDuplicate(candidate, repository.getManagedDocument(requireNotNull(duplicate.existingDocumentId))!!)
-            DocumentDuplicateKind.NONE -> persistPrepared(candidate, bytes)
+            DocumentDuplicateKind.NONE -> persistPrepared(candidate, staged)
         }
+        } finally { staged.delete() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ManagedDocumentImportResult.Error(e.message ?: "Dokumentimport fehlgeschlagen.")
         }
@@ -72,11 +77,18 @@ class ManagedDocumentService(
 
     suspend fun persistPossibleDuplicate(candidate: ManagedDocument, uri: Uri): ManagedDocumentImportResult {
         return try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val staged = stageOriginal(uri)
                 ?: return ManagedDocumentImportResult.Error("Die ausgewählte Datei konnte nicht erneut gelesen werden.")
+            try {
+            if (staged.length() != candidate.fileSizeBytes || digest(staged) != candidate.sha256) {
+                return ManagedDocumentImportResult.Error("Die ausgewählte Datei hat sich seit der Prüfung verändert. Bitte erneut importieren.")
+            }
             val id = UUID.randomUUID().toString()
             val extension = candidate.localUri.substringAfterLast('.', "bin")
-            persistPrepared(candidate.copy(documentId = id, localUri = File(context.filesDir, "managed_documents/$id.$extension").absolutePath), bytes)
+            persistPrepared(candidate.copy(documentId = id, localUri = File(context.filesDir, "managed_documents/$id.$extension").absolutePath), staged)
+            } finally { staged.delete() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ManagedDocumentImportResult.Error(e.message ?: "Dokumentimport fehlgeschlagen.")
         }
@@ -163,14 +175,49 @@ class ManagedDocumentService(
         }
     }
 
-    private suspend fun persistPrepared(candidate: ManagedDocument, bytes: ByteArray): ManagedDocumentImportResult {
+    private suspend fun persistPrepared(candidate: ManagedDocument, staged: File): ManagedDocumentImportResult {
         OfflineBackupCoordinator.shared.beginWrite().use {
             val file = File(candidate.localUri)
-            file.parentFile?.mkdirs()
-            file.outputStream().use { it.write(bytes); it.fd.sync() }
+            check(!file.exists()) { "Die Originaldatei existiert bereits." }
+            check(staged.renameTo(file)) { "Die Originaldatei konnte nicht dauerhaft gespeichert werden." }
+            val verified = file.length() == candidate.fileSizeBytes && digest(file) == candidate.sha256
+            if (!verified) file.delete()
+            check(verified) {
+                "Die gespeicherte Originaldatei ist beschädigt."
+            }
             repository.upsertManagedDocument(candidate)
             return ManagedDocumentImportResult.Imported(candidate)
         }
+    }
+
+    private fun stageOriginal(uri: Uri): File? {
+        val directory = File(context.filesDir, "managed_documents")
+        check(directory.isDirectory || directory.mkdirs()) { "Der lokale Dokumentenspeicher ist nicht verfügbar." }
+        val staged = File.createTempFile("document-import-", ".tmp", directory)
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: run { staged.delete(); return null }
+            input.use { source -> staged.outputStream().use { target ->
+                source.copyTo(target)
+                target.fd.sync()
+            } }
+            return staged
+        } catch (failure: Exception) {
+            staged.delete()
+            throw failure
+        }
+    }
+
+    private fun digest(file: File): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                hash.update(buffer, 0, count)
+            }
+        }
+        return hash.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun isSupported(mime: String, name: String): Boolean = mime.startsWith("image/") || mime == "application/pdf" || mime.startsWith("text/") || name.substringAfterLast('.', "").lowercase() in setOf("pdf", "jpg", "jpeg", "png", "webp", "txt")
