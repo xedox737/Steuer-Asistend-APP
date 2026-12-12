@@ -49,7 +49,7 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
                 OfflineBackupCoordinator.shared.awaitInitialization()
                 return object : OfflineBackupScheduledRunner.PreparedExport {
                     override suspend fun publish(operationId: String) {
-                        OfflineBackupArchiveEngine(applicationContext, database).publish(destination,
+                        val published = OfflineBackupArchiveEngine(applicationContext, database).publish(destination,
                             trigger = OfflineBackupCredentialSection.Trigger.SCHEDULED,
                             snapshotProgress = { progress ->
                                 val text = when (progress.stage) {
@@ -66,6 +66,9 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
                                 }
                                 updateProgress(text, 0, 0)
                             }, operationId = operationId, cancellationOutcome = ::cancellationOutcome)
+                        OfflineBackupRetention(applicationContext).recordAndPrune(
+                            Uri.parse(requireNotNull(config.targetUri)), published,
+                            java.time.Instant.parse(published.archiveInfo.createdAt).atZone(config.rule.zone).toLocalDate())
                     }
                 }
             }
