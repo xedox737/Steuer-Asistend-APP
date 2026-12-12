@@ -136,6 +136,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     )
     val drivePersistenceRepository = com.example.data.DrivePersistenceRepository(application, repository)
     private val managedDocumentService = com.example.data.ManagedDocumentService(application, repository)
+    private val _localOriginalMigration = MutableStateFlow<com.example.data.LocalOriginalMigration.Report?>(null)
+    internal val localOriginalMigration = _localOriginalMigration.asStateFlow()
     val managedDocuments: StateFlow<List<com.example.data.ManagedDocument>> = repository.allManagedDocuments.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -781,6 +783,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         )
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _localOriginalMigration.value = com.example.data.LocalOriginalMigration(application, database).run()
+            } catch (error: CancellationException) { throw error
+            } catch (_: Exception) {
+                _localOriginalMigration.value = com.example.data.LocalOriginalMigration.Report(0,
+                    listOf("Die Übernahme älterer Originalverweise konnte nicht abgeschlossen werden. Bitte Datenintegrität prüfen."))
+            }
+        }
         // Initialize Firestore
         FirestoreService.initialize(application)
         _isCloudActive.value = FirestoreService.isCloudActive()

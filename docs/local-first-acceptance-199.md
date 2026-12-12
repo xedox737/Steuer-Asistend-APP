@@ -8,6 +8,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
 `UserDocumentExportTest.normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals`,
 `DriveBackupArchiveTransportTest.completedArchiveCanBeListedAndDownloadedOnlyWithMatchingBytes`,
+`LocalOriginalMigrationTest` (drei Fälle einschließlich `content://` und fehlender Seite),
 `lintDebug` und `assembleDebug` für die bisherigen Änderungen.
 
 | Nr. | Kriterium | Nachweis und Status |
@@ -31,9 +32,9 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 17 | Fehlerhafte Sicherung ersetzt gültige nicht | `OfflineBackupDestinationTest`, `OfflineBackupArchiveValidatorTest`; **automatisiert belegt**. |
 | 18 | Fehlerhafter Restore erhält Altbestand | `OfflineBackupRestoreInspectorTest`, `OfflineBackupRestoreEmulatorTest`; **automatisiert belegt**, Abbruch am Gerät offen. |
 | 19 | Ältere unterstützte Sicherungen | Vorhandene Restore-Kompatibilitätstests; **repräsentative Altarchive am Gerät offen**. |
-| 20 | Update erhält vorhandene Daten und Originale | **Nicht erfüllt nachgewiesen:** vollständige verlustfreie Migration von externen/Drive-Altverweisen fehlt. |
+| 20 | Update erhält vorhandene Daten und Originale | `LocalOriginalMigrationTest` prüft alte lokale Beleg-/Dokumentpfade, einen synthetischen `content://`-Provider, Prüfsummen, unveränderte Quellen und Wiederholung; **echte Fremdprovider und Drive-only-Altverweise am Gerät offen**. |
 | 21 | Fehlende Originale benannt und nicht übersprungen | `OfflineBackupResolverTest`, `OfflineBackupServiceTest` prüfen Fehler; **Rettungssicherung mit Unvollständigkeitskennzeichen fehlt**. |
 | 22 | 7 tägliche, 4 wöchentliche, 3 monatliche Generationen | `OfflineBackupRetentionTest`, `OfflineBackupGenerationStoreTest`; **automatisiert belegt**. |
 | 23 | Kein Cache, Archiv oder Schlüssel im Backup | `OfflineBackupFileInventoryTest`, `OfflineBackupCredentialSectionTest`; **automatisiert belegt**. |
 
-Offene Hauptarbeiten: vollständige Altverweis-Migration, ausdrücklich unvollständige Rettungssicherung und vollständiger Dokumentexport. Der neue Drive-Archiv-Restore benötigt noch einen echten Konto- und Gerätetest. PR #199 bleibt bis zur Umsetzung und Prüfung ein Entwurf.
+Offene Hauptarbeiten: Altverweise aus fremden Content-Providern und reine Drive-Verweise sicher übernehmen, ausdrücklich unvollständige Rettungssicherung und vollständiger Dokumentexport. Der neue Drive-Archiv-Restore benötigt noch einen echten Konto- und Gerätetest. PR #199 bleibt bis zur Umsetzung und Prüfung ein Entwurf.

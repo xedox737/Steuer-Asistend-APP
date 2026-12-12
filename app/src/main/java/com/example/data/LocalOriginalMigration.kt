@@ -1,0 +1,175 @@
+package com.example.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+
+/** Copies still-readable legacy originals into persistent app storage before changing a reference. */
+internal class LocalOriginalMigration(private val context: Context, private val database: AppDatabase) {
+    data class Report(val migrated: Int, val unresolved: List<String>)
+    private data class Reference(val table: String, val column: String, val rowId: Long,
+        val raw: String, val sha256: String?, val size: Long?, val ownerId: String, val filename: String)
+    private val resolver = OfflineBackupResolver(context)
+    private val privateRoot = context.filesDir.canonicalFile
+    private val destination = File(privateRoot, "managed_documents")
+
+    suspend fun run(): Report = withContext(Dispatchers.IO) {
+        val references = database.withTransaction { collectReferences() }
+        var migrated = 0
+        val unresolved = mutableListOf<String>()
+        for (reference in references) {
+            currentCoroutineContext().ensureActive()
+            val paths = try { if (reference.column == "localUri" ||
+                reference.table == "property_metadata" && reference.column == "bildPfad") listOf(reference.raw)
+                else ReceiptOriginalChain.paths(reference.raw) }
+            catch (_: Exception) { unresolved += label(reference) + ": Dateiverweis ist ungültig."; continue }
+            if (paths.isEmpty() || paths.all(::isPersistentPrivateFile)) continue
+            val copies = mutableListOf<File>()
+            var updateAttempted = false
+            try {
+                OfflineBackupCoordinator.shared.beginWrite().use {
+                    val replacements = paths.map { path ->
+                        if (isPersistentPrivateFile(path)) path else {
+                            val copied = copyOriginal(path, reference)
+                            copies += copied
+                            copied.absolutePath
+                        }
+                    }
+                    val newValue = if (paths.size == 1) replacements.single()
+                        else ReceiptOriginalChain.encodePaths(replacements)
+                    val copiedHash = if (reference.table == "managed_documents")
+                        resolver.observe(copies.single().absolutePath, label(reference)).sha256 else null
+                    updateAttempted = true
+                    val changed = database.withTransaction { replaceIfCurrent(reference, newValue, copies, copiedHash) }
+                    if (changed) migrated++ else {
+                        copies.forEach(File::delete)
+                        unresolved += label(reference) + ": Zuordnung wurde während der Übernahme geändert. Erneut prüfen."
+                    }
+                }
+            } catch (error: CancellationException) {
+                if (!updateAttempted) copies.forEach(File::delete)
+                throw error
+            } catch (error: Exception) {
+                // A failed copy never authorizes replacing the old reference or deleting its source.
+                // After a transaction attempt, preserve the new copies: commit may have succeeded
+                // even if its acknowledgement failed, and a live row may already reference them.
+                if (!updateAttempted) copies.forEach(File::delete)
+                unresolved += label(reference) + ": " + (error.message ?: "Original konnte nicht übernommen werden.")
+            }
+        }
+        Report(migrated, unresolved)
+    }
+
+    private fun collectReferences(): List<Reference> {
+        val db = database.openHelper.writableDatabase
+        val tables = db.query("SELECT name FROM sqlite_master WHERE type='table'").use { cursor -> buildSet {
+            while (cursor.moveToNext()) add(cursor.getString(0))
+        } }
+        val result = mutableListOf<Reference>()
+        for ((table, column) in listOf("managed_documents" to "localUri", "receipts" to "imageUrl",
+            "receipt_entities" to "pdfPath", "belege" to "bildPfad", "property_metadata" to "bildPfad")) {
+            if (table !in tables) continue
+            val columns = db.query("PRAGMA table_info(`$table`)").use { cursor -> buildSet {
+                while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
+            } }
+            if (column !in columns) continue
+            val extra = when (table) {
+                "managed_documents" -> ", documentId, originalFilename, sha256, fileSizeBytes"
+                "receipts" -> ", internalId, displayId"
+                else -> ""
+            }
+            db.query("SELECT rowid, `$column`$extra FROM `$table` WHERE `$column` IS NOT NULL AND `$column` <> ''").use { cursor ->
+                while (cursor.moveToNext()) {
+                    val raw = cursor.getString(1)
+                    val hash = if (table == "managed_documents") cursor.getString(4)?.takeIf(String::isNotBlank) else null
+                    val size = if (table == "managed_documents" && !cursor.isNull(5)) cursor.getLong(5).takeIf { it > 0 } else null
+                    val ownerId = when (table) {
+                        "managed_documents" -> cursor.getString(2)
+                        "receipts" -> cursor.getString(3)?.takeIf(String::isNotBlank)
+                            ?: cursor.getString(2)?.takeIf(String::isNotBlank)
+                            ?: cursor.getLong(0).toString()
+                        else -> cursor.getLong(0).toString()
+                    }
+                    val filename = if (table == "managed_documents") cursor.getString(3).orEmpty()
+                        else Uri.parse(raw).lastPathSegment.orEmpty()
+                    result += Reference(table, column, cursor.getLong(0), raw, hash, size, ownerId, filename)
+                }
+            }
+        }
+        return result
+    }
+
+    private suspend fun copyOriginal(path: String, reference: Reference): File {
+        check(destination.isDirectory || destination.mkdirs()) { "Der lokale Originalspeicher ist nicht verfügbar." }
+        val staging = File(destination, "legacy-import-${UUID.randomUUID()}.tmp")
+        val name = reference.filename.ifBlank { Uri.parse(path).lastPathSegment.orEmpty() }
+        val extension = name.substringAfterLast('.', "bin").lowercase()
+            .takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "bin"
+        val final = File(destination, "${UUID.randomUUID()}.$extension")
+        try {
+            val actualHash = resolver.copy(path, staging, label(reference), reference.sha256, reference.size, emptyList())
+            check(!final.exists() && staging.renameTo(final)) { "Die lokale Originalkopie konnte nicht veröffentlicht werden." }
+            val verified = resolver.observe(final.absolutePath, label(reference))
+            check(verified.sha256 == actualHash && verified.bytes == final.length()) {
+                "Die lokale Originalkopie konnte nicht geprüft werden."
+            }
+            return final
+        } catch (error: Exception) {
+            final.delete()
+            throw error
+        } finally { staging.delete() }
+    }
+
+    private fun replaceIfCurrent(reference: Reference, replacement: String, copies: List<File>, copiedHash: String?): Boolean {
+        val db = database.openHelper.writableDatabase
+        val document = reference.table == "managed_documents"
+        val sql = if (document) {
+            "UPDATE `managed_documents` SET localUri=?, sha256=CASE WHEN sha256='' THEN ? ELSE sha256 END, " +
+                "fileSizeBytes=CASE WHEN fileSizeBytes=0 THEN ? ELSE fileSizeBytes END " +
+                "WHERE rowid=? AND localUri=? AND COALESCE(sha256,'')=? AND fileSizeBytes=?"
+        } else "UPDATE `${reference.table}` SET `${reference.column}`=? WHERE rowid=? AND `${reference.column}`=?"
+        val statement = db.compileStatement(sql)
+        statement.bindString(1, replacement)
+        if (document) {
+            val file = copies.singleOrNull() ?: return false
+            val hash = reference.sha256 ?: requireNotNull(copiedHash)
+            statement.bindString(2, hash)
+            statement.bindLong(3, file.length())
+            statement.bindLong(4, reference.rowId)
+            statement.bindString(5, reference.raw)
+            statement.bindString(6, reference.sha256.orEmpty())
+            statement.bindLong(7, reference.size ?: 0L)
+        } else {
+            statement.bindLong(2, reference.rowId)
+            statement.bindString(3, reference.raw)
+        }
+        return statement.executeUpdateDelete() == 1
+    }
+
+    private fun isPersistentPrivateFile(path: String): Boolean = runCatching {
+        val uri = Uri.parse(path)
+        val file = when (uri.scheme) {
+            null -> File(path)
+            "file" -> {
+                require(uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null)
+                File(requireNotNull(uri.path))
+            }
+            else -> return false
+        }.canonicalFile
+        if (file.path != privateRoot.path && !file.path.startsWith(privateRoot.path + File.separator)) return false
+        val relative = file.relativeToOrNull(privateRoot)?.invariantSeparatorsPath ?: return false
+        relative.substringBefore('/') !in setOf("offline-backup-staging", "backups", "cache", "exports") &&
+            file.isFile && file.canRead()
+    }.getOrDefault(false)
+
+    private fun label(reference: Reference) =
+        "${if (reference.table == "receipts") "Beleg" else reference.table} ${reference.ownerId} " +
+            "(${reference.filename.take(100).replace(Regex("[\\p{Cntrl}]"), " ").ifBlank { "Dateiname fehlt" }})"
+}

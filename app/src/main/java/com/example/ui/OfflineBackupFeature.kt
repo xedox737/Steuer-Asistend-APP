@@ -45,6 +45,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
     val service = remember(viewModel) { viewModel.offlineBackupServiceForUi() }
     val controller = remember(viewModel) { viewModel.offlineBackupControllerForUi() }
     val backupState by controller.state.collectAsState()
+    val localMigration by viewModel.localOriginalMigration.collectAsState()
     var legacyOptions by remember { mutableStateOf(false) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) controller.selectFolder(uri)
@@ -124,6 +125,12 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
         colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White)) {
         Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Lokale Datenspeicherung", color = DarkNavy)
+            localMigration?.let { report ->
+                if (report.migrated > 0) Text("${report.migrated} ältere Originalzuordnungen dauerhaft lokal übernommen.")
+                if (report.unresolved.isNotEmpty()) Text(
+                    "${report.unresolved.size} ältere Originalzuordnungen konnten nicht übernommen werden. " +
+                        report.unresolved.take(3).joinToString(" "), color = MaterialTheme.colorScheme.error)
+            }
             OutlinedButton(onClick = { controller.checkIntegrity() },
                 enabled = !busy && !backupState.busy && inspected == null && restoreUri == null) {
                 Text("Datenintegrität prüfen")

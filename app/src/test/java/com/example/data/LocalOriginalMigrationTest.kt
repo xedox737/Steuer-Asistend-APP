@@ -1,0 +1,106 @@
+package com.example.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class LocalOriginalMigrationTest {
+    @Test fun copiesPersistedProviderReferenceBeforeReplacingDocumentPath() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val source = File(context.cacheDir, "provider-${UUID.randomUUID()}.pdf")
+        val bytes = "%PDF-1.4\nProvider original\n%%EOF".toByteArray()
+        source.writeBytes(bytes)
+        @Suppress("UNCHECKED_CAST")
+        val providerCache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            .apply { isAccessible = true }.get(null) as MutableMap<Any?, Any?>
+        providerCache.clear()
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", source)
+        try {
+            database.managedDocumentDao().upsert(ManagedDocument(documentId = "provider-document", propertyId = "property-1",
+                localUri = uri.toString(), originalFilename = source.name,
+                sha256 = StableDocumentIdentity.sha256(bytes), fileSizeBytes = bytes.size.toLong()))
+            val report = LocalOriginalMigration(context, database).run()
+            assertEquals(report.unresolved.toString(), 1, report.migrated)
+            val privatePath = database.managedDocumentDao().getById("provider-document")!!.localUri
+            assertNotEquals(uri.toString(), privatePath)
+            assertArrayEquals(bytes, File(privatePath).readBytes())
+            assertArrayEquals(bytes, source.readBytes())
+            File(privatePath).delete()
+        } finally {
+            database.close()
+            source.delete()
+        }
+        Unit
+    }
+
+    @Test fun missingPageKeepsEveryExistingReferenceAndNamesTheReceipt() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val present = File(context.cacheDir, "legacy-page-${UUID.randomUUID()}.jpg")
+        val missing = File(context.cacheDir, "missing-page-${UUID.randomUUID()}.jpg")
+        present.writeBytes(byteArrayOf(1, 2, 3))
+        val original = org.json.JSONArray(listOf(present.absolutePath, missing.absolutePath)).toString()
+        try {
+            val id = database.receiptDao().insertReceipt(Receipt(aussteller = "Test", datum = "2026-01-01",
+                uhrzeit = "", bruttobetrag = 1.0, hauptkategorie = "Ausgaben", unterkategorie = "Test",
+                kontoNr = "", beschreibung = "", internalId = "missing-receipt", displayId = "BLG-TEST-MISSING",
+                imageUrl = original))
+            val report = LocalOriginalMigration(context, database).run()
+            assertEquals(0, report.migrated)
+            assertTrue(report.unresolved.toString(), report.unresolved.any { it.contains("BLG-TEST-MISSING") })
+            assertEquals(original, database.receiptDao().getReceiptById(id.toInt())!!.imageUrl)
+            assertArrayEquals(byteArrayOf(1, 2, 3), present.readBytes())
+        } finally {
+            database.close()
+            present.delete()
+        }
+        Unit
+    }
+
+    @Test fun copiesLegacyReceiptAndDocumentWithoutDeletingSourcesAndIsRepeatable() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val source = File(context.cacheDir, "legacy-${UUID.randomUUID()}.pdf")
+        val bytes = "%PDF-1.4\nLegacy original\n%%EOF".toByteArray()
+        source.writeBytes(bytes)
+        try {
+            val receiptId = database.receiptDao().insertReceipt(Receipt(aussteller = "Test", datum = "2026-01-01",
+                uhrzeit = "", bruttobetrag = 1.0, hauptkategorie = "Ausgaben", unterkategorie = "Test",
+                kontoNr = "", beschreibung = "", internalId = "legacy-receipt", imageUrl = source.absolutePath))
+            database.managedDocumentDao().upsert(ManagedDocument(documentId = "legacy-document", propertyId = "property-1",
+                localUri = source.absolutePath, originalFilename = source.name,
+                sha256 = StableDocumentIdentity.sha256(bytes), fileSizeBytes = bytes.size.toLong()))
+            val migration = LocalOriginalMigration(context, database)
+            val first = migration.run()
+            assertEquals(first.unresolved.toString(), 2, first.migrated)
+            assertTrue(first.unresolved.isEmpty())
+            val receiptPath = database.receiptDao().getReceiptById(receiptId.toInt())!!.imageUrl
+            val documentPath = database.managedDocumentDao().getById("legacy-document")!!.localUri
+            assertNotEquals(source.absolutePath, receiptPath)
+            assertNotEquals(source.absolutePath, documentPath)
+            assertArrayEquals(bytes, File(receiptPath).readBytes())
+            assertArrayEquals(bytes, File(documentPath).readBytes())
+            assertArrayEquals(bytes, source.readBytes())
+            assertEquals(0, migration.run().migrated)
+            assertEquals(receiptPath, database.receiptDao().getReceiptById(receiptId.toInt())!!.imageUrl)
+            File(receiptPath).delete()
+            File(documentPath).delete()
+        } finally {
+            database.close()
+            source.delete()
+        }
+        Unit
+    }
+}

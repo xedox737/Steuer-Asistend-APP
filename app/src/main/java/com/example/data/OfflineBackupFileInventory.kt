@@ -108,7 +108,8 @@ internal class OfflineBackupFileInventory(context: Context, private val maximumF
 
     private fun staging(directoryKey: String, filename: String): Boolean = when (directoryKey) {
         "files/managed_documents" -> filename.endsWith(".tmp") &&
-            (filename.startsWith("document-download-") || filename.startsWith("document-import-") || filename.startsWith("receipt-import-"))
+            (filename.startsWith("document-download-") || filename.startsWith("document-import-") ||
+                filename.startsWith("legacy-import-") || filename.startsWith("receipt-import-"))
         "files/property-images" -> filename.startsWith("restore-") && filename.endsWith(".tmp")
         "files/offline-originals" -> filename.startsWith("original-") && filename.endsWith(".tmp")
         else -> false
