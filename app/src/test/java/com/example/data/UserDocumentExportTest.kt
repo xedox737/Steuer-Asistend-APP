@@ -56,6 +56,18 @@ class UserDocumentExportTest {
             database.managedDocumentDao().upsert(ManagedDocument(documentId = "orphan-doc", propertyId = "export-property",
                 receiptInternalId = "removed-receipt", originalFilename = "Orphan.pdf", localUri = orphanFile.absolutePath,
                 sha256 = StableDocumentIdentity.sha256(orphanBytes), fileSizeBytes = orphanBytes.size.toLong()))
+            val categorized = listOf(
+                Triple("purchase-doc", ManagedDocumentType.KAUFVERTRAG, "Kaufunterlagen"),
+                Triple("plan-doc", ManagedDocumentType.GRUNDRISS, "Grundrisse"),
+                Triple("insurance-doc", ManagedDocumentType.VERSICHERUNGSPOLICE, "Versicherungsverträge")
+            ).map { (documentId, type, folder) ->
+                val bytes = "%PDF-1.4\n$documentId\n%%EOF".toByteArray()
+                val file = File(directory, "$documentId.pdf").apply { writeBytes(bytes) }
+                database.managedDocumentDao().upsert(ManagedDocument(documentId = documentId, propertyId = "export-property",
+                    documentType = type.name, originalFilename = "$documentId.pdf", localUri = file.absolutePath,
+                    sha256 = StableDocumentIdentity.sha256(bytes), fileSizeBytes = bytes.size.toLong()))
+                Triple(file, folder, bytes)
+            }
             val zipFile = File(directory, "export.zip")
             UserDocumentExport(context, database).write(Uri.fromFile(zipFile), setOf(id.toInt()), includeDocuments = true)
             ZipFile(zipFile).use { zip ->
@@ -68,11 +80,17 @@ class UserDocumentExportTest {
                 assertArrayEquals(receiptBytes, zip.getInputStream(zip.getEntry(receiptPath)).readBytes())
                 assertArrayEquals(documentBytes, zip.getInputStream(zip.getEntry(documentPath)).readBytes())
                 assertArrayEquals(orphanBytes, zip.getInputStream(zip.getEntry(orphanPath)).readBytes())
+                categorized.forEach { (file, folder, bytes) ->
+                    val path = paths.single { it.endsWith("${file.nameWithoutExtension}_${file.nameWithoutExtension}.pdf") }
+                    assertTrue(path, path.contains("/Dokumente/$folder/"))
+                    assertArrayEquals(bytes, zip.getInputStream(zip.getEntry(path)).readBytes())
+                }
                 assertTrue(paths.contains("Beleguebersicht.csv"))
             }
             assertArrayEquals(receiptBytes, receiptFile.readBytes())
             assertArrayEquals(documentBytes, documentFile.readBytes())
             assertArrayEquals(orphanBytes, orphanFile.readBytes())
+            categorized.forEach { (file, _, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
         } finally {
             database.close()
             directory.deleteRecursively()

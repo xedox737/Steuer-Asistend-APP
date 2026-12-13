@@ -1,7 +1,7 @@
 # Local-First-Abnahme für PR #199
 
 Stand: 12.12.2026. **Automatisierte Nachweise sind keine praktische Abnahme auf einem echten Smartphone.**
-CI #1508 (`066be41`), #1510 (`61fe623`) und #1511 (`bb587a4`) waren grün.
+CI #1508 (`066be41`), #1510 (`61fe623`), #1511 (`bb587a4`) und #1515 (`6ba975a`) waren grün.
 CI #1509 (`7a74fd8`) scheiterte an einem veralteten `FileProvider`-Test-Cache; die Testisolierung
 wurde korrigiert und in #1510 erneut erfolgreich geprüft. CI #1512 (`a82ae5c`) meldete eine neue,
 lesende `filesDir`-Referenz der Migration im Speicher-Inventarwächter. Die Sicherungszuordnung
@@ -10,7 +10,7 @@ durch den folgenden Push abgebrochen. CI #1514 (`b7fca23`) bestand alle drei JVM
 `verify`, aber zwei Bank-Emulatortests verwendeten einen Cachepfad als angeblich dauerhaftes
 Belegoriginal. Die Migration änderte diesen Altpfad beim Activity-Neustart, wodurch der
 unveränderliche Snapshot des Tests abwich. Der synthetische Testbeleg liegt nun im dauerhaften
-Originalspeicher; die Emulatorpflichtprüfung steht für den neuen Commit aus.
+Originalspeicher; die Emulatorpflichtprüfung bestand anschließend in #1515 mit 78 Tests.
 Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.possibleDuplicateCannotPersistChangedOriginal`,
 `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
 `UserDocumentExportTest.normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals`,
@@ -27,7 +27,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 5 | Mehrseitige Belege und Anhänge | `ReceiptOriginalPersistenceTest` und Backup-Snapshot-Tests; **Gerätetest mit Scanner offen**. |
 | 6 | Dateien nach App-Neustart verfügbar | `ReceiptOriginalPersistenceTest`; **automatisiert belegt**, Gerätetest offen. |
 | 7 | Metadatenänderung verschiebt Original nicht | `ReceiptOriginalMetadataPreservationTest`; **automatisiert belegt**. |
-| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und einen eigenständigen Mietvertrag im verständlichen Ordner ohne DATEV-Freigabe; ein verwaist verknüpftes Dokument wird ebenfalls exportiert. **Vollständige Kategorien- und Dokumentabnahme offen.** |
+| 8 | Belegexport mit definierten Pfaden und Namen | `UserDocumentExportTest` prüft Pfade, ZIP, CSV, Originalbytes und eigenständige Dokumente in allen vier vereinbarten Ordnern ohne DATEV-Freigabe; ein verwaist verknüpftes Dokument wird ebenfalls exportiert. **Weitere Kategorien und reale Exportziele am Gerät offen.** |
 | 9 | DATEV unverändert | CI #1508 enthält JVM- und Android-Tests; `Phase10BPortfolioAcceptanceTest` prüft DATEV-Stapel; **Regressionsprüfung nach Endstand offen**. |
 | 10 | Manuelle lokale Sicherung ohne Internet | `OfflineBackupServiceTest`, `OfflineBackupDestinationTest`, `OfflineBackupPickerEmulatorTest`; **echter Gerätetest offen**. |
 | 11 | Automatische Sicherung | `OfflineBackupWorkerTest`, `OfflineBackupScheduleEmulatorTest`; **Neustart/Energiesparen/Berechtigungsentzug am Gerät offen**. |
