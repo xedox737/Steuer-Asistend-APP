@@ -61,7 +61,7 @@ internal object ComparisonSnapshot {
             chainEvidence.put(receipt.internalId, JSONObject().apply {
                 ReceiptOriginalChain.paths(receipt.imageUrl).forEachIndexed { rank, path ->
                     val matching = currentDocuments.singleOrNull {
-                        it.receiptInternalId == receipt.internalId && com.example.data.LocalOriginalPath.resolveCurrent(it.localUri).absolutePath == path.removePrefix("file://")
+                        it.receiptInternalId == receipt.internalId && it.localUri.isNotBlank() && com.example.data.LocalOriginalPath.resolveCurrent(it.localUri).absolutePath == path.removePrefix("file://")
                     }
                     val file = File(path.removePrefix("file://"))
                     put(rank.toString(), JSONObject().put("documentId", matching?.documentId ?: "<unresolved>")
@@ -72,11 +72,11 @@ internal object ComparisonSnapshot {
         roomRaw.put("receiptOriginalChains", chainEvidence)
         val originals = JSONArray()
         currentDocuments.filter { it.sha256.isNotBlank() && it.fileSizeBytes > 0 }.forEach { doc ->
-            val file = com.example.data.LocalOriginalPath.resolveCurrent(doc.localUri)
-            val readable = file.isFile && file.canRead()
+            val file = doc.localUri.takeIf(String::isNotBlank)?.let { com.example.data.LocalOriginalPath.resolveCurrent(it) }
+            val readable = file != null && file.isFile && file.canRead()
             originals.put(JSONObject().put("documentId", doc.documentId).put("receiptInternalId", doc.receiptInternalId)
-                .put("sha256", if (readable) StableDocumentIdentity.sha256(file.readBytes()) else "<missing>")
-                .put("expectedSha256", doc.sha256).put("size", file.length()).put("expectedSize", doc.fileSizeBytes)
+                .put("sha256", if (readable) StableDocumentIdentity.sha256(requireNotNull(file).readBytes()) else "<missing>")
+                .put("expectedSha256", doc.sha256).put("size", file?.length() ?: 0L).put("expectedSize", doc.fileSizeBytes)
                 .put("mime", doc.mimeType).put("filename", doc.originalFilename).put("readable", readable))
         }
         val tenants = JSONArray()

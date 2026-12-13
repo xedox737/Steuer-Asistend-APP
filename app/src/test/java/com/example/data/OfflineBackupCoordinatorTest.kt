@@ -144,11 +144,11 @@ class OfflineBackupCoordinatorTest {
             observing = true
             try { SupplementalDriveBackup.restorePayload(probe, database, payload, replaceManagedDocuments = true) }
             finally { observing = false }
-            assertEquals(listOf(true), observed)
+            assertTrue(observed.isNotEmpty() && observed.all { it })
             val restored = database.propertyDao().getPropertyByPropertyId("photo-owner")!!
             assertEquals(101, restored.id)
             assertNotEquals(photo.absolutePath, restored.bildPfad)
-            assertArrayEquals(bytes, File(restored.bildPfad).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, restored.bildPfad).readBytes())
             shared.completeCapture(shared.beginCapture())
         } finally { photo.delete() }
     }

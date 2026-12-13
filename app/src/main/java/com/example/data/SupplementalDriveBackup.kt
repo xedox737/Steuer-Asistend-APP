@@ -91,6 +91,7 @@ object SupplementalDriveBackup {
         localDocumentsBeforeCore: Map<String, ManagedDocument>? = null
     ) {
         OfflineBackupCoordinator.shared.beginWrite().use {
+            LocalOriginalPath.initialize(context)
             require(root.backupInt("schemaVersion", 1) in 1..SCHEMA_VERSION) { "Neuere Sicherung: Bitte die App aktualisieren." }
             PersistentPreferenceInventory.validatePayload(root)
             // A malformed/null array is not an intentional empty snapshot, especially for replace.
@@ -285,7 +286,9 @@ object SupplementalDriveBackup {
                     database.belegDao(), database.exportAuditDao(), database.receiptDocumentDao(), database.managedDocumentDao())
                 database.receiptDao().getAllReceiptsIncludingDeletedList().forEach { receipt ->
                     val paths = ReceiptOriginalChain.localPaths(receipt, database.managedDocumentDao().getAllByReceiptId(receipt.internalId))
-                    if (paths != receipt.imageUrl) repository.insert(receipt.copy(imageUrl = paths))
+                    if (paths != receipt.imageUrl && ReceiptOriginalChain.paths(paths) != ReceiptOriginalChain.paths(receipt.imageUrl)) {
+                        repository.insert(receipt.copy(imageUrl = paths))
+                    }
                 }
             }
             // Preferences are intentionally written only after the Room transaction committed.
