@@ -77,7 +77,8 @@ internal class UserDocumentExport(private val context: Context, private val data
                 }
                 if (includeDocuments) {
                     for (doc in inventory.documents.filter { it.documentId !in exportedDocumentIds }) {
-                        val file = File(doc.localUri.removePrefix("file://"))
+                        require(doc.localUri.isNotBlank()) { "Dokument ${doc.documentId}: Original ${doc.originalFilename} fehlt lokal." }
+                        val file = LocalOriginalPath.resolve(context, doc.localUri)
                         require(file.isFile && file.canRead()) { "Dokument ${doc.documentId}: Original ${doc.originalFilename} fehlt lokal." }
                         val name = segment(doc.originalFilename.substringBeforeLast('.', doc.originalFilename), "Dokument")
                         val extension = doc.originalFilename.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,12}")) }

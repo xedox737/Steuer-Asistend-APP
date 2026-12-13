@@ -224,7 +224,7 @@ class OfflineBackupCoordinatorTest {
             shared.completeCapture(shared.beginCapture())
             val importCapture = shared.beginCapture()
             val imported = storage.importOriginal(android.net.Uri.fromFile(source), "Original.pdf")
-            val original = File(imported.localUri).also { published += it }
+            val original = LocalOriginalPath.resolveCurrent(imported.localUri).also { published += it }
             assertArrayEquals(bytes, original.readBytes())
             assertEquals(StableDocumentIdentity.sha256(bytes), imported.sha256)
             assertEquals(bytes.size.toLong(), imported.fileSizeBytes)

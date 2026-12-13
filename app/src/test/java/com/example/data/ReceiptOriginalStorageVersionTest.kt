@@ -42,7 +42,7 @@ class ReceiptOriginalStorageVersionTest {
         assertNotEquals(before.localUri, downloaded.localUri)
         assertEquals(before.copy(localUri = downloaded.localUri, updatedAt = downloaded.updatedAt), downloaded)
         assertArrayEquals(bytes, original.readBytes())
-        assertArrayEquals(bytes, File(downloaded.localUri).readBytes())
+        assertArrayEquals(bytes, LocalOriginalPath.resolve(context, downloaded.localUri).readBytes())
         assertEquals(2, directory.listFiles()!!.size)
     }
 
@@ -50,7 +50,8 @@ class ReceiptOriginalStorageVersionTest {
         val first = storage.storeDownloadedOriginal(document(), bytes)
         val second = storage.storeDownloadedOriginal(first, bytes)
         assertNotEquals(first.localUri, second.localUri)
-        listOf(original, File(first.localUri), File(second.localUri)).forEach {
+        listOf(original, LocalOriginalPath.resolve(context, first.localUri),
+            LocalOriginalPath.resolve(context, second.localUri)).forEach {
             assertArrayEquals(bytes, it.readBytes())
         }
         assertEquals(3, directory.listFiles()!!.size)
@@ -73,7 +74,7 @@ class ReceiptOriginalStorageVersionTest {
         val downloaded = storage.storeDownloadedOriginal(document().copy(
             storedFilename = "original.../../../outside", sha256 = "", fileSizeBytes = 0
         ), bytes)
-        val file = File(downloaded.localUri)
+        val file = LocalOriginalPath.resolve(context, downloaded.localUri)
         assertEquals(directory.canonicalFile, file.canonicalFile.parentFile)
         assertEquals("bin", file.extension)
         assertEquals(StableDocumentIdentity.sha256(bytes), downloaded.sha256)

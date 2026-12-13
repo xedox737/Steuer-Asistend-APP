@@ -328,8 +328,8 @@ object DatevExporter {
 
             // If an image file path exists, draw the receipt image on the PDF page
             if (receipt.imageUrl.isNotEmpty()) {
-                val imgFile = File(receipt.imageUrl)
-                if (imgFile.exists()) {
+                val imgFile = com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull()?.let(::File)
+                if (imgFile?.isFile == true) {
                     val bmp = BitmapFactory.decodeFile(imgFile.absolutePath)
                     if (bmp != null) {
                         val maxW = 515f

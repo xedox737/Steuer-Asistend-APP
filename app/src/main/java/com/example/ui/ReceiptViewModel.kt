@@ -1789,7 +1789,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                                 !path.isNullOrBlank() && File(path).isAbsolute && File(path).isFile -> android.net.Uri.fromFile(File(path))
                                 else -> null
                             }
-                            val file = if (local != null) File(storage.importOriginal(local).localUri) else {
+                            val file = if (local != null) com.example.data.LocalOriginalPath.resolve(
+                                getApplication(), storage.importOriginal(local).localUri) else {
                                 val sourceId = if (remote.receiptId == row.id) entry.mainDriveFileId else row.driveFileId
                                 val fp = fingerprints[sourceId]
                                 require(fp != null && fp.size in 1L..32L * 1024 * 1024) { "Bitte das Original für Datensatz ${row.id} auswählen." }
@@ -4411,7 +4412,9 @@ data class AiSearchUiState(
                             drivePersistenceRepository.downloadDocumentOnDemand(token, receipt, forceRemote = true)
                         } else {
                             drivePersistenceRepository.downloadReceiptOriginals(token, receipt, linked, references,
-                                forceRemote = linked.any { document -> File(document.localUri).isFile &&
+                                forceRemote = linked.any { document -> runCatching {
+                                    com.example.data.LocalOriginalPath.resolve(getApplication(), document.localUri).isFile
+                                }.getOrDefault(false) &&
                                     runCatching { com.example.data.ReceiptOriginalStorage.validate(listOf(document)) }.isFailure })
                         }
                         ensureDriveSession(session)
@@ -4536,7 +4539,9 @@ data class AiSearchUiState(
             var document = repository.getManagedDocument(documentId) ?: return@launch
             documentAiReviewStore.restore(document)
 
-            if (document.ocrText.isBlank() && java.io.File(document.localUri).isFile) {
+            if (document.ocrText.isBlank() && runCatching {
+                com.example.data.LocalOriginalPath.resolve(getApplication(), document.localUri).isFile
+            }.getOrDefault(false)) {
                 managedDocumentService.runOcr(documentId)
                 document = repository.getManagedDocument(documentId) ?: document
             }

@@ -61,10 +61,11 @@ class LocalOriginalMigrationTest {
             assertEquals(report.unresolved.toString(), 2, report.migrated)
             val migrated = database.receiptDao().getReceiptById(id.toInt())!!.imageUrl
             assertEquals(database.managedDocumentDao().getById("linked-document")!!.localUri, migrated)
-            assertArrayEquals(bytes, File(migrated).readBytes())
+            assertTrue(LocalOriginalPath.isPortable(migrated))
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, migrated).readBytes())
             assertArrayEquals(bytes, source.readBytes())
-            File(migrated).delete()
-            File(database.managedDocumentDao().getById("linked-document")!!.localUri).delete()
+            LocalOriginalPath.resolve(context, migrated).delete()
+            LocalOriginalPath.resolve(context, database.managedDocumentDao().getById("linked-document")!!.localUri).delete()
         } finally {
             database.close()
             source.delete()
@@ -91,9 +92,10 @@ class LocalOriginalMigrationTest {
             assertEquals(report.unresolved.toString(), 1, report.migrated)
             val privatePath = database.managedDocumentDao().getById("provider-document")!!.localUri
             assertNotEquals(uri.toString(), privatePath)
-            assertArrayEquals(bytes, File(privatePath).readBytes())
+            assertTrue(LocalOriginalPath.isPortable(privatePath))
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, privatePath).readBytes())
             assertArrayEquals(bytes, source.readBytes())
-            File(privatePath).delete()
+            LocalOriginalPath.resolve(context, privatePath).delete()
         } finally {
             database.close()
             source.delete()
@@ -146,13 +148,15 @@ class LocalOriginalMigrationTest {
             val documentPath = database.managedDocumentDao().getById("legacy-document")!!.localUri
             assertNotEquals(source.absolutePath, receiptPath)
             assertNotEquals(source.absolutePath, documentPath)
-            assertArrayEquals(bytes, File(receiptPath).readBytes())
-            assertArrayEquals(bytes, File(documentPath).readBytes())
+            assertTrue(LocalOriginalPath.isPortable(receiptPath))
+            assertTrue(LocalOriginalPath.isPortable(documentPath))
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, receiptPath).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, documentPath).readBytes())
             assertArrayEquals(bytes, source.readBytes())
             assertEquals(0, migration.run().migrated)
             assertEquals(receiptPath, database.receiptDao().getReceiptById(receiptId.toInt())!!.imageUrl)
-            File(receiptPath).delete()
-            File(documentPath).delete()
+            LocalOriginalPath.resolve(context, receiptPath).delete()
+            LocalOriginalPath.resolve(context, documentPath).delete()
         } finally {
             database.close()
             source.delete()

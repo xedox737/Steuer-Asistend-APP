@@ -432,7 +432,9 @@ private fun PropertyReferenceDetail(property: PropertyMetadata, summary: Propert
 }
 
 @Composable private fun PropertyCoverImage(property: PropertyMetadata, modifier: Modifier = Modifier, compactPlaceholder: Boolean = false) {
-    val bitmap = remember(property.bildPfad) { property.bildPfad.takeIf { it.isNotBlank() }?.let { BitmapFactory.decodeFile(it) } }
+    val bitmap = remember(property.bildPfad) { property.bildPfad.takeIf { it.isNotBlank() }?.let {
+        runCatching { BitmapFactory.decodeFile(com.example.data.LocalOriginalPath.resolveCurrent(it).absolutePath) }.getOrNull()
+    } }
     Card(modifier, shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF))) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), "Foto von ${property.name}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -446,7 +448,9 @@ private fun PropertyReferenceDetail(property: PropertyMetadata, summary: Propert
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) com.example.data.OfflineBackupCoordinator.shared.launch(scope, Dispatchers.IO) {
         val target = File(File(context.filesDir, "property-images").apply { mkdirs() }, "${property.propertyId}-${System.currentTimeMillis()}.jpg")
-        runCatching { context.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } } }.onSuccess { viewModel.updatePropertyMetadata(property.copy(bildPfad = target.absolutePath)) }
+        runCatching { context.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } } }.onSuccess {
+            viewModel.updatePropertyMetadata(property.copy(bildPfad = com.example.data.LocalOriginalPath.store(context, target)))
+        }
     } }
     IconButton(onClick = { picker.launch("image/*") }, modifier = modifier.background(Color.White, androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.Default.CameraAlt, "Objektbild hinzufügen", tint = AccentBlue) }
 }

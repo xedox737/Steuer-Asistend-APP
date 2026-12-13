@@ -19,7 +19,8 @@ internal class ManagedDocumentBookingPreparation(
         val units = UnitIdentity.read(property.wohneinheiten, property.propertyId,
             com.example.data.PersistentPreferenceInventory.open(context, "wohneinheiten_prefs")).entries
         require(unitId.isBlank() || units.any { it.unitId == unitId }) { "Die Wohneinheit gehört nicht zur Immobilie." }
-        val original = File(document.localUri.removePrefix("file://"))
+        require(document.localUri.isNotBlank()) { "Das Original fehlt. Bitte zuerst lokal wiederherstellen." }
+        val original = LocalOriginalPath.resolve(context, document.localUri)
         require(original.isFile && original.length() > 0 && document.sha256.isNotBlank() &&
             com.example.util.ReceiptManifestService.calculateSha256(original) == document.sha256) {
             "Das Original fehlt oder wurde verändert. Bitte zuerst das Original wiederherstellen."

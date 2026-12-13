@@ -95,7 +95,7 @@ internal object OfflineRestoreDatabaseVerifier {
                 currentCoroutineContext().ensureActive()
                 val pathHash = hex(MessageDigest.getInstance("SHA-256").digest(actualReference.path.toByteArray(Charsets.UTF_8)))
                 require(actualReference.key == fixed.key && pathHash == fixed.pathSha256)
-                val local = localFile(actualReference.path)
+                val local = localFile(context, actualReference.path)
                 val owned = local?.absolutePath?.let(ownedByPath::get)
                 if (owned != null) {
                     require(fixed.state == OfflineRestoreReferenceSnapshot.State.OWNED && fixed.stagedName == owned.stagedName &&
@@ -156,7 +156,8 @@ internal object OfflineRestoreDatabaseVerifier {
         }
         return result.sortedWith(compareBy({ it.unique }, { it.partial }, { it.columns.joinToString("\u0000") }))
     }
-    private fun localFile(path: String): File? {
+    private fun localFile(context: Context, path: String): File? {
+        if (LocalOriginalPath.isPortable(path)) return LocalOriginalPath.resolve(context, path)
         val uri = Uri.parse(path)
         return when (uri.scheme) {
             null -> File(path)

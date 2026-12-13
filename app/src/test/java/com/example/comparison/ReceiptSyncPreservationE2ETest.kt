@@ -253,8 +253,8 @@ class ReceiptSyncPreservationE2ETest {
         assertTrue(originals.all { it.localUri.isBlank() })
         for (r in repo.getAllReceiptsList().filter { !it.driveFileId.isNullOrBlank() }) drive.downloadDocumentOnDemand(token, r)
         for (d in repo.getAllManagedDocuments().filter { it.fileSizeBytes > 0 }) {
-            assertTrue(d.documentId, File(d.localUri).isFile)
-            assertEquals(d.sha256, StableDocumentIdentity.sha256(File(d.localUri).readBytes()))
+            assertTrue(d.documentId, com.example.data.LocalOriginalPath.resolveCurrent(d.localUri).isFile)
+            assertEquals(d.sha256, StableDocumentIdentity.sha256(com.example.data.LocalOriginalPath.resolveCurrent(d.localUri).readBytes()))
         }
         repeat(2) {
             assertTrue(drive.executeFullDriveRestore(token, config, RestoreMode.MERGE).isSuccess)

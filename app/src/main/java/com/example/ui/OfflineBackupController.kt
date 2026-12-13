@@ -146,6 +146,13 @@ internal class OfflineBackupController(private val context: Context, private val
         OfflineBackupWorkScheduler(context, OfflineBackupWorker::class.java).reconcile()
     }
 
+    fun rescue(): Job? = perform(Operation.SAVING) {
+        val uri = settings.load().targetUri ?: throw OfflineBackupValidationException("Bitte zuerst einen Sicherungsordner wählen.")
+        mutable.update { it.copy(status = "Unvollständige Rettungssicherung wird erstellt …") }
+        engine.publish(destination(Uri.parse(uri)), rescue = true)
+        mutable.update { it.copy(status = "Rettungssicherung geprüft und gespeichert. Sie ist unvollständig. Fehlende Originale separat wiederherstellen.") }
+    }
+
     fun save(driveTargetProvider: (suspend () -> OfflineBackupArchiveEngine.Target?)? = null): Job? =
         perform(Operation.SAVING) {
         val config = settings.load()
@@ -188,9 +195,9 @@ internal class OfflineBackupController(private val context: Context, private val
         if (current?.isActive == true || mutable.value.busy) return@synchronized false
         val lease = prepared.acquireLease()
         val job = try { perform(Operation.RESTORING) {
-            mutable.update { it.copy(status = "Vollständige Wiederherstellung läuft …") }
+            mutable.update { it.copy(status = if (prepared.preview.missing.isEmpty()) "Vollständige Wiederherstellung läuft …" else "Unvollständige Rettungssicherung wird übernommen …") }
             val result = restoreAction(context, database, prepared, includeCredentials, refreshAfterRestore)
-            mutable.update { it.copy(status = if (result.preparationCleanupFailed)
+            mutable.update { it.copy(status = if (prepared.preview.missing.isNotEmpty()) "Rettung abgeschlossen. Bestand unvollständig. Bitte fehlende Originale wiederherstellen." else if (result.preparationCleanupFailed)
                 "Wiederherstellung abgeschlossen. Private Vorbereitungsdaten konnten nicht vollständig entfernt werden."
             else "Vollständige Wiederherstellung abgeschlossen. Die automatische Drive-Synchronisierung bleibt ausgeschaltet.") }
         } } catch (error: Throwable) { lease.close(); throw error }

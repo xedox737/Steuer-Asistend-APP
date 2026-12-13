@@ -26,11 +26,16 @@ internal object OfflineRestoreStagedDatabase {
                     val probe = OfflineBackupRoomProbe.prepare(context, archive.contents, archive.generation).also { owned = it }
                     require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false) == plan)
                     val replacements = linkedMapOf<String, String>()
-                    probe.manifest.aliases.forEach { (alias, payloadEntry) ->
+                    probe.manifest.aliases.entries.forEachIndexed { index, (alias, payloadEntry) ->
                         val source = requireNotNull(archive.contents.parts.getValue(payloadEntry).file).canonicalPath
-                        val target = plan.aliases.getValue(alias).canonicalPath
+                        val target = LocalOriginalPath.store(context, plan.aliases.getValue(if (probe.manifest.missing.isEmpty()) alias else "original-$index"))
                         val previous = replacements.put(source, target)
                         require(previous == null || previous == target)
+                    }
+                    probe.manifest.missing.keys.forEach { key ->
+                        val absent = File(context.filesDir, "offline-originals/missing-${entry.operationId}/$key")
+                        require(!absent.exists())
+                        replacements["offline-missing:$key"] = LocalOriginalPath.store(context, absent)
                     }
                     val used = hashSetOf<String>()
                     fun mapped(path: String): String = requireNotNull(replacements[path]).also { used += path }

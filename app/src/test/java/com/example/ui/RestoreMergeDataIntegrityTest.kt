@@ -218,10 +218,10 @@ class RestoreMergeDataIntegrityTest {
 
         val restored = database.managedDocumentDao().getById("doc-A")!!
         assertEquals("Lokal neuer", restored.title)
-        assertEquals(file.absolutePath, restored.localUri)
+        assertEquals(file.absolutePath, com.example.data.LocalOriginalPath.resolve(context, restored.localUri).absolutePath)
         assertEquals("drive-A", restored.driveFileId)
         assertEquals(sha, restored.sha256)
-        assertTrue(File(restored.localUri).isFile)
+        assertTrue(com.example.data.LocalOriginalPath.resolve(context, restored.localUri).isFile)
         assertEquals(1, database.managedDocumentDao().getAll().size)
     }
 
@@ -244,7 +244,7 @@ class RestoreMergeDataIntegrityTest {
             context, database, payload, restoreMode = RestoreMode.MERGE
         )
         val restored = database.managedDocumentDao().getById(document.documentId)!!
-        assertEquals(file.absolutePath, restored.localUri)
+        assertEquals(file.absolutePath, com.example.data.LocalOriginalPath.resolve(context, restored.localUri).absolutePath)
         assertEquals(1, dir.listFiles()!!.size)
     }
 
@@ -313,8 +313,8 @@ class RestoreMergeDataIntegrityTest {
             SupplementalDriveBackup.restorePayload(context, database, backup, replaceManagedDocuments = true)
             val restored = database.managedDocumentDao().getById(old.documentId)!!
             assertEquals(old.sha256, restored.sha256)
-            assertEquals(oldFile.absolutePath, restored.localUri)
-            assertEquals(old.sha256, StableDocumentIdentity.sha256(File(restored.localUri).readBytes()))
+            assertEquals(oldFile.absolutePath, com.example.data.LocalOriginalPath.resolve(context, restored.localUri).absolutePath)
+            assertEquals(old.sha256, StableDocumentIdentity.sha256(com.example.data.LocalOriginalPath.resolve(context, restored.localUri).readBytes()))
             assertTrue(newFile.isFile)
         }
     }

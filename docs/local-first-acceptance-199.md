@@ -1,7 +1,7 @@
 # Local-First-Abnahme für PR #199
 
 Stand: 13.12.2026. **Automatisierte Nachweise sind keine praktische Abnahme auf einem echten Smartphone.**
-CI #1508 (`066be41`), #1510 (`61fe623`), #1511 (`bb587a4`) und #1515 (`6ba975a`) waren grün.
+CI #1517 (`502e2b0`) bestand alle drei JVM-Shards, verify und 78 Emulatortests vor der Pfadumstellung. CI #1508 (`066be41`), #1510 (`61fe623`), #1511 (`bb587a4`) und #1515 (`6ba975a`) waren grün.
 CI #1509 (`7a74fd8`) scheiterte an einem veralteten `FileProvider`-Test-Cache; die Testisolierung
 wurde korrigiert und in #1510 erneut erfolgreich geprüft. CI #1512 (`a82ae5c`) meldete eine neue,
 lesende `filesDir`-Referenz der Migration im Speicher-Inventarwächter. Die Sicherungszuordnung
@@ -42,8 +42,12 @@ Am 13.12.2026 bestanden für die ergänzte Meldung reiner Drive-Originale erneut
 | 18 | Fehlerhafter Restore erhält Altbestand | `OfflineBackupRestoreInspectorTest`, `OfflineBackupRestoreEmulatorTest`; **automatisiert belegt**, Abbruch am Gerät offen. |
 | 19 | Ältere unterstützte Sicherungen | Vorhandene Restore-Kompatibilitätstests; **repräsentative Altarchive am Gerät offen**. |
 | 20 | Update erhält vorhandene Daten und Originale | `LocalOriginalMigrationTest` prüft alte lokale Beleg-/Dokumentpfade, einen synthetischen `content://`-Provider, Prüfsummen, unveränderte Quellen und Wiederholung. Eine zusätzliche Zuordnung über einen alten Drive-Dateinamen zum eindeutig verknüpften lokalen Dokument vermeidet eine zweite Kopie. Reine Drive-Originale ohne lokalen Pfad werden mit ID und Dateiname gemeldet; eine ausdrückliche Drive-Aktion ruft sie über vorhandene Downloadwege ab. **Echtes Konto, Fremdprovider und vollständiger Altbestand am Gerät offen.** |
-| 21 | Fehlende Originale benannt und nicht übersprungen | `OfflineBackupResolverTest`, `OfflineBackupServiceTest` prüfen Fehler; **Rettungssicherung mit Unvollständigkeitskennzeichen fehlt**. |
+| 21 | Fehlende Originale benannt und nicht übersprungen | `OfflineBackupResolverTest`, `OfflineBackupServiceTest` prüfen Fehler; `OfflineBackupRestoreInspectorTest` und `OfflineRestoreConnectionStateTest` prüfen die verschlüsselte Rettung, die fehlende Zuordnung und den erneuten Abbruch einer Vollsicherung. |
 | 22 | 7 tägliche, 4 wöchentliche, 3 monatliche Generationen | `OfflineBackupRetentionTest`, `OfflineBackupGenerationStoreTest`; **automatisiert belegt**. |
 | 23 | Kein Cache, Archiv oder Schlüssel im Backup | `OfflineBackupFileInventoryTest`, `OfflineBackupCredentialSectionTest`; **automatisiert belegt**. |
 
-Offene Hauptarbeiten: Altverweise aus fremden Content-Providern und reine Drive-Verweise am echten Gerät sicher übernehmen sowie eine ausdrücklich unvollständige, wiederherstellbare Rettungssicherung. Der neue Drive-Archiv-Restore benötigt noch einen echten Konto- und Gerätetest. PR #199 bleibt bis zur Umsetzung und Prüfung ein Entwurf.
+Die App speichert private Originalverweise relativ zum aktuellen App-Verzeichnis. `LocalOriginalPathTest` prüft den Wechsel des Stammverzeichnisses und unzulässige Pfade. Die Migration behält lesbare Altquellen bei. Fehlende Berechtigungen oder ausschließlich in Drive verfügbare Dateien erfordern erneuten Zugriff.
+
+Die manuelle Rettung verwendet das bestehende Passwort und Archivformat mit einem zusätzlichen verschlüsselten Manifestfeld. Sie erscheint getrennt in der Historie und nimmt an keiner automatischen Bereinigung teil. Die Wiederherstellung ersetzt nach Bestätigung den fachlichen Bestand. Fehlende Dateien bleiben als ungelöste Zuordnungen erkennbar. Ein realer Updateversuch mit Altbestand, Fremdprovider, Neustart und Energiesparen sowie ein Restore auf einem zweiten Smartphone mit echtem Drive-Konto stehen aus.
+
+Lokale Prüfung der Pfadumstellung und Rettung am 13.12.2026 – 59 von 62 gezielten JVM-Tests im ersten Lauf erfolgreich. Nach Anpassung des Pfadvergleichs und Verwendung der dateisystemgestützten JVM-Testoperationen bestanden auch alle drei betroffenen Fälle. lintDebug, assembleDebug und assembleDebugAndroidTest erfolgreich.

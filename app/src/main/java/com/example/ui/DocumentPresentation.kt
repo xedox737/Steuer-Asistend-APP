@@ -247,7 +247,9 @@ internal fun ManagedDocumentDetailScreen(
     val preview by rememberDocumentPreview(document)
     var showText by remember { mutableStateOf(false) }
     var editPresentation by remember { mutableStateOf(false) }
-    val localAvailable = remember(document.localUri, document.updatedAt) { File(document.localUri).isFile }
+    val localAvailable = remember(document.localUri, document.updatedAt) {
+        runCatching { com.example.data.LocalOriginalPath.resolve(context, document.localUri).isFile }.getOrDefault(false)
+    }
     val driveSynced = !document.driveFileId.isNullOrBlank() && document.migrationStatus == "SYNCED"
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -613,7 +615,8 @@ private fun rememberDocumentPreview(document: ManagedDocument) =
     }
 
 private fun loadPreview(document: ManagedDocument): DocumentPreviewState {
-    val file = File(document.localUri)
+    if (document.localUri.isBlank()) return DocumentPreviewState()
+    val file = runCatching { com.example.data.LocalOriginalPath.resolveCurrent(document.localUri) }.getOrNull() ?: return DocumentPreviewState()
     if (!file.isFile) return DocumentPreviewState()
     return try {
         if (document.mimeType == "application/pdf" || file.extension.equals("pdf", true)) {
@@ -780,7 +783,8 @@ private fun prettyFieldLabel(key: String): String = key
     .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
 private fun openManagedDocument(context: Context, document: ManagedDocument) {
-    val file = File(document.localUri)
+    if (document.localUri.isBlank()) return
+    val file = com.example.data.LocalOriginalPath.resolve(context, document.localUri)
     if (!file.isFile) return
     val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
     val intent = Intent(Intent.ACTION_VIEW)

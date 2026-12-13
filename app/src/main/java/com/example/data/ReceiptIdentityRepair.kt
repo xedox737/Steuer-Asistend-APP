@@ -41,7 +41,7 @@ internal object ReceiptIdentityRepair {
         }
         val documentOwners = docs.associate { doc ->
             val evidence = listOfNotNull(doc.sha256.takeIf(String::isNotBlank),
-                doc.localUri.takeIf(String::isNotBlank)?.let(::File)?.takeIf(File::isFile)?.let(::hash),
+                doc.localUri.takeIf(String::isNotBlank)?.let { LocalOriginalPath.resolveCurrent(it) }?.takeIf(File::isFile)?.let(::hash),
                 doc.driveFileId?.takeIf(String::isNotBlank)?.let { remoteHashes.getValue(it) }).distinct()
             val row = owner(evidence.singleOrNull() ?: error("Die Herkunft eines verknüpften Dokuments ist ungeklärt."))
             require(row.propertyId == doc.propertyId && (doc.unitId.isNullOrBlank() || row.unitId == doc.unitId)) {
@@ -56,7 +56,7 @@ internal object ReceiptIdentityRepair {
                 if (ref.role != ReceiptDocumentRole.MAIN_RECEIPT.name && ref.id !in documentOwners) {
                     require(db.managedDocumentDao().getById(ref.id) == null) { "Die Anhang-ID ist bereits vergeben." }
                     db.managedDocumentDao().upsert(ManagedDocument(ref.id, other.propertyId, receiptInternalId = newId,
-                        unitId = other.unitId.takeIf(String::isNotBlank), localUri = second.absolutePath,
+                        unitId = other.unitId.takeIf(String::isNotBlank), localUri = LocalOriginalPath.storeCurrent(second),
                         mimeType = ref.mimeType, originalFilename = ref.filename, storedFilename = second.name,
                         sha256 = secondHash, fileSizeBytes = second.length(), createdAt = ref.createdAt,
                         title = other.aussteller, documentDate = other.datum, source = DocumentSource.RECEIPT.name,
@@ -71,7 +71,8 @@ internal object ReceiptIdentityRepair {
                 "Das Hauptdokument der bisherigen ID verweist auf das andere Original. Prüfung der Dokumenthistorie erforderlich."
             }
             val file = if (moves) second else first
-            val updated = doc.copy(receiptInternalId = if (moves) newId else old, localUri = file.absolutePath,
+            val updated = doc.copy(receiptInternalId = if (moves) newId else old,
+                localUri = LocalOriginalPath.storeCurrent(file),
                 sha256 = if (moves) secondHash else firstHash, fileSizeBytes = file.length(),
                 driveFileId = if (moves) null else doc.driveFileId, driveFolderId = if (moves) null else doc.driveFolderId)
             check(db.managedDocumentDao().updateExisting(updated) == 1) { "Dokument wurde zwischenzeitlich verändert." }
@@ -95,17 +96,17 @@ internal object ReceiptIdentityRepair {
             arrayOf(newId, other.id, old))
         sql.execSQL("""UPDATE receipts SET internalId=?,displayId=?,imageUrl=?,fileSizeBytes=?,driveFileId=NULL,
             driveMetadataFileId=NULL,driveFolderId=NULL,driveRevision=NULL,isArchivedToDrive=0,lastSyncedAt=NULL,
-            syncStatus='PENDING',syncError=NULL WHERE id=?""", arrayOf(newId, display, second.absolutePath, second.length(), other.id))
-        sql.execSQL("UPDATE receipts SET imageUrl=?,driveFileId=? WHERE id=?", arrayOf(first.absolutePath, verifiedMainId, keeper.id))
+            syncStatus='PENDING',syncError=NULL WHERE id=?""", arrayOf(newId, display, LocalOriginalPath.storeCurrent(second), second.length(), other.id))
+        sql.execSQL("UPDATE receipts SET imageUrl=?,driveFileId=? WHERE id=?", arrayOf(LocalOriginalPath.storeCurrent(first), verifiedMainId, keeper.id))
         for ((row, file) in listOf(keeper to first, other to second)) {
-            sql.execSQL("UPDATE receipt_entities SET pdfPath=? WHERE id=?", arrayOf(file.absolutePath, row.id))
-            sql.execSQL("UPDATE belege SET bildPfad=? WHERE id=?", arrayOf(file.absolutePath, row.id))
+            sql.execSQL("UPDATE receipt_entities SET pdfPath=? WHERE id=?", arrayOf(LocalOriginalPath.storeCurrent(file), row.id))
+            sql.execSQL("UPDATE belege SET bildPfad=? WHERE id=?", arrayOf(LocalOriginalPath.storeCurrent(file), row.id))
             if (documentOwners.values.none { it == row.id }) {
                 val stable = if (row.id == keeper.id) old else newId
                 val docId = StableDocumentIdentity.receiptDocumentId(stable)
                 require(db.managedDocumentDao().getById(docId) == null)
                 db.managedDocumentDao().upsert(ManagedDocument(docId, row.propertyId, unitId = row.unitId.takeIf(String::isNotBlank),
-                    receiptInternalId = stable, localUri = file.absolutePath, originalFilename = row.storedFilename ?: file.name,
+                    receiptInternalId = stable, localUri = LocalOriginalPath.storeCurrent(file), originalFilename = row.storedFilename ?: file.name,
                     storedFilename = file.name, mimeType = row.originalMimeType ?: "application/octet-stream",
                     fileSizeBytes = file.length(), sha256 = if (row.id == keeper.id) firstHash else secondHash,
                     driveFileId = if (row.id == keeper.id) verifiedMainId else null,

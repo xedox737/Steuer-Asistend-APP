@@ -29,12 +29,12 @@ internal class OfflineBackupMetadataWriter(
     private val referenceMode: ReferenceMode = ReferenceMode.STRICT_BACKUP,
     private val referenceFileExists: (String) -> Boolean = { File(it).isFile }
 ) {
-    enum class ReferenceMode { STRICT_BACKUP, ROLLBACK_INVENTORY }
+    enum class ReferenceMode { STRICT_BACKUP, RESCUE, ROLLBACK_INVENTORY }
     init { require(maximumBytes in 1..MAX_BYTES) }
     data class Reference(val key: String, val path: String, val owner: String,
         val expectedSha256: String?, val expectedSize: Long?, val verifiedCandidates: List<String>)
     data class Draft(val file: File, val sha256: String, val bytes: Long,
-        val rowCounts: Map<String, Long>, val references: List<Reference>)
+        val rowCounts: Map<String, Long>, val references: List<Reference>, val omissions: List<String> = emptyList())
     private data class Column(val name: String, val type: String, val primary: Int, val notNull: Boolean)
     private data class Claim(val key: String, val path: String,
         val owners: MutableSet<String> = linkedSetOf(), val hashes: MutableSet<String> = linkedSetOf(),
@@ -58,7 +58,7 @@ internal class OfflineBackupMetadataWriter(
             val rowCounts = linkedMapOf<String, Long>()
             database.withTransaction {
                 val db = database.openHelper.writableDatabase
-                if (referenceMode == ReferenceMode.STRICT_BACKUP) {
+                if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY) {
                     db.query("PRAGMA quick_check(1)").use {
                         if (!it.moveToFirst() || it.getString(0) != "ok") invalid("Die lokale Datenbank ist beschädigt.")
                     }
@@ -138,39 +138,39 @@ internal class OfflineBackupMetadataWriter(
             val missingOwners = mutableListOf<String>()
             receipts.forEachIndexed { index, receipt ->
                 if (receipt.id !in documentsWithOriginal) {
-                    if (referenceMode == ReferenceMode.STRICT_BACKUP)
+                    if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY)
                         missingOwners += "${receipt.owner}: Das Original liegt nur in der Cloud oder fehlt lokal. Bitte zuerst lokal herunterladen."
                     else unavailable("receipt", "${receipt.id}\u0000$index", receipt.owner)
                 }
             }
             val missingAttachments = attachmentDriveIds.keys - availableDriveIds
-            if (referenceMode == ReferenceMode.STRICT_BACKUP) missingAttachments.sorted().forEach { driveId ->
+            if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY) missingAttachments.sorted().forEach { driveId ->
                 missingOwners += "Beleganhang ohne lokale Originalzuordnung: ${attachmentDriveIds.getValue(driveId)}. Bitte das zugehörige Original lokal bereitstellen."
             }
             if (referenceMode == ReferenceMode.ROLLBACK_INVENTORY) missingAttachments.sorted().forEach { driveId ->
                 unavailable("attachment", driveId, "Beleganhang mit nicht verfügbarer Originalzuordnung")
             }
-            if (missingOwners.size == 1) invalid(missingOwners.single())
-            if (missingOwners.isNotEmpty()) invalid(buildString {
+            if (referenceMode == ReferenceMode.STRICT_BACKUP && missingOwners.size == 1) invalid(missingOwners.single())
+            if (referenceMode == ReferenceMode.STRICT_BACKUP && missingOwners.isNotEmpty()) invalid(buildString {
                 append("Originaldateien fehlen lokal (insgesamt ${missingOwners.size}):")
                 missingOwners.take(20).forEach { append("\n").append(it) }
                 if (missingOwners.size > 20) append("\nWeitere ${missingOwners.size - 20} Einträge sind betroffen.")
             })
             val hashes = claims.values.associate { claim ->
-                if (referenceMode == ReferenceMode.STRICT_BACKUP && (claim.hashes.size > 1 || claim.sizes.size > 1))
+                if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY && (claim.hashes.size > 1 || claim.sizes.size > 1))
                     invalid("${claim.owners.joinToString("; ")}: Widersprüchliche Originalmetadaten.")
-                claim.path to if (referenceMode == ReferenceMode.STRICT_BACKUP) claim.hashes.singleOrNull() else null
+                claim.path to if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY) claim.hashes.singleOrNull() else null
             }
             val references = claims.values.map { claim ->
                 val hash = hashes[claim.path]
                 Reference(claim.key, claim.path, claim.owners.joinToString("; "), hash,
-                    if (referenceMode == ReferenceMode.STRICT_BACKUP) claim.sizes.singleOrNull() else null,
+                    if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY) claim.sizes.singleOrNull() else null,
                     if (hash == null) emptyList() else (claim.candidates + claims.values.filter { hashes[it.path] == hash }.map { it.path }).distinct())
             }
             cancellation.ensureActive()
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
             cancellation.ensureActive()
-            val result = Draft(output, sha, output.length(), rowCounts.toMap(), references)
+            val result = Draft(output, sha, output.length(), rowCounts.toMap(), references, missingOwners)
             complete = true
             return result
         } catch (_: IOException) {
@@ -237,12 +237,14 @@ internal class OfflineBackupMetadataWriter(
         PATH_COLUMNS.forEach { column ->
             val stored = text(column)
             if (stored.isBlank()) return@forEach
-            val raw = if (referenceMode == ReferenceMode.STRICT_BACKUP &&
+            val raw = if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY &&
                 table in RECEIPT_PATH_TABLES && '/' !in stored && '\\' !in stored && Uri.parse(stored).scheme == null) {
                 linkedDriveOriginal(row["id"] as? Number, stored) ?: stored
             } else stored
             val direct = column == "localUri" || (table == "property_metadata" && column == "bildPfad")
-            val paths = if (direct) listOf(raw) else ReceiptOriginalChain.paths(raw, referenceFileExists)
+            val paths = (if (direct) listOf(raw) else ReceiptOriginalChain.paths(raw, referenceFileExists)).map {
+                if (LocalOriginalPath.isPortable(it)) LocalOriginalPath.resolve(context, it).absolutePath else it
+            }
             val aliases = paths.map { path ->
                 val claim = claims.getOrPut(path) {
                     if (claims.size >= 10_000) invalid("Zu viele Originalverweise in den Sicherungsmetadaten.")
@@ -251,11 +253,11 @@ internal class OfflineBackupMetadataWriter(
                 claim.owners += display
                 if (table == "managed_documents" && column == "localUri") {
                     val hash = text("sha256").lowercase(java.util.Locale.ROOT)
-                    if (hash.isNotBlank() && referenceMode == ReferenceMode.STRICT_BACKUP) {
+                    if (hash.isNotBlank() && referenceMode != ReferenceMode.ROLLBACK_INVENTORY) {
                         if (!Regex("[0-9a-f]{64}").matches(hash)) invalid("$display: Die gespeicherte Prüfsumme ist ungültig.")
                         claim.hashes += hash
                     }
-                    if (referenceMode == ReferenceMode.STRICT_BACKUP)
+                    if (referenceMode != ReferenceMode.ROLLBACK_INVENTORY)
                         (row["fileSizeBytes"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(claim.sizes::add)
                     val filename = text("storedFilename")
                     if (filename.isNotBlank() && filename !in setOf(".", "..") && '/' !in filename && '\\' !in filename) {

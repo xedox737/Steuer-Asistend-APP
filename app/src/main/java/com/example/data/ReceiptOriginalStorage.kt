@@ -12,6 +12,7 @@ import java.util.UUID
 
 /** Copy before decoding/AI. A picker URI or a normalized analysis bitmap is never the archive. */
 class ReceiptOriginalStorage(private val context: Context) {
+    init { LocalOriginalPath.initialize(context) }
     /** Publish a new physical version; readers of the previous path keep its original bytes. */
     fun storeDownloadedOriginal(document: ManagedDocument, bytes: ByteArray): ManagedDocument {
         OfflineBackupCoordinator.shared.beginWrite().use {
@@ -24,7 +25,7 @@ class ReceiptOriginalStorage(private val context: Context) {
                 "Die Größe des heruntergeladenen Originals stimmt nicht überein."
             }
             val version = storeDownloadedVersion(bytes, document.storedFilename)
-            return document.copy(localUri = version.absolutePath, sha256 = hash,
+            return document.copy(localUri = LocalOriginalPath.store(context, version), sha256 = hash,
                 fileSizeBytes = bytes.size.toLong(), updatedAt = Instant.now().toString())
         }
     }
@@ -95,7 +96,7 @@ class ReceiptOriginalStorage(private val context: Context) {
                 return ManagedDocument(
                     documentId = id, propertyId = StableDocumentIdentity.LEGACY_PROPERTY_ID,
                     originalFilename = name, storedFilename = file.name,
-                    mimeType = format.first, localUri = file.absolutePath,
+                    mimeType = format.first, localUri = LocalOriginalPath.store(context, file),
                     sha256 = digest.digest().joinToString("") { "%02x".format(it) }, fileSizeBytes = file.length(),
                     createdAt = now, updatedAt = now, source = DocumentSource.RECEIPT.name,
                     documentType = ManagedDocumentType.RECHNUNG.name,
@@ -110,7 +111,10 @@ class ReceiptOriginalStorage(private val context: Context) {
     companion object {
         fun validate(originals: List<ManagedDocument>) {
             originals.forEach { document ->
-                val file = File(document.localUri)
+                check(document.localUri.isNotBlank()) {
+                    "Das Original ‚${document.originalFilename}‘ fehlt. Bitte erneut auswählen."
+                }
+                val file = LocalOriginalPath.resolveCurrent(document.localUri)
                 check(file.isFile && file.canRead() && file.length() == document.fileSizeBytes && file.length() > 0) {
                     "Das Original ‚${document.originalFilename}‘ fehlt oder ist nicht vollständig. Bitte erneut auswählen."
                 }

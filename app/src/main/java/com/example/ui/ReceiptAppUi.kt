@@ -5111,7 +5111,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
                 uris.mapNotNull { uri ->
                     try {
                         val original = com.example.data.ReceiptOriginalStorage(context).importOriginal(uri)
-                        val localUri = Uri.fromFile(File(original.localUri))
+                        val localUri = Uri.fromFile(com.example.data.LocalOriginalPath.resolve(context, original.localUri))
                         SelectedFile(uri = localUri, name = original.originalFilename,
                             isPdf = original.mimeType == "application/pdf",
                             bitmaps = loadBitmapsFromUri(context, localUri), original = original)

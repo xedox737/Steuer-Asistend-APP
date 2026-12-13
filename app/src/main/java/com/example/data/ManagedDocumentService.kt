@@ -29,6 +29,7 @@ class ManagedDocumentService(
     private val repository: ReceiptRepository,
     private val ocrService: DocumentOcrService = DocumentOcrService()
 ) {
+    init { LocalOriginalPath.initialize(context) }
     suspend fun prepareImport(uri: Uri, property: PropertyMetadata, unitId: String? = null): ManagedDocumentImportResult {
         return try {
         val resolver = context.contentResolver
@@ -54,7 +55,7 @@ class ManagedDocumentService(
             originalFilename = originalName,
             storedFilename = DocumentFilenameGenerator.document(ManagedDocumentType.SONSTIGES, LocalDate.now().toString(), originalName.substringBeforeLast('.'), extension, id),
             mimeType = mime,
-            localUri = File(localDir, "$id.$extension").absolutePath,
+            localUri = LocalOriginalPath.store(context, File(localDir, "$id.$extension")),
             sha256 = digest(staged),
             fileSizeBytes = staged.length(),
             createdAt = now,
@@ -85,7 +86,8 @@ class ManagedDocumentService(
             }
             val id = UUID.randomUUID().toString()
             val extension = candidate.localUri.substringAfterLast('.', "bin")
-            persistPrepared(candidate.copy(documentId = id, localUri = File(context.filesDir, "managed_documents/$id.$extension").absolutePath), staged)
+            persistPrepared(candidate.copy(documentId = id, localUri = LocalOriginalPath.store(context,
+                File(context.filesDir, "managed_documents/$id.$extension"))), staged)
             } finally { staged.delete() }
         } catch (e: CancellationException) {
             throw e
@@ -97,8 +99,9 @@ class ManagedDocumentService(
     suspend fun runOcr(documentId: String): ManagedDocument? {
         OfflineBackupCoordinator.shared.beginWrite().use {
             val document = repository.getManagedDocument(documentId) ?: return null
+            check(document.localUri.isNotBlank()) { "Das Original fehlt lokal. Bitte zuerst wiederherstellen." }
             repository.updateManagedDocumentProcessing(document, ocrStatus = DocumentProcessingStatus.LAEUFT.name) ?: return null
-            val result = ocrService.extract(File(document.localUri), document.mimeType)
+            val result = ocrService.extract(LocalOriginalPath.resolve(context, document.localUri), document.mimeType)
             return repository.updateManagedDocumentProcessing(document, ocrStatus = result.status.name, ocrText = result.text)
         }
     }
@@ -177,7 +180,7 @@ class ManagedDocumentService(
 
     private suspend fun persistPrepared(candidate: ManagedDocument, staged: File): ManagedDocumentImportResult {
         OfflineBackupCoordinator.shared.beginWrite().use {
-            val file = File(candidate.localUri)
+            val file = LocalOriginalPath.resolve(context, candidate.localUri)
             check(!file.exists()) { "Die Originaldatei existiert bereits." }
             check(staged.renameTo(file)) { "Die Originaldatei konnte nicht dauerhaft gespeichert werden." }
             val verified = file.length() == candidate.fileSizeBytes && digest(file) == candidate.sha256

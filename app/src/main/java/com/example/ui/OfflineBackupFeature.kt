@@ -159,6 +159,10 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
                 onSave = { controller.save(
                     driveTargetProvider = if (includeDrive) ({ viewModel.offlineBackupDriveTarget() }) else null) },
                     onCancel = { controller.cancel() }, onReload = { controller.reload() })
+            OutlinedButton(onClick = { controller.rescue() },
+                enabled = backupState.canSave && !busy && prepared == null && inspected == null && restoreUri == null) {
+                Text("Unvollständige Rettungssicherung speichern")
+            }
             BackupScheduleControls(backupState, busy || prepared != null || inspected != null || restoreUri != null,
                 controller::setSchedule)
             OutlinedButton(onClick = { inspectPicker.launch(arrayOf("application/octet-stream")) },

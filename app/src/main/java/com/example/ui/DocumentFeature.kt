@@ -406,13 +406,16 @@ internal fun DocumentDetailDialog(document: ManagedDocument, viewModel: ReceiptV
                 OutlinedButton(onClick = { viewModel.runDocumentOcr(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("OCR erneut ausführen") }
                 Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
                 OutlinedButton(onClick = {
-                    val file = File(document.localUri)
-                    if (file.exists()) {
+                    val file = document.localUri.takeIf(String::isNotBlank)?.let {
+                        runCatching { com.example.data.LocalOriginalPath.resolve(context, it) }.getOrNull()
+                    }
+                    if (file?.isFile == true) {
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
                         context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, document.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     }
                 }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Original öffnen") }
-                if (!File(document.localUri).isFile && !document.driveFileId.isNullOrBlank()) {
+                if (!runCatching { com.example.data.LocalOriginalPath.resolve(context, document.localUri).isFile }.getOrDefault(false) &&
+                    !document.driveFileId.isNullOrBlank()) {
                     OutlinedButton(onClick = { viewModel.downloadManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Original aus Drive laden") }
                 }
             }

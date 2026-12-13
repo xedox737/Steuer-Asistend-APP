@@ -117,13 +117,13 @@ class DrivePersistenceManagedDocumentE2eTest {
             assertEquals("previous original bytes", previous.readText())
             assertArrayEquals(bytes, published.readBytes())
             val saved = localRepository.getReceiptByInternalId(receipt.internalId)!!
-            assertEquals(path, saved.imageUrl)
+            assertEquals(path, LocalOriginalPath.resolve(context, saved.imageUrl).absolutePath)
             assertEquals(receipt.id, saved.id)
             assertEquals(receipt.propertyId, saved.propertyId)
             assertEquals(receipt.unitId, saved.unitId)
             assertEquals(receipt.driveFileId, saved.driveFileId)
             assertEquals(receipt.storedFilename, saved.storedFilename)
-            assertEquals(path, localRepository.getAllManagedDocuments().single().localUri)
+            assertEquals(path, LocalOriginalPath.resolve(context, localRepository.getAllManagedDocuments().single().localUri).absolutePath)
             assertEquals(path, driveRepository.downloadDocumentOnDemand("test-token", saved))
             assertEquals(1, localRepository.getAllReceiptsList().size)
             assertEquals(1, localRepository.getAllManagedDocuments().size)
@@ -180,8 +180,8 @@ class DrivePersistenceManagedDocumentE2eTest {
             assertNotEquals(previous.absolutePath, path)
             assertEquals("previous original bytes", previous.readText())
             assertArrayEquals(bytes, published.readBytes())
-            assertEquals(original.copy(localUri = path), localRepository.getManagedDocument(original.documentId))
-            assertEquals(path, localRepository.getReceiptByInternalId(receipt.internalId)!!.imageUrl)
+            assertEquals(original.copy(localUri = LocalOriginalPath.store(context, published)), localRepository.getManagedDocument(original.documentId))
+            assertEquals(path, LocalOriginalPath.resolve(context, localRepository.getReceiptByInternalId(receipt.internalId)!!.imageUrl).absolutePath)
             assertEquals(0, fakeDrive.uploadCalls)
         } finally {
             published?.delete()
@@ -269,9 +269,9 @@ class DrivePersistenceManagedDocumentE2eTest {
             val saved = originals.map { localRepository.getManagedDocument(it.documentId)!! }
             saved.forEachIndexed { index, document ->
                 assertNotEquals(originals[index].localUri, document.localUri)
-                assertArrayEquals(fixtures[index].bytes, java.io.File(document.localUri).readBytes())
+                assertArrayEquals(fixtures[index].bytes, LocalOriginalPath.resolve(context, document.localUri).readBytes())
             }
-            assertEquals(saved.map { it.localUri }, ReceiptOriginalChain.paths(localRepository.getReceiptByInternalId(current.internalId)!!.imageUrl))
+            assertEquals(saved.map { LocalOriginalPath.resolve(context, it.localUri).absolutePath }, ReceiptOriginalChain.paths(localRepository.getReceiptByInternalId(current.internalId)!!.imageUrl))
             assertEquals("previous original bytes", previous.readText())
             assertEquals("second previous bytes", second.readText())
             org.junit.Assert.assertThrows(OfflineBackupValidationException::class.java) { coordinator.completeCapture(capture) }
@@ -305,7 +305,7 @@ class DrivePersistenceManagedDocumentE2eTest {
         assertEquals(1, fakeDrive.uploadCalls)
         assertEquals(1, localRepository.getDocumentsForReceipt("multi").size)
         val backup = SupplementalDriveBackup.createPayload(context, database)
-        originals.forEach { java.io.File(it.localUri).delete() }
+        originals.forEach { LocalOriginalPath.resolve(context, it.localUri).delete() }
         localRepository.clearAllData()
         localRepository.insert(saved.copy(id = 0, imageUrl = ""))
         repeat(2) { SupplementalDriveBackup.restorePayload(context, database, backup) }
@@ -318,13 +318,13 @@ class DrivePersistenceManagedDocumentE2eTest {
             assertEquals(fixtures[index].filename, document.originalFilename)
             assertEquals(fixtures[index].sha256, document.sha256)
             assertEquals(originals[index].mimeType, document.mimeType)
-            assertArrayEquals(fixtures[index].bytes, java.io.File(document.localUri).readBytes())
+            assertArrayEquals(fixtures[index].bytes, LocalOriginalPath.resolve(context, document.localUri).readBytes())
         }
         val updatedReceipt = localRepository.getReceiptByInternalId("multi")!!
-        assertEquals(downloaded.map { it.localUri }, updatedReceipt.imageUrl.split(','))
+        assertEquals(downloaded.map { LocalOriginalPath.resolve(context, it.localUri).absolutePath }, ReceiptOriginalChain.paths(updatedReceipt.imageUrl))
         driveRepository.downloadReceiptOriginals("test-token", updatedReceipt)
         assertEquals(downloaded, ReceiptOriginalChain.ordered(localRepository.getAllManagedDocuments().filter { it.receiptInternalId == "multi" }))
-        downloaded.forEach { java.io.File(it.localUri).delete() }
+        downloaded.forEach { LocalOriginalPath.resolve(context, it.localUri).delete() }
     }
 
     @Test fun automaticReceiptMetadataRoundTripCarriesEveryOriginalWithoutLocalPathsOrOcrAndReadsOldBackups() {

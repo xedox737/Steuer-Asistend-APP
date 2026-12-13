@@ -6,17 +6,27 @@ import java.io.File
 
 internal object ReceiptOriginalChain {
     /** Keep the legacy representation for separator-free paths, escape complete paths otherwise. */
-    fun encodePaths(paths: List<String>): String = if (paths.any { ',' in it || it.trimStart().startsWith("[") })
-        JSONArray(paths).toString() else paths.joinToString(",")
+    fun encodePaths(paths: List<String>): String {
+        val stored = paths.map { path ->
+            if (path.startsWith("/") || path.startsWith("file://")) runCatching {
+                LocalOriginalPath.storeCurrent(LocalOriginalPath.resolveCurrent(path))
+            }.getOrDefault(path) else path
+        }
+        return if (stored.size > 1 && stored.any(LocalOriginalPath::isPortable) || stored.any { ',' in it || it.trimStart().startsWith("[") })
+            JSONArray(stored).toString() else stored.joinToString(",")
+    }
 
-    fun paths(raw: String, isFile: (String) -> Boolean = { File(it).isFile }): List<String> {
+    fun paths(raw: String, isFile: (String) -> Boolean = {
+        runCatching { LocalOriginalPath.resolveCurrent(it).isFile }.getOrDefault(false)
+    }): List<String> {
         if (raw.isBlank()) return emptyList()
+        fun resolved(path: String) = if (LocalOriginalPath.isPortable(path)) LocalOriginalPath.resolveCurrent(path).absolutePath else path
         if (raw.trimStart().startsWith("[")) {
             val array = JSONArray(raw)
-            return (0 until array.length()).map { array.getString(it) }
+            return (0 until array.length()).map { resolved(array.getString(it)) }
         }
         // An existing original with a comma in its filename is one original, never two pages.
-        if (isFile(raw)) return listOf(raw)
+        if (isFile(raw)) return listOf(resolved(raw))
         val solutions = mutableListOf<List<String>>()
         fun visit(offset: Int, found: List<String>) {
             if (solutions.size > 1) return
@@ -32,7 +42,7 @@ internal object ReceiptOriginalChain {
         }
         visit(0, emptyList())
         // No original is renamed/deleted and no guessed fragment becomes a new attachment.
-        return solutions.singleOrNull() ?: listOf(raw)
+        return (solutions.singleOrNull() ?: listOf(raw)).map(::resolved)
     }
 
     fun metadataJson(documents: List<ManagedDocument>): JSONArray = JSONArray().apply {
@@ -81,8 +91,8 @@ internal object ReceiptOriginalChain {
 
     fun localPaths(receipt: Receipt, documents: List<ManagedDocument>): String {
         val originals = ordered(documents.filter { it.receiptInternalId == receipt.internalId })
-        if (originals.isEmpty() || originals.any { !File(it.localUri).isFile }) return receipt.imageUrl
+        if (originals.isEmpty() || originals.any { !runCatching { LocalOriginalPath.resolveCurrent(it.localUri).isFile }.getOrDefault(false) }) return receipt.imageUrl
         val existing = paths(receipt.imageUrl).filter { File(it).isFile }
-        return encodePaths((existing + originals.map { it.localUri }).distinct())
+        return encodePaths((existing + originals.map { LocalOriginalPath.resolveCurrent(it.localUri).absolutePath }).distinct())
     }
 }

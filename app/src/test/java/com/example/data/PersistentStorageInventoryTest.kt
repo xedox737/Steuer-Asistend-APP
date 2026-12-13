@@ -22,6 +22,7 @@ class PersistentStorageInventoryTest {
         "OfflineRestoreOwnedFilesRollback.kt" to listOf(portableRoot),
         // The migrator classifies legacy paths against filesDir, then publishes copies only
         // under managed_documents, an original root already included in the backup inventory.
+        "LocalOriginalPath.kt" to listOf("""context\.filesDir\.canonicalFile"""),
         "LocalOriginalMigration.kt" to listOf("""context\.filesDir\.canonicalFile"""),
     )
 

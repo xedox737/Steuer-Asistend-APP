@@ -31,7 +31,7 @@ internal class OfflineBackupSnapshot private constructor(
 ) : AutoCloseable {
     enum class Stage { METADATA_CAPTURED, ORIGINALS_FIXED, SNAPSHOT_FIXED }
     data class Progress(val stage: Stage, val completed: Int, val total: Int)
-    data class Summary(val rowCounts: Map<String, Long>, val files: Int, val payloads: Int, val bytes: Long)
+    data class Summary(val rowCounts: Map<String, Long>, val files: Int, val payloads: Int, val bytes: Long, val incomplete: Boolean = false)
     internal data class CredentialCapture(val generation: OfflineBackupKeyEnvelope.Generation,
         val consent: OfflineBackupCredentialSection.Consent, val trigger: OfflineBackupCredentialSection.Trigger)
     private data class FixedFile(val entry: String, val file: File, val sha256: String, val bytes: Long)
@@ -93,7 +93,7 @@ internal class OfflineBackupSnapshot private constructor(
             database: AppDatabase,
             maximumPayloadBytes: Long = MAX_PAYLOAD,
             maximumFiles: Int = MAX_FILES,
-            credentials: CredentialCapture? = null,
+            credentials: CredentialCapture? = null, rescue: Boolean = false,
             progress: (Progress) -> Unit = {}
         ): OfflineBackupSnapshot = withContext(Dispatchers.IO) {
             try {
@@ -116,7 +116,10 @@ internal class OfflineBackupSnapshot private constructor(
                         }
                     }
                     val credentialBytes = credentialFile?.bytes ?: 0L
-                    val metadata = OfflineBackupMetadataWriter(context, database).write(File(directory, "metadata.json"))
+                    require(!rescue || credentials == null)
+                    LocalOriginalPath.initialize(context)
+                    val mode = if (rescue) OfflineBackupMetadataWriter.ReferenceMode.RESCUE else OfflineBackupMetadataWriter.ReferenceMode.STRICT_BACKUP
+                    val metadata = OfflineBackupMetadataWriter(context, database, referenceMode = mode).write(File(directory, "metadata.json"))
                     val inventory = OfflineBackupFileInventory(context, maximumFiles)
                     val available = inventory.available()
                     val byCanonical = available.associateBy { it.source.canonicalPath }
@@ -129,10 +132,28 @@ internal class OfflineBackupSnapshot private constructor(
                     }
                     // Room and preferences remain bound to this generation. Observe every unversioned
                     // external source before the common cut, then verify it again while staging.
-                    val references = metadata.references.map { reference ->
+                    val missing = linkedMapOf<String, String>()
+                    val references = metadata.references.mapNotNull { reference ->
+                        val file = localFile(context, reference.path)
+                        if (rescue && file != null && !file.isAbsolute) {
+                            missing[reference.key] = reference.owner
+                            return@mapNotNull null
+                        }
+                        if (rescue && (reference.path.startsWith("offline-original:") ||
+                                file != null && (!file.isAbsolute || !file.isFile) ||
+                                reference.path.startsWith("content:")) &&
+                            (listOf(reference.path) + reference.verifiedCandidates).none { candidate ->
+                                try {
+                                    val proof = resolver.observe(candidate, reference.owner)
+                                    reference.expectedSha256 == null || proof.sha256 == reference.expectedSha256
+                                } catch (_: OfflineBackupValidationException) { false }
+                            }) {
+                            missing[reference.key] = reference.owner
+                            return@mapNotNull null
+                        }
                         if (reference.expectedSha256 != null || inventory.isCoordinated(reference.path)) reference
                         else {
-                            val local = localFile(reference.path)
+                            val local = localFile(context, reference.path)
                             if (local != null && !local.isAbsolute) invalid("${reference.owner}: Es ist nur ein relativer Dateiverweis gespeichert. Bitte den Beleg öffnen und das Original lokal laden.")
                             if (local != null && local.canonicalPath !in byCanonical && !inventory.isSharedStorage(local))
                                 invalid("${reference.owner}: Der Verweis liegt außerhalb des Belegspeichers. Bitte das Original im Beleg erneut bereitstellen.")
@@ -145,6 +166,8 @@ internal class OfflineBackupSnapshot private constructor(
                                 expectedSize = reference.expectedSize ?: observed.bytes, verifiedCandidates = emptyList())
                         }
                     }
+                    if (rescue && missing.isEmpty() && metadata.omissions.isEmpty())
+                        invalid("Keine fehlenden Originale erkannt. Bitte eine Vollsicherung erstellen.")
                     val archiveInfo = OfflineBackupArchiveInfo.create()
                     progress(Progress(Stage.METADATA_CAPTURED, 0, 0))
                     OfflineBackupResourceBudget.checkCapture(directory, metadata.copy(references = references), available, credentialBytes)
@@ -178,7 +201,7 @@ internal class OfflineBackupSnapshot private constructor(
                         }
                     }
                     references.forEach { reference ->
-                        val owned = localFile(reference.path)?.canonicalPath?.let(byCanonical::get)
+                        val owned = localFile(context, reference.path)?.canonicalPath?.let(byCanonical::get)
                         val id = owned?.portablePath ?: "external/${reference.key}"
                         val payload = versions[id]?.payload ?: pin(reference.path, reference.owner, reference.expectedSha256,
                             reference.expectedSize, reference.verifiedCandidates)
@@ -215,6 +238,13 @@ internal class OfflineBackupSnapshot private constructor(
                         }
                         JsonWriter(OutputStreamWriter(bounded, Charsets.UTF_8)).use { writer ->
                             writer.beginObject().name("format").value("ImmoPilotSnapshot").name("version").value(2L)
+                            if (rescue) {
+                                writer.name("incomplete").beginObject().name("missing").beginObject()
+                                missing.forEach { (key, owner) -> writer.name(key).value(owner.take(2048)) }
+                                writer.endObject().name("omissions").beginArray()
+                                metadata.omissions.forEach { writer.value(it.take(2048)) }
+                                writer.endArray().endObject()
+                            }
                             writer.name("archive").beginObject().name("createdAt").value(archiveInfo.createdAt)
                                 .name("appVersionCode").value(archiveInfo.appVersionCode).name("appVersionName").value(archiveInfo.appVersionName).endObject()
                             writer.name("metadata").beginObject().name("entry").value(metadataFile.entry)
@@ -241,7 +271,7 @@ internal class OfflineBackupSnapshot private constructor(
                     val manifestFile = FixedFile("manifest.json", manifest, hex(manifestDigest.digest()), manifestBytes)
                     OfflineBackupCoordinator.shared.completeCapture(capture)
                     val result = OfflineBackupSnapshot(directory, listOf(manifestFile, metadataFile) + listOfNotNull(credentialFile) + payloads.values,
-                        Summary(metadata.rowCounts, versions.size, payloads.size, metadata.bytes + manifestBytes + credentialBytes + payloadBytes), archiveInfo,
+                        Summary(metadata.rowCounts, versions.size, payloads.size, metadata.bytes + manifestBytes + credentialBytes + payloadBytes, rescue), archiveInfo,
                         versions.values.count { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL }, unreferenced.map { it.portablePath })
                     progress(Progress(Stage.SNAPSHOT_FIXED, versions.size, versions.size))
                     complete = true
@@ -262,7 +292,8 @@ internal class OfflineBackupSnapshot private constructor(
             }
         }
 
-        private fun localFile(path: String): File? {
+        private fun localFile(context: Context, path: String): File? {
+            if (LocalOriginalPath.isPortable(path)) return LocalOriginalPath.resolve(context, path)
             val uri = Uri.parse(path)
             return when (uri.scheme) {
                 null -> File(path)

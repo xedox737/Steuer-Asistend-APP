@@ -63,13 +63,27 @@ class OfflineBackupRestoreInspectorTest {
         }; context.getSharedPreferences("ai_provider_settings", 0).edit().clear().commit() }
         root.deleteRecursively()
     }
-    private suspend fun archive(credentials: Boolean = false): ByteArray {
+    @Test fun rescuePreservesReadableBytesAndReportsMissingDocument() = runBlocking<Unit> {
+        sourceDb.managedDocumentDao().upsert(ManagedDocument("absent", "archive-house",
+            originalFilename = "absent.pdf", localUri = "appfile:managed_documents/absent.pdf"))
+        assertTrue(runCatching { archive() }.exceptionOrNull() is OfflineBackupValidationException)
+        val encrypted = archive(rescue = true)
+        OfflineBackupRestoreInspector.inspect(target, password()) { encrypted.inputStream() }.use {
+            assertTrue(it.preview.missing.single().contains("absent.pdf"))
+            val receipt = it.probe.database.receiptDao().getReceiptById(41)!!
+            assertArrayEquals(original.readBytes(), File(receipt.imageUrl).readBytes())
+            assertEquals(1L, it.preview.rowCounts["managed_documents"])
+        }
+        liveUnchanged()
+    }
+
+    private suspend fun archive(credentials: Boolean = false, rescue: Boolean = false): ByteArray {
         if (credentials) {
             TestAndroidKeyStore.register()
             AiProviderSettings.storeGeminiKey(source, secret.toCharArray())
         }
         return OfflineBackupKeyEnvelope.create(password()).use { generation ->
-            OfflineBackupSnapshot.capture(source, sourceDb, credentials = if (credentials)
+            OfflineBackupSnapshot.capture(source, sourceDb, rescue = rescue, credentials = if (credentials)
                 OfflineBackupSnapshot.CredentialCapture(generation, OfflineBackupCredentialSection.Consent(manual = true),
                     OfflineBackupCredentialSection.Trigger.MANUAL) else null).use { snapshot ->
                 val bytes = ByteArrayOutputStream()
@@ -110,7 +124,7 @@ class OfflineBackupRestoreInspectorTest {
             assertEquals(setOf(OfflineBackupCredentialSection.Provider.GEMINI), prepared.preview.credentialProviders)
             val receipt = prepared.probe.database.receiptDao().getAllReceiptsIncludingDeletedList().single()
             assertEquals(41, receipt.id); assertEquals("archive-receipt", receipt.internalId)
-            assertArrayEquals(original.readBytes(), File(receipt.imageUrl!!).readBytes())
+            assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, receipt.imageUrl!!).readBytes())
             val sealed = prepared.contents.parts.getValue("credentials.bin")
             assertNull(sealed.file)
             assertFalse(File(target.filesDir, "offline-backup-staging").walkTopDown().filter { it.isFile }.any {
@@ -179,7 +193,7 @@ class OfflineBackupRestoreInspectorTest {
                 history.recent.filter { it.kind == OfflineBackupHistory.Kind.RESTORE }.map { it.outcome })
             assertEquals("Archived house", targetDb.propertyDao().getAllProperties().single().name)
             val receipt = targetDb.receiptDao().getAllReceiptsIncludingDeletedList().single()
-            assertEquals(41, receipt.id); assertArrayEquals(original.readBytes(), File(receipt.imageUrl!!).readBytes())
+            assertEquals(41, receipt.id); assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, receipt.imageUrl!!).readBytes())
         } finally { lease.close() }
         noStagingLeft()
     }
@@ -238,7 +252,7 @@ class OfflineBackupRestoreInspectorTest {
             val receipt = targetDb.receiptDao().getAllReceiptsIncludingDeletedList().single()
             assertEquals(3, property.id); assertEquals("archive-house", property.propertyId)
             assertEquals(41, receipt.id); assertEquals("archive-house", receipt.propertyId)
-            assertArrayEquals(original.readBytes(), File(receipt.imageUrl!!).readBytes())
+            assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, receipt.imageUrl!!).readBytes())
             assertNull(OfflineRestoreJournal(target).load())
         } finally { prepared.close() }
         noStagingLeft()
@@ -267,8 +281,8 @@ class OfflineBackupRestoreInspectorTest {
                 OfflineRestoreStagedDatabase.prepare(target, token, files, prepared).use { staged ->
                     val receipt = staged.database.receiptDao().getAllReceiptsIncludingDeletedList().single()
                     assertEquals(41, receipt.id); assertEquals("archive-receipt", receipt.internalId)
-                    assertEquals(plan.aliases.getValue("original-0").absolutePath, receipt.imageUrl)
-                    assertArrayEquals(original.readBytes(), File(receipt.imageUrl!!).readBytes())
+                    assertEquals(LocalOriginalPath.store(target, plan.aliases.getValue("original-0")), receipt.imageUrl)
+                    assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, receipt.imageUrl!!).readBytes())
                 }
                 assertEquals("Keep live", targetDb.propertyDao().getAllProperties().single().name)
                 assertEquals("keep live note", target.getSharedPreferences("bank_transaction_notes", 0).getString("note", null))
@@ -329,10 +343,10 @@ class OfflineBackupRestoreInspectorTest {
                     val receipt = staged.database.receiptDao().getAllReceiptsIncludingDeletedList().single()
                     val restored = org.json.JSONArray(receipt.imageUrl)
                     assertEquals(41, receipt.id); assertEquals(2, restored.length())
-                    assertArrayEquals(original.readBytes(), File(restored.getString(0)).readBytes())
-                    assertArrayEquals(second.readBytes(), File(restored.getString(1)).readBytes())
+                    assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, restored.getString(0)).readBytes())
+                    assertArrayEquals(second.readBytes(), LocalOriginalPath.resolve(target, restored.getString(1)).readBytes())
                     assertEquals(plan.aliases.values.map { it.canonicalPath }.toSet(),
-                        (0 until restored.length()).map { File(restored.getString(it)).canonicalPath }.toSet())
+                        (0 until restored.length()).map { LocalOriginalPath.resolve(target, restored.getString(it)).canonicalPath }.toSet())
                 }
                 assertEquals("Keep live", targetDb.propertyDao().getAllProperties().single().name)
                 val rollback = journal.advance(files, OfflineRestoreJournal.Phase.ROLLBACK)
@@ -362,7 +376,7 @@ class OfflineBackupRestoreInspectorTest {
                 assertEquals("archive-house", targetDb.propertyDao().getAllProperties().single().propertyId)
                 val receipt = targetDb.receiptDao().getAllReceiptsIncludingDeletedList().single()
                 assertEquals(41, receipt.id); assertEquals("archive-receipt", receipt.internalId)
-                assertArrayEquals(original.readBytes(), File(receipt.imageUrl!!).readBytes())
+                assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, receipt.imageUrl!!).readBytes())
                 assertTrue(targetDb.managedDocumentDao().getMigrationJournal().isEmpty())
                 val originalSequence = sourceDb.openHelper.readableDatabase.query("SELECT seq FROM sqlite_sequence WHERE name='receipts'").use { assertTrue(it.moveToFirst()); it.getLong(0) }
                 val restoredSequence = targetDb.openHelper.readableDatabase.query("SELECT seq FROM sqlite_sequence WHERE name='receipts'").use { assertTrue(it.moveToFirst()); it.getLong(0) }

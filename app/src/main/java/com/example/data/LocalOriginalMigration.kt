@@ -21,6 +21,7 @@ internal class LocalOriginalMigration(private val context: Context, private val 
     private val destination = File(privateRoot, "managed_documents")
 
     suspend fun run(): Report = withContext(Dispatchers.IO) {
+        LocalOriginalPath.initialize(context)
         val references = database.withTransaction { collectReferences() }
         var migrated = 0
         val unresolved = mutableListOf<String>()
@@ -30,13 +31,14 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                 reference.table == "property_metadata" && reference.column == "bildPfad") listOf(reference.raw)
                 else ReceiptOriginalChain.paths(reference.raw) }
             catch (_: Exception) { unresolved += label(reference) + ": Dateiverweis ist ungültig."; continue }
-            if (paths.isEmpty() || paths.all(::isPersistentPrivateFile)) continue
+            if (paths.isEmpty() || paths.all(::isPersistentPrivateFile) && portableValue(reference.raw)) continue
             val copies = mutableListOf<File>()
             var updateAttempted = false
             try {
                 OfflineBackupCoordinator.shared.beginWrite().use {
                     val replacements = paths.map { path ->
-                        if (isPersistentPrivateFile(path)) path else {
+                        if (isPersistentPrivateFile(path)) LocalOriginalPath.store(context,
+                            LocalOriginalPath.resolve(context, path)) else {
                             val linked = linkedReceiptOriginal(path, reference)
                             if (linked != null && isPersistentPrivateFile(linked.first)) {
                                 val verified = resolver.observe(linked.first, label(reference))
@@ -48,16 +50,24 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                             } else {
                                 val copied = copyOriginal(path, reference, linked)
                                 copies += copied
-                                copied.absolutePath
+                                LocalOriginalPath.store(context, copied)
                             }
                         }
                     }
                     val newValue = if (paths.size == 1) replacements.single()
                         else ReceiptOriginalChain.encodePaths(replacements)
-                    val copiedHash = if (reference.table == "managed_documents")
-                        resolver.observe(copies.single().absolutePath, label(reference)).sha256 else null
+                    val copiedHash = if (reference.table == "managed_documents") {
+                        val observed = resolver.observe(replacements.single(), label(reference))
+                        check(reference.sha256 == null || reference.sha256.equals(observed.sha256, true)) {
+                            "Die lokale Originaldatei stimmt nicht mit ihrem Inhaltsnachweis überein."
+                        }
+                        check(reference.size == null || reference.size == observed.bytes) {
+                            "Die lokale Originaldatei hat eine andere Größe als der gespeicherte Nachweis."
+                        }
+                        observed.sha256
+                    } else null
                     updateAttempted = true
-                    val changed = database.withTransaction { replaceIfCurrent(reference, newValue, copies, copiedHash) }
+                    val changed = database.withTransaction { replaceIfCurrent(reference, newValue, copiedHash) }
                     if (changed) migrated++ else {
                         copies.forEach(File::delete)
                         unresolved += label(reference) + ": Zuordnung wurde während der Übernahme geändert. Erneut prüfen."
@@ -177,7 +187,7 @@ internal class LocalOriginalMigration(private val context: Context, private val 
         }
     }
 
-    private fun replaceIfCurrent(reference: Reference, replacement: String, copies: List<File>, copiedHash: String?): Boolean {
+    private fun replaceIfCurrent(reference: Reference, replacement: String, copiedHash: String?): Boolean {
         val db = database.openHelper.writableDatabase
         val document = reference.table == "managed_documents"
         val sql = if (document) {
@@ -188,7 +198,7 @@ internal class LocalOriginalMigration(private val context: Context, private val 
         val statement = db.compileStatement(sql)
         statement.bindString(1, replacement)
         if (document) {
-            val file = copies.singleOrNull() ?: return false
+            val file = LocalOriginalPath.resolve(context, replacement)
             val hash = reference.sha256 ?: requireNotNull(copiedHash)
             statement.bindString(2, hash)
             statement.bindLong(3, file.length())
@@ -205,7 +215,7 @@ internal class LocalOriginalMigration(private val context: Context, private val 
 
     private fun isPersistentPrivateFile(path: String): Boolean = runCatching {
         val uri = Uri.parse(path)
-        val file = when (uri.scheme) {
+        val file = if (LocalOriginalPath.isPortable(path)) LocalOriginalPath.resolve(context, path).canonicalFile else when (uri.scheme) {
             null -> File(path)
             "file" -> {
                 require(uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null)
@@ -217,6 +227,13 @@ internal class LocalOriginalMigration(private val context: Context, private val 
         val relative = file.relativeToOrNull(privateRoot)?.invariantSeparatorsPath ?: return false
         relative.substringBefore('/') !in setOf("offline-backup-staging", "backups", "cache", "exports") &&
             file.isFile && file.canRead()
+    }.getOrDefault(false)
+
+    private fun portableValue(raw: String): Boolean = runCatching {
+        if (raw.trimStart().startsWith("[")) {
+            val array = org.json.JSONArray(raw)
+            array.length() > 0 && (0 until array.length()).all { LocalOriginalPath.isPortable(array.getString(it)) }
+        } else raw.split(',').all(LocalOriginalPath::isPortable)
     }.getOrDefault(false)
 
     private fun label(reference: Reference) =

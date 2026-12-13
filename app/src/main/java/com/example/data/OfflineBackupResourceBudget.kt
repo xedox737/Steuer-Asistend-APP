@@ -129,11 +129,14 @@ internal object OfflineBackupResourceBudget {
     }
 
     private fun localFile(path: String): File? = try {
-        val uri = Uri.parse(path)
-        when (uri.scheme) {
-            null -> File(path)
-            "file" -> if (uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null) uri.path?.let(::File) else null
-            else -> null
+        if (LocalOriginalPath.isPortable(path)) LocalOriginalPath.resolveCurrent(path) else {
+            val uri = Uri.parse(path)
+            when (uri.scheme) {
+                null -> File(path)
+                "file" -> if (uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null) uri.path?.let(::File) else null
+                else -> null
+            }
         }
     } catch (_: IOException) { null } catch (_: SecurityException) { null }
+      catch (_: IllegalArgumentException) { null }
 }
