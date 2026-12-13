@@ -54,7 +54,10 @@ class BankPerformanceEmulatorTest : EmulatorTestSupport() {
                 importFileName = "synthetic-performance.csv", importedAt = "2026-10-08T12:00:00Z"
             )
         }
-        val original = File(context.cacheDir, "synthetic-bank-perf-original.pdf")
+        // The performance fixture represents a durable receipt original. A cache path is
+        // intentionally migrated on Activity relaunch and would change the DB snapshot.
+        val original = File(context.filesDir, "managed_documents/synthetic-bank-perf-original.pdf")
+            .also { check(it.parentFile!!.isDirectory || it.parentFile!!.mkdirs()) }
             .apply { writeText("%PDF-1.4\nSynthetic performance fixture\n%%EOF") }
         val originalBytes = original.readBytes()
         runBlocking(Dispatchers.IO) {

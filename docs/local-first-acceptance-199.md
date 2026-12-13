@@ -5,7 +5,12 @@ CI #1508 (`066be41`), #1510 (`61fe623`) und #1511 (`bb587a4`) waren grün.
 CI #1509 (`7a74fd8`) scheiterte an einem veralteten `FileProvider`-Test-Cache; die Testisolierung
 wurde korrigiert und in #1510 erneut erfolgreich geprüft. CI #1512 (`a82ae5c`) meldete eine neue,
 lesende `filesDir`-Referenz der Migration im Speicher-Inventarwächter. Die Sicherungszuordnung
-wurde explizit dokumentiert; der gezielte Wächtertest ist lokal grün. CI #1513 für `fc9a939` läuft.
+wurde explizit dokumentiert; der gezielte Wächtertest ist lokal grün. CI #1513 wurde
+durch den folgenden Push abgebrochen. CI #1514 (`b7fca23`) bestand alle drei JVM-Shards und
+`verify`, aber zwei Bank-Emulatortests verwendeten einen Cachepfad als angeblich dauerhaftes
+Belegoriginal. Die Migration änderte diesen Altpfad beim Activity-Neustart, wodurch der
+unveränderliche Snapshot des Tests abwich. Der synthetische Testbeleg liegt nun im dauerhaften
+Originalspeicher; die Emulatorpflichtprüfung steht für den neuen Commit aus.
 Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.possibleDuplicateCannotPersistChangedOriginal`,
 `Phase10BPortfolioAcceptanceTest.actualImportServiceReadsAppFileProviderAndRestoresFiveFormatMetadataTwice`,
 `UserDocumentExportTest.normalExportIncludesUnreviewedReceiptAndStandaloneDocumentWithoutChangingOriginals`,
@@ -34,7 +39,7 @@ Lokal nach dem Dokumentimport-Fix bestanden: `Phase10BPortfolioAcceptanceTest.po
 | 17 | Fehlerhafte Sicherung ersetzt gültige nicht | `OfflineBackupDestinationTest`, `OfflineBackupArchiveValidatorTest`; **automatisiert belegt**. |
 | 18 | Fehlerhafter Restore erhält Altbestand | `OfflineBackupRestoreInspectorTest`, `OfflineBackupRestoreEmulatorTest`; **automatisiert belegt**, Abbruch am Gerät offen. |
 | 19 | Ältere unterstützte Sicherungen | Vorhandene Restore-Kompatibilitätstests; **repräsentative Altarchive am Gerät offen**. |
-| 20 | Update erhält vorhandene Daten und Originale | `LocalOriginalMigrationTest` prüft alte lokale Beleg-/Dokumentpfade, einen synthetischen `content://`-Provider, Prüfsummen, unveränderte Quellen und Wiederholung. Eine zusätzliche Zuordnung über einen alten Drive-Dateinamen zum eindeutig verknüpften lokalen Dokument vermeidet eine zweite Kopie; **echte Fremdprovider und Drive-only-Altverweise am Gerät offen**. |
+| 20 | Update erhält vorhandene Daten und Originale | `LocalOriginalMigrationTest` prüft alte lokale Beleg-/Dokumentpfade, einen synthetischen `content://`-Provider, Prüfsummen, unveränderte Quellen und Wiederholung. Eine zusätzliche Zuordnung über einen alten Drive-Dateinamen zum eindeutig verknüpften lokalen Dokument vermeidet eine zweite Kopie. Eine ausdrückliche Drive-Aktion ruft fehlende reine Cloud-Originale über vorhandene Downloadwege ab. **Echtes Konto, Fremdprovider und vollständiger Altbestand am Gerät offen.** |
 | 21 | Fehlende Originale benannt und nicht übersprungen | `OfflineBackupResolverTest`, `OfflineBackupServiceTest` prüfen Fehler; **Rettungssicherung mit Unvollständigkeitskennzeichen fehlt**. |
 | 22 | 7 tägliche, 4 wöchentliche, 3 monatliche Generationen | `OfflineBackupRetentionTest`, `OfflineBackupGenerationStoreTest`; **automatisiert belegt**. |
 | 23 | Kein Cache, Archiv oder Schlüssel im Backup | `OfflineBackupFileInventoryTest`, `OfflineBackupCredentialSectionTest`; **automatisiert belegt**. |

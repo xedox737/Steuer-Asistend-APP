@@ -46,6 +46,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
     val controller = remember(viewModel) { viewModel.offlineBackupControllerForUi() }
     val backupState by controller.state.collectAsState()
     val localMigration by viewModel.localOriginalMigration.collectAsState()
+    val driveConnected by viewModel.isDriveConnected.collectAsState()
+    val localRecoveryStatus by viewModel.localOriginalRecoveryStatus.collectAsState()
     var legacyOptions by remember { mutableStateOf(false) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) controller.selectFolder(uri)
@@ -131,6 +133,11 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel) {
                     "${report.unresolved.size} ältere Originalzuordnungen konnten nicht übernommen werden. " +
                         report.unresolved.take(3).joinToString(" "), color = MaterialTheme.colorScheme.error)
             }
+            if (driveConnected) OutlinedButton(onClick = { viewModel.recoverDriveOriginalsLocally() },
+                enabled = !busy && !backupState.busy) {
+                Text("Fehlende Drive-Originale lokal wiederherstellen")
+            }
+            localRecoveryStatus?.let { Text(it, color = SlateGray) }
             OutlinedButton(onClick = { controller.checkIntegrity() },
                 enabled = !busy && !backupState.busy && inspected == null && restoreUri == null) {
                 Text("Datenintegrität prüfen")
