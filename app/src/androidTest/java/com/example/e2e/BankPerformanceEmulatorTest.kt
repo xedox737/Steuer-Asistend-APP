@@ -72,7 +72,7 @@ class BankPerformanceEmulatorTest : EmulatorTestSupport() {
                     unterkategorie = if (rental) "Kaltmiete" else "Reparatur", kontoNr = if (rental) "8100" else "4800",
                     beschreibung = if (rental) "Miete Oktober WE 01" else "Synthetic repair",
                     propertyId = property.propertyId, unitId = unit.unitId, wohneinheit = unit.name,
-                    internalId = "bank-perf-receipt-$index", imageUrl = com.example.data.LocalOriginalPath.store(context, original),
+                    internalId = "bank-perf-receipt-$index", imageUrl = com.example.data.ReceiptOriginalChain.encodePaths(listOf(original.absolutePath)),
                     originalMimeType = "application/pdf", fileSizeBytes = original.length()
                 ))
             }
