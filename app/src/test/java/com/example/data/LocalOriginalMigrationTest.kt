@@ -16,6 +16,32 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class LocalOriginalMigrationTest {
+    @Test fun reportsDriveOnlyOriginalsWithoutChangingTheirReferences() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val receiptId = database.receiptDao().insertReceipt(Receipt(aussteller = "Test", datum = "2026-01-01",
+                uhrzeit = "", bruttobetrag = 1.0, hauptkategorie = "Ausgaben", unterkategorie = "Test",
+                kontoNr = "", beschreibung = "", internalId = "remote-receipt", displayId = "BLG-REMOTE",
+                driveFileId = "remote-file", storedFilename = "scan.pdf", imageUrl = ""))
+            database.managedDocumentDao().upsert(ManagedDocument(documentId = "remote-document", propertyId = "property-1",
+                driveFileId = "remote-document-file", localUri = "", originalFilename = "vertrag.pdf"))
+
+            val report = LocalOriginalMigration(context, database).run()
+
+            assertEquals(0, report.migrated)
+            assertTrue(report.unresolved.toString(), report.unresolved.any {
+                it.contains("BLG-REMOTE") && it.contains("scan.pdf")
+            })
+            assertTrue(report.unresolved.toString(), report.unresolved.any {
+                it.contains("remote-document") && it.contains("vertrag.pdf")
+            })
+            assertEquals("", database.receiptDao().getReceiptById(receiptId.toInt())!!.imageUrl)
+            assertEquals("", database.managedDocumentDao().getById("remote-document")!!.localUri)
+        } finally { database.close() }
+        Unit
+    }
+
     @Test fun resolvesLegacyDriveFilenameFromExactlyLinkedLocalDocument() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()

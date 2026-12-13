@@ -74,7 +74,26 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                 unresolved += label(reference) + ": " + (error.message ?: "Original konnte nicht übernommen werden.")
             }
         }
+        unresolved += missingRemoteOriginals()
         Report(migrated, unresolved)
+    }
+
+    private fun missingRemoteOriginals(): List<String> {
+        val db = database.openHelper.readableDatabase
+        val missing = mutableListOf<String>()
+        db.query("""SELECT documentId, originalFilename FROM managed_documents
+                    WHERE COALESCE(localUri,'')='' AND COALESCE(driveFileId,'')<>'' ORDER BY documentId""").use { cursor ->
+            while (cursor.moveToNext()) missing += "Dokument ${cursor.getString(0)} " +
+                "(${cursor.getString(1).orEmpty().take(100).ifBlank { "Dateiname fehlt" }}): " +
+                "Original liegt nur in Drive. Bitte lokal wiederherstellen."
+        }
+        db.query("""SELECT id, COALESCE(NULLIF(displayId,''), NULLIF(internalId,''), ''), COALESCE(storedFilename,'') FROM receipts
+                    WHERE COALESCE(imageUrl,'')='' AND COALESCE(driveFileId,'')<>'' ORDER BY id""").use { cursor ->
+            while (cursor.moveToNext()) missing += "Beleg ${cursor.getString(1).ifBlank { cursor.getLong(0).toString() }} " +
+                "(${cursor.getString(2).take(100).ifBlank { "Dateiname fehlt" }}): " +
+                "Original liegt nur in Drive. Bitte lokal wiederherstellen."
+        }
+        return missing
     }
 
     private fun collectReferences(): List<Reference> {
