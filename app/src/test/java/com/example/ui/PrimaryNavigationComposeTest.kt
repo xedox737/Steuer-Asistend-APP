@@ -61,10 +61,10 @@ class PrimaryNavigationComposeTest {
             storedTransaction = BankTransaction("primary-transaction", "primary-account", "2026-10-01",
                 amount = 750.0, counterparty = "Primär-Buchung", purpose = "Miete")
             db.bankDao().upsertTransaction(storedTransaction)
-            val file = File(application.filesDir, "primary-document.txt").apply { writeText("Erhaltene Unterlage") }
+            val file = File(application.filesDir, "managed_documents/primary-document.txt").apply { parentFile!!.mkdirs(); writeText("Erhaltene Unterlage") }
             storedDocument = ManagedDocument(documentId = "primary-document", propertyId = propertyId,
                 title = "Primär-Dokument", originalFilename = file.name, storedFilename = file.name,
-                mimeType = "text/plain", localUri = file.absolutePath, ocrText = "Erhaltene Unterlage")
+                mimeType = "text/plain", localUri = com.example.data.LocalOriginalPath.store(application, file), ocrText = "Erhaltene Unterlage")
             db.managedDocumentDao().upsert(storedDocument)
         }
     }

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import com.example.data.LocalOriginalPath
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
@@ -26,6 +27,9 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [DriveConnectionRegressionTest.AuthShadow::class])
 class Phase11ESyncRegressionTest {
+    // Use current persistent originals so startup migration cannot change the comparison snapshot.
+    private fun fixtureFile(name: String) = File(app.filesDir, "managed_documents/$name").apply { parentFile!!.mkdirs() }
+
     @get:Rule val isolation = IsolatedAppDatabaseRule()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val db get() = AppDatabase.getDatabase(app, CoroutineScope(Dispatchers.IO))
@@ -91,7 +95,7 @@ class Phase11ESyncRegressionTest {
             val originalId = "phase11e-original-$i"
             val bytes = byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a) + ByteArray(32) { i.toByte() }
             remote.put(originalId, "synthetic-$i.png", config.receiptsFolderId, mime = "image/png").bytes = bytes
-            val path = if (localBytes) File(app.filesDir,"phase11e-$i.png").apply { writeBytes(bytes) }.absolutePath else ""
+            val path = if (localBytes) LocalOriginalPath.store(app, fixtureFile("phase11e-$i.png").apply { writeBytes(bytes) }) else ""
             val row = Receipt(id = i, internalId = internalId, displayId = "BLG-2026-${i.toString().padStart(6,'0')}",
                 aussteller = "Synthetic vendor $i", datum = "2026-01-01", uhrzeit = "12:00", bruttobetrag = 119.0,
                 hauptkategorie = "Instandhaltung", unterkategorie = "Material", kontoNr = "4800", beschreibung = "Synthetic Phase11E receipt", imageUrl = path,
@@ -188,9 +192,9 @@ class Phase11ESyncRegressionTest {
         }
         val original = repo.getReceiptById(1)!!
         repo.insert(original.copy(aussteller = "Synthetic DATEV continuation edit"))
-        val newFile = File(app.filesDir, "datev-continuation.png").apply { writeBytes(File(original.imageUrl).readBytes() + byteArrayOf(23)) }
+        val newFile = fixtureFile("datev-continuation.png").apply { writeBytes(LocalOriginalPath.resolve(app, original.imageUrl).readBytes() + byteArrayOf(23)) }
         repo.insert(original.copy(id = 23, internalId = "datev-continuation-23", displayId = "BLG-2026-000023",
-            imageUrl = newFile.absolutePath, driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
+            imageUrl = LocalOriginalPath.store(app, newFile), driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
             storedFilename = null, originalMimeType = null, fileSizeBytes = 0, driveRevision = null,
             syncStatus = "PENDING", lastSyncedAt = null, isArchivedToDrive = false))
         val lost = java.util.concurrent.atomic.AtomicBoolean()
@@ -276,11 +280,11 @@ class Phase11ESyncRegressionTest {
         assertFalse(edited.toString(), edited.getBoolean("hasSyncError"))
         assertTrue(JSONObject(remote.entries.getValue(changed.driveMetadataFileId!!).bytes.toString(Charsets.UTF_8))
             .toString().contains(changed.aussteller))
-        val newFile = File(app.filesDir, "synthetic-1403-new.png").apply {
-            writeBytes(File(changed.imageUrl).readBytes() + byteArrayOf(23))
+        val newFile = fixtureFile("synthetic-1403-new.png").apply {
+            writeBytes(LocalOriginalPath.resolve(app, changed.imageUrl).readBytes() + byteArrayOf(23))
         }
         repo.insert(changed.copy(id = 23, internalId = "phase11e-new-1403", displayId = "BLG-2026-000023",
-            imageUrl = newFile.absolutePath, driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
+            imageUrl = LocalOriginalPath.store(app, newFile), driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
             storedFilename = null, originalMimeType = null, fileSizeBytes = 0, driveRevision = null,
             syncStatus = "PENDING", lastSyncedAt = null, isArchivedToDrive = false))
         val created = measure(vm, "drive1403-no-v3-etag-create")
@@ -432,10 +436,10 @@ class Phase11ESyncRegressionTest {
         assertEquals(0, noOp.getInt("originalMediaGets"))
         suspend fun addReceipt(id: Int) {
             val template = repo.getReceiptById(1)!!
-            val file = File(app.filesDir, "synthetic-new-$id.png")
+            val file = fixtureFile("synthetic-new-$id.png")
             file.writeBytes(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a) + ByteArray(256) { id.toByte() })
             repo.insert(template.copy(id = id, internalId = "phase11e-new-$id", displayId = "BLG-2026-${id.toString().padStart(6, '0')}",
-                imageUrl = file.absolutePath, driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
+                imageUrl = LocalOriginalPath.store(app, file), driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
                 storedFilename = null, originalMimeType = null, fileSizeBytes = 0, driveRevision = null,
                 syncStatus = "PENDING", lastSyncedAt = null, isArchivedToDrive = false))
         }
@@ -525,8 +529,8 @@ class Phase11ESyncRegressionTest {
     @Test fun changedOriginalUpdatesSameIdAndThenBecomesNoOp() = runBlocking {
         seedReceipts(1, localBytes = true)
         val before = repo.allReceipts.first().single()
-        val updatedBytes = File(before.imageUrl).readBytes() + byteArrayOf(41, 42, 43)
-        File(before.imageUrl).writeBytes(updatedBytes)
+        val updatedBytes = LocalOriginalPath.resolve(app, before.imageUrl).readBytes() + byteArrayOf(41, 42, 43)
+        LocalOriginalPath.resolve(app, before.imageUrl).writeBytes(updatedBytes)
         remote.requests.clear()
         assertTrue(drive.syncReceiptToDrive(token, config, before))
         val after = repo.allReceipts.first().single()
@@ -545,8 +549,8 @@ class Phase11ESyncRegressionTest {
         seedReceipts(1, localBytes = true)
         val before = repo.allReceipts.first().single()
         val id = requireNotNull(before.driveFileId)
-        val bytes = File(before.imageUrl).readBytes() + byteArrayOf(61, 62)
-        File(before.imageUrl).writeBytes(bytes)
+        val bytes = LocalOriginalPath.resolve(app, before.imageUrl).readBytes() + byteArrayOf(61, 62)
+        LocalOriginalPath.resolve(app, before.imageUrl).writeBytes(bytes)
         val transfers = java.util.concurrent.atomic.AtomicInteger()
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
             val request = chain.request()
@@ -921,9 +925,9 @@ class Phase11ESyncRegressionTest {
         removeOriginalBaseline(3)
         val before = repo.allReceipts.first().associate { it.internalId to it.driveFileId }
         val template = repo.getReceiptById(1)!!
-        val file = File(app.filesDir, "baseline-new-23.png").apply { writeBytes(File(template.imageUrl).readBytes()) }
+        val file = fixtureFile("baseline-new-23.png").apply { writeBytes(LocalOriginalPath.resolve(app, template.imageUrl).readBytes()) }
         repo.insert(template.copy(id = 23, internalId = "synthetic-added-23", displayId = "BLG-2026-000023",
-            imageUrl = file.absolutePath, driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
+            imageUrl = LocalOriginalPath.store(app, file), driveFileId = null, driveMetadataFileId = null, driveFolderId = null,
             storedFilename = null, originalMimeType = null, fileSizeBytes = 0, driveRevision = null,
             syncStatus = "PENDING", lastSyncedAt = null, isArchivedToDrive = false))
         val vm = connectedModel()
@@ -1016,7 +1020,7 @@ class Phase11ESyncRegressionTest {
         val blocked = measure(vm, "duplicate-before-write")
         assertEquals(0, blocked.getInt("filesCreate") + blocked.getInt("filesUpdate"))
         assertTrue(vm.driveSyncReport.value!!.germanText().contains("DUPLICATE_LOCAL_ID"))
-        val originalUri = android.net.Uri.fromFile(File(first.imageUrl))
+        val originalUri = android.net.Uri.fromFile(LocalOriginalPath.resolve(app, first.imageUrl))
         val beforeRepair = remote.requests.size
         val bad = runCatching { vm.separateReceiptOriginals(listOf(first, second), mapOf(1 to originalUri, 2 to originalUri)) }
         assertTrue(bad.isFailure)
@@ -1126,8 +1130,8 @@ class Phase11ESyncRegressionTest {
         val noOp = measure(vm, "uppercase-original-hash")
         assertFalse(noOp.toString(), noOp.getBoolean("hasSyncError"))
         assertEquals(0, noOp.getInt("originalCreates") + noOp.getInt("originalUpdates"))
-        val bytes = File(row.imageUrl).readBytes() + byteArrayOf(71, 72)
-        File(row.imageUrl).writeBytes(bytes)
+        val bytes = LocalOriginalPath.resolve(app, row.imageUrl).readBytes() + byteArrayOf(71, 72)
+        LocalOriginalPath.resolve(app, row.imageUrl).writeBytes(bytes)
         val transfers = java.util.concurrent.atomic.AtomicInteger()
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
             val request = chain.request()
@@ -1491,8 +1495,8 @@ class Phase11ESyncRegressionTest {
         val primary = repo.getAllManagedDocuments().single()
         val primaryBytes = remote.entries.getValue(row.driveFileId!!).bytes.copyOf()
         val otherBytes = primaryBytes.copyOf().also { it[it.lastIndex] = 92 }
-        val otherFile = File(app.filesDir, "synthetic-page-two.png").apply { writeBytes(otherBytes) }
-        val other = primary.copy(documentId = primary.documentId + ":page-two", localUri = otherFile.absolutePath,
+        val otherFile = fixtureFile("synthetic-page-two.png").apply { writeBytes(otherBytes) }
+        val other = primary.copy(documentId = primary.documentId + ":page-two", localUri = LocalOriginalPath.store(app, otherFile),
             driveFileId = "synthetic-page-two", storedFilename = otherFile.name, originalFilename = otherFile.name,
             sha256 = StableDocumentIdentity.sha256(otherBytes), extractedFieldsJson = "{\"_receiptOriginalOrder\":1}")
         remote.put(other.driveFileId!!, other.storedFilename, config.receiptsFolderId, mime = other.mimeType).bytes = otherBytes
@@ -1506,7 +1510,7 @@ class Phase11ESyncRegressionTest {
         val ready = repo.getReceiptById(1)!!.copy(driveRevision = 2)
         db.receiptDao().insertReceipt(ready)
         DrivePendingWrites(app).completedReceiptIndex(ready.driveMetadataFileId!!)
-        if (emptyPrimary) File(primary.localUri).writeBytes(byteArrayOf()) else File(primary.localUri).delete()
+        if (emptyPrimary) LocalOriginalPath.resolve(app, primary.localUri).writeBytes(byteArrayOf()) else LocalOriginalPath.resolve(app, primary.localUri).delete()
         remote.requests.clear()
         assertTrue(drive.syncReceiptToDrive(token, config, ready))
         assertArrayEquals(primaryBytes, remote.entries.getValue(row.driveFileId).bytes)
@@ -1525,11 +1529,11 @@ class Phase11ESyncRegressionTest {
 
     private suspend fun interruptedFirstUpload(unexpectedCloudReceipt: Boolean, beforeMetadata: Boolean = true, localEdit: Boolean = false) {
         val bytes = byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a) + ByteArray(32) { 73 }
-        val file = File(app.filesDir, "synthetic-first-upload.png").apply { writeBytes(bytes) }
+        val file = fixtureFile("synthetic-first-upload.png").apply { writeBytes(bytes) }
         repo.insert(Receipt(id = 1, internalId = "synthetic-first-upload", displayId = "BLG-2026-000001",
             aussteller = "Synthetic first upload", datum = "2026-01-01", uhrzeit = "12:00", bruttobetrag = 119.0,
             hauptkategorie = "Instandhaltung", unterkategorie = "Material", kontoNr = "4800", beschreibung = "Synthetic first upload",
-            imageUrl = file.absolutePath,
+            imageUrl = LocalOriginalPath.store(app, file),
             syncStatus = "PENDING"))
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
             val request = chain.request()
@@ -1599,7 +1603,7 @@ class Phase11ESyncRegressionTest {
     @Test fun newReceiptMetadataPreservesConfirmedPaymentMethodSourceAndConfidence() = runBlocking {
         seedReceipts(1, localBytes = true)
         val initial = repo.allReceipts.first().single()
-        remote.put("synthetic-payment-original", "payment.png", config.receiptsFolderId, mime = "image/png").bytes = File(initial.imageUrl).readBytes()
+        remote.put("synthetic-payment-original", "payment.png", config.receiptsFolderId, mime = "image/png").bytes = LocalOriginalPath.resolve(app, initial.imageUrl).readBytes()
         val payment = initial.copy(id = 2, internalId = "synthetic-payment-receipt", displayId = "BLG-2026-000002",
             driveFileId = "synthetic-payment-original", driveMetadataFileId = null, driveRevision = null,
             zahlungsart = "Überweisung", zahlungsartQuelle = "MANUELL", zahlungsartConfidence = 1.0)
@@ -1617,7 +1621,7 @@ class Phase11ESyncRegressionTest {
         val template = repo.allReceipts.first().single()
         val originalId = "synthetic-metadata-restart-original"
         val original = remote.put(originalId, "metadata-restart.png", config.receiptsFolderId, mime = "image/png")
-        original.bytes = File(template.imageUrl).readBytes()
+        original.bytes = LocalOriginalPath.resolve(app, template.imageUrl).readBytes()
         val row = template.copy(id = 2, internalId = "synthetic-metadata-restart", displayId = "BLG-2026-000002",
             driveFileId = originalId, storedFilename = original.name, driveMetadataFileId = null,
             driveRevision = null, syncStatus = "PENDING", isArchivedToDrive = false)
@@ -1696,13 +1700,13 @@ class Phase11ESyncRegressionTest {
         val property = requireNotNull(repo.getPropertyMetadata())
         val id = "synthetic-document-binding"
         val type = ManagedDocumentType.RECHNUNG
-        val file = File(app.filesDir, "synthetic-binding.png").apply {
+        val file = fixtureFile("synthetic-binding.png").apply {
             writeBytes(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a) + ByteArray(64) { 23 })
         }
         repo.upsertManagedDocument(ManagedDocument(documentId = id, propertyId = property.propertyId, documentType = type.name,
             documentDate = "2026-10-31", title = "Before local edit",
             storedFilename = DocumentFilenameGenerator.document(type, "2026-10-31", "Before local edit", "png", id),
-            originalFilename = file.name, mimeType = "image/png", localUri = file.absolutePath,
+            originalFilename = file.name, mimeType = "image/png", localUri = LocalOriginalPath.store(app, file),
             sha256 = StableDocumentIdentity.sha256(file.readBytes()), fileSizeBytes = file.length(),
             createdAt = "2026-10-30T00:00:00Z", updatedAt = "2026-10-31T00:00:00Z"))
         val vm = connectedModel()
@@ -1764,12 +1768,12 @@ class Phase11ESyncRegressionTest {
         val id = "synthetic-standalone-noop"
         val type = ManagedDocumentType.SONSTIGES
         val filename = DocumentFilenameGenerator.document(type, "2026-10-31", "Synthetic document", "png", id)
-        val file = File(app.filesDir, "synthetic-standalone.png").apply {
+        val file = fixtureFile("synthetic-standalone.png").apply {
             writeBytes(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a) + ByteArray(64) { 7 })
         }
         val document = ManagedDocument(documentId = id, propertyId = property.propertyId, documentType = type.name,
             documentDate = "2026-10-31", title = "Synthetic document", storedFilename = filename,
-            originalFilename = file.name, mimeType = "image/png", localUri = file.absolutePath,
+            originalFilename = file.name, mimeType = "image/png", localUri = LocalOriginalPath.store(app, file),
             sha256 = StableDocumentIdentity.sha256(file.readBytes()), fileSizeBytes = file.length(),
             createdAt = "2026-10-30T00:00:00Z", updatedAt = "2026-10-31T00:00:00Z", ocrText = "Synthetic reviewed content")
         repo.upsertManagedDocument(document)
@@ -1798,8 +1802,8 @@ class Phase11ESyncRegressionTest {
         }.addInterceptor(remote).build())
         val before = repo.allReceipts.first().single()
         assertTrue(GoogleDriveClient.withSyncReadProof(token) { drive.syncReceiptToDrive(token, config, before) })
-        val bytes = File(before.imageUrl).readBytes() + byteArrayOf(31, 32)
-        File(before.imageUrl).writeBytes(bytes)
+        val bytes = LocalOriginalPath.resolve(app, before.imageUrl).readBytes() + byteArrayOf(31, 32)
+        LocalOriginalPath.resolve(app, before.imageUrl).writeBytes(bytes)
         assertTrue(GoogleDriveClient.withSyncReadProof(token) { drive.syncReceiptToDrive(token, config, repo.allReceipts.first().single()) })
         val after = repo.allReceipts.first().single()
         assertEquals(before.driveFileId, after.driveFileId)
@@ -1835,9 +1839,9 @@ class Phase11ESyncRegressionTest {
             receiptInternalId = "synthetic-historical-receipt", driveFileId = original.id, driveFolderId = original.parent,
             storedFilename = original.name, mimeType = original.mime, sha256 = hash, fileSizeBytes = bytes.size.toLong())
         repo.upsertManagedDocument(old)
-        val local = File(app.filesDir, "synthetic-shared-local.png").apply { writeBytes(bytes) }
+        val local = fixtureFile("synthetic-shared-local.png").apply { writeBytes(bytes) }
         val incoming = ManagedDocument(documentId = "synthetic-shared-new", propertyId = property.propertyId,
-            storedFilename = "new.png", mimeType = "image/png", sha256 = hash, fileSizeBytes = bytes.size.toLong(), localUri = local.absolutePath)
+            storedFilename = "new.png", mimeType = "image/png", sha256 = hash, fileSizeBytes = bytes.size.toLong(), localUri = LocalOriginalPath.store(app, local))
         repo.upsertManagedDocument(incoming)
         assertTrue(GoogleDriveClient.withSyncReadProof(token) { drive.syncManagedDocumentToDrive(token, config, incoming.documentId) })
         assertEquals(original.id, repo.getManagedDocument(incoming.documentId)!!.driveFileId)
@@ -1857,9 +1861,9 @@ class Phase11ESyncRegressionTest {
             receiptInternalId = "synthetic-deleted-receipt", driveFileId = "synthetic-missing-history-original",
             driveFolderId = config.receiptsFolderId, sha256 = hash, fileSizeBytes = bytes.size.toLong())
         repo.upsertManagedDocument(old)
-        val local = File(app.filesDir, "synthetic-new-copy.png").apply { writeBytes(bytes) }
+        val local = fixtureFile("synthetic-new-copy.png").apply { writeBytes(bytes) }
         val incoming = ManagedDocument(documentId = "synthetic-new-copy", propertyId = property.propertyId,
-            storedFilename = "new-copy.png", mimeType = "image/png", sha256 = hash, fileSizeBytes = bytes.size.toLong(), localUri = local.absolutePath)
+            storedFilename = "new-copy.png", mimeType = "image/png", sha256 = hash, fileSizeBytes = bytes.size.toLong(), localUri = LocalOriginalPath.store(app, local))
         repo.upsertManagedDocument(incoming)
         try {
             GoogleDriveClient.withSyncReadProof(token) { drive.syncManagedDocumentToDrive(token, config, incoming.documentId) }

@@ -36,6 +36,9 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [DriveConnectionRegressionTest.AuthShadow::class])
 class DriveDocumentIndexRegressionTest {
+    // Use current persistent originals so startup migration cannot change the comparison snapshot.
+    private fun fixtureFile(name: String) = File(app.filesDir, "managed_documents/$name").apply { parentFile!!.mkdirs() }
+
     @get:Rule val isolation = IsolatedAppDatabaseRule()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private val db get() = AppDatabase.getDatabase(app, CoroutineScope(Dispatchers.IO))
@@ -599,10 +602,10 @@ class DriveDocumentIndexRegressionTest {
         val receipt = repo.getReceiptById(22)!!
         val original = repo.getManagedDocument("receipt:${receipt.internalId}")!!
         val replacement = remote.entries.getValue(original.driveFileId!!).bytes + byteArrayOf(73)
-        val local = File(app.filesDir, "synthetic-cold-original-replacement.png").apply { writeBytes(replacement) }
+        val local = fixtureFile("synthetic-cold-original-replacement.png").apply { writeBytes(replacement) }
         File(app.noBackupFilesDir, "drive-pending-writes").deleteRecursively()
         remote.omitV3Etags = true
-        repo.insert(receipt.copy(imageUrl = local.absolutePath))
+        repo.insert(receipt.copy(imageUrl = LocalOriginalPath.store(app, local)))
         assertEquals(original.sha256, repo.getManagedDocument(original.documentId)!!.sha256)
         assertEquals(original.updatedAt, repo.getManagedDocument(original.documentId)!!.updatedAt)
         return Triple(vm, original, replacement)
@@ -704,7 +707,7 @@ class DriveDocumentIndexRegressionTest {
         assertOriginalInBothManifests(original, replacement)
         val ids = remote.entries.keys.toSet()
         val second = replacement + byteArrayOf(74)
-        File(app.filesDir, "synthetic-cold-original-replacement.png").writeBytes(second)
+        fixtureFile("synthetic-cold-original-replacement.png").writeBytes(second)
         forgetJsonBaselinesOnly()
         GoogleDriveClient.clearFolderCache()
         val restarted = connectedModel()
@@ -740,7 +743,7 @@ class DriveDocumentIndexRegressionTest {
         assertArrayEquals(oldSupplemental, supplemental.bytes)
         val ids = remote.entries.keys.toSet()
         val second = replacement + byteArrayOf(75)
-        File(app.filesDir, "synthetic-cold-original-replacement.png").writeBytes(second)
+        fixtureFile("synthetic-cold-original-replacement.png").writeBytes(second)
         // Keep the interrupted own-write facts, while requiring each old manifest to be proved.
         forgetJsonBaselinesOnly()
         transport.set(null, OkHttpClient.Builder().addInterceptor(remote).build())
@@ -782,7 +785,7 @@ class DriveDocumentIndexRegressionTest {
         val otherOriginals = remote.entries.values.filter { it.mime == "image/png" && it.id != original.driveFileId }
             .associate { it.id to it.bytes.copyOf() }
         val secondReplacement = firstReplacement + byteArrayOf(78)
-        File(app.filesDir, "synthetic-cold-original-replacement.png").writeBytes(secondReplacement)
+        fixtureFile("synthetic-cold-original-replacement.png").writeBytes(secondReplacement)
         forgetJsonBaselinesOnly()
         val secondInterrupted = java.util.concurrent.atomic.AtomicBoolean()
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
@@ -861,7 +864,7 @@ class DriveDocumentIndexRegressionTest {
         val otherOriginals = remote.entries.values.filter { it.mime == "image/png" && it.id != original.driveFileId }
             .associate { it.id to it.bytes.copyOf() }
         val secondReplacement = firstReplacement + byteArrayOf(79)
-        File(app.filesDir, "synthetic-cold-original-replacement.png").writeBytes(secondReplacement)
+        fixtureFile("synthetic-cold-original-replacement.png").writeBytes(secondReplacement)
         val secondInterrupted = java.util.concurrent.atomic.AtomicBoolean()
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
             val request = chain.request()
@@ -911,7 +914,7 @@ class DriveDocumentIndexRegressionTest {
         val metadata = remote.entries.getValue(receipt.driveMetadataFileId!!)
         val secondReplacement = firstReplacement + byteArrayOf(80)
         val authoritativeLocalPath = ReceiptOriginalChain.paths(receipt.imageUrl).single()
-        assertEquals(File(app.filesDir, "synthetic-cold-original-replacement.png").absolutePath, authoritativeLocalPath)
+        assertEquals(fixtureFile("synthetic-cold-original-replacement.png").absolutePath, authoritativeLocalPath)
         File(authoritativeLocalPath).writeBytes(secondReplacement)
         val interrupted = java.util.concurrent.atomic.AtomicBoolean()
         transport.set(null, OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor { chain ->
@@ -1031,11 +1034,11 @@ class DriveDocumentIndexRegressionTest {
         val property = repo.getPropertyMetadata()!!
         val id = "synthetic-standalone-cold-index"
         val type = ManagedDocumentType.SONSTIGES
-        val file = File(app.filesDir, "synthetic-standalone-cold-index.png").apply { writeBytes(originalBytes(25)) }
+        val file = fixtureFile("synthetic-standalone-cold-index.png").apply { writeBytes(originalBytes(25)) }
         val document = ManagedDocument(documentId = id, propertyId = property.propertyId, documentType = type.name,
             documentDate = "2026-01-01", title = "Synthetic standalone document", originalFilename = file.name,
             storedFilename = DocumentFilenameGenerator.document(type, "2026-01-01", "Synthetic standalone document", "png", id),
-            mimeType = "image/png", localUri = file.absolutePath, sha256 = StableDocumentIdentity.sha256(file.readBytes()),
+            mimeType = "image/png", localUri = LocalOriginalPath.store(app, file), sha256 = StableDocumentIdentity.sha256(file.readBytes()),
             fileSizeBytes = file.length(), createdAt = "2026-01-01T00:00:00Z", updatedAt = "2026-01-01T00:00:00Z")
         repo.upsertManagedDocument(document)
         assertTrue(GoogleDriveClient.withCreateRecovery(app) { drive.syncManagedDocumentToDrive(token, config, id) })
