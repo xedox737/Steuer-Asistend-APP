@@ -40,11 +40,11 @@ internal class OfflineBackupController(private val context: Context, private val
     private val restoreAction: suspend (Context, AppDatabase, OfflineBackupRestoreInspector.Prepared, Boolean, suspend () -> Unit) -> OfflineRestoreCoordinator.Result =
         { ctx, db, prepared, credentials, refresh -> OfflineRestoreCoordinator.restore(ctx, db, prepared, credentials, refresh) },
     private val destination: (Uri) -> OfflineBackupDestination = { OfflineBackupDestination(context, it) }) {
-    enum class Operation { LOADING, CHECKING, PASSWORD, FOLDER, OPTIONS, SAVING, RESTORING }
+    enum class Operation { LOADING, CLOUD, CHECKING, PASSWORD, FOLDER, OPTIONS, SAVING, RESTORING }
     data class State(val loaded: Boolean = false, val operation: Operation? = null,
         val config: OfflineBackupSettings.Config = OfflineBackupSettings.Config(), val generationId: String? = null,
-        val integrityReport: String? = null, val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
-        val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
+        val inventory: BackupInventory? = null, val integrityReport: String? = null, val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
+        val operationFailed: Boolean = false, val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
         val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
         val history: OfflineBackupHistory.History? = null, val historyProblem: String? = null,
         val lastSuccessTargetLabel: String? = null,
@@ -71,7 +71,37 @@ internal class OfflineBackupController(private val context: Context, private val
     fun reload(): Job? = perform(Operation.LOADING) { refresh() }
     private val integrityFile = android.util.AtomicFile(java.io.File(java.io.File(context.noBackupFilesDir, "offline-backup-state").apply { mkdirs() }, "local-integrity.txt"))
 
+    suspend fun inventory(deep: Boolean = false) = readBackupInventory(context, database, deep)
+
+    fun configureCloud(key: String, rule: OfflineBackupSchedule.Rule?) = perform(Operation.OPTIONS) {
+        com.example.data.CloudArchivePlan.configure(context, key, rule)
+    }
+
+    fun saveCloud(key: String, target: suspend () -> OfflineBackupArchiveEngine.Target?) = perform(Operation.CLOUD) {
+        mutable.update { it.copy(driveStatus = "Archiv wird vorbereitet …") }
+        try {
+            val remote = requireNotNull(target())
+            val result = engine.publishCloud(remote, false) { stage ->
+                mutable.update { it.copy(driveStatus = when (stage) {
+                    OfflineBackupArchiveEngine.Stage.WRITING -> "Archiv wird übertragen …"
+                    OfflineBackupArchiveEngine.Stage.VERIFYING -> "Upload wird geprüft …"
+                    OfflineBackupArchiveEngine.Stage.FINALIZING -> "Upload wird abgeschlossen …"
+                }) }
+            }
+            com.example.data.CloudArchivePlan.result(context, key, result)
+            mutable.update { it.copy(lastDrivePublished = result, driveStatus = "Cloud-Sicherung geprüft.") }
+        } catch (cancelled: CancellationException) {
+            mutable.update { it.copy(driveStatus = "Cloud-Sicherung abgebrochen.") }
+            throw cancelled
+        } catch (error: Exception) {
+            mutable.update { it.copy(driveStatus = "Cloud-Sicherung fehlgeschlagen. Verbindung und Datenbestand prüfen.") }
+            com.example.data.CloudArchivePlan.result(context, key, null)
+            if (error is OfflineBackupValidationException) throw error
+        }
+    }
+
     fun checkIntegrity(): Job? = perform(Operation.CHECKING) {
+        val checked = inventory(true)
         val message = try {
             OfflineBackupSnapshot.capture(context, database).use { snapshot ->
                 val rows = snapshot.summary.rowCounts
@@ -90,7 +120,7 @@ internal class OfflineBackupController(private val context: Context, private val
         }
         val report = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
             .format(java.time.LocalDateTime.now()) + "\n" + message
-        mutable.update { it.copy(integrityReport = report) }
+        mutable.update { it.copy(integrityReport = report, inventory = checked) }
         val output = integrityFile.startWrite()
         try {
             output.write(report.toByteArray(Charsets.UTF_8))
@@ -227,7 +257,7 @@ internal class OfflineBackupController(private val context: Context, private val
         val previousReport = try { integrityFile.openRead().bufferedReader().use { it.readText() } }
             catch (_: java.io.FileNotFoundException) { null }
         mutable.update { it.copy(loaded = true, integrityReport = previousReport, config = config, generationId = id, keyProblem = keyProblem,
-            folderReady = ready, folderLabel = label, status = keyProblem ?: folderProblem ?: it.status) }
+            folderReady = ready, folderLabel = label, operationFailed = keyProblem != null || folderProblem != null, status = keyProblem ?: folderProblem ?: it.status) }
         try {
             val schedule = OfflineBackupScheduleStore(context).load()
             mutable.update { it.copy(schedule = schedule, scheduleProblem = null) }
@@ -253,15 +283,15 @@ internal class OfflineBackupController(private val context: Context, private val
         if (current?.isActive == true || mutable.value.busy) return@synchronized null
         val previousPublication = mutable.value.lastPublished
         mutable.update {
-            if (operation == Operation.SAVING) it.copy(operation = operation, status = null, driveStatus = null)
-            else it.copy(operation = operation, status = null)
+            if (operation == Operation.SAVING) it.copy(operation = operation, operationFailed = false, status = null, driveStatus = null)
+            else it.copy(operation = operation, operationFailed = false, status = null)
         }
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try { block() }
             catch (error: CancellationException) { mutable.update { it.copy(status = if (operation == Operation.SAVING && it.lastPublished !== previousPublication) it.status else if (operation == Operation.RESTORING)
                 "Wiederherstellung abgebrochen. Der Bestand wird gegebenenfalls wiederhergestellt." else "Vorgang abgebrochen. Bisherige Sicherungen bleiben unverändert.") }; throw error }
-            catch (error: OfflineBackupValidationException) { mutable.update { it.copy(status = error.message) } }
-            catch (_: Exception) { mutable.update { it.copy(status = if (operation == Operation.RESTORING)
+            catch (error: OfflineBackupValidationException) { mutable.update { it.copy(operationFailed = true, status = error.message) } }
+            catch (_: Exception) { mutable.update { it.copy(operationFailed = true, status = if (operation == Operation.RESTORING)
                 "Die Wiederherstellung konnte nicht abgeschlossen werden. Bitte den angezeigten Wiederanlauf beachten." else "Der Sicherungsvorgang konnte nicht abgeschlossen werden. Bitte Ordner, Speicher und Einstellungen prüfen.") } }
             finally {
                 if (operation == Operation.SAVING || operation == Operation.RESTORING) refreshHistory()

@@ -67,6 +67,19 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
             if (!delivered) pending?.close()
         }
     }
+    /** A remote-only publication must never advance local history or retention. */
+    suspend fun publishCloud(target: Target, scheduled: Boolean,
+        progress: (Stage) -> Unit = {}): Published = withContext(Dispatchers.IO) {
+        target.preflight()
+        OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
+            val trigger = if (scheduled) OfflineBackupCredentialSection.Trigger.SCHEDULED
+                else OfflineBackupCredentialSection.Trigger.MANUAL
+            prepareHeld(generation, OfflineBackupCredentialSection.Consent(), trigger, {}, target).use {
+                target.publish(it, generation, progress)
+            }
+        }
+    }
+
     suspend fun publish(destination: Target,
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
