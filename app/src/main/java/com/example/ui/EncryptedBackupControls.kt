@@ -129,7 +129,7 @@ internal fun RecoveryPasswordDialog(change: Boolean, onDismiss: () -> Unit, onCo
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     val valid = password.length in 16..1024 && password == confirmation
-    AlertDialog(onDismissRequest = onDismiss,
+    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = onDismiss,
         title = { Text(if (change) "Wiederherstellungspasswort ändern" else "Wiederherstellungspasswort einrichten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

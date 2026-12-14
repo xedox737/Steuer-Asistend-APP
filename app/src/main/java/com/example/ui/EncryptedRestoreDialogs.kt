@@ -27,7 +27,7 @@ import java.time.format.FormatStyle
 @Composable
 internal fun EncryptedRestorePasswordDialog(onDismiss: () -> Unit, onConfirm: (CharArray) -> Unit) {
     var password by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Sicherung entschlüsseln") }, text = {
+    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = onDismiss, title = { Text("Sicherung entschlüsseln") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Bitte das Wiederherstellungspasswort dieser Sicherung eingeben. Der aktuelle Bestand wird bei der Prüfung nicht verändert.")
             OutlinedTextField(value = password, onValueChange = { password = it }, singleLine = true,
@@ -54,7 +54,7 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
             .format(Instant.parse(preview.archiveInfo.createdAt))
     }
-    AlertDialog(onDismissRequest = onClose, modifier = Modifier.testTag("offline_restore_preview"),
+    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = onClose, modifier = Modifier.testTag("offline_restore_preview"),
         title = { Text(if (preview.missing.isEmpty()) "Vollsicherung geprüft" else "Unvollständige Rettungssicherung") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Erstellt: $created")
@@ -73,7 +73,7 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
             }
         }, confirmButton = { Button(onClick = { includeCredentials = false; confirmation = true }, modifier = Modifier.testTag("offline_restore_replace")) { Text(if (preview.missing.isEmpty()) "Vollständig wiederherstellen" else "Rettungsdaten übernehmen") } },
         dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("offline_restore_preview_close")) { Text("Schließen") } })
-    if (confirmation) AlertDialog(onDismissRequest = { confirmation = false },
+    if (confirmation) AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = { confirmation = false },
         modifier = Modifier.testTag("offline_restore_replace_confirmation"),
         title = { Text("Aktuellen Bestand ersetzen?") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

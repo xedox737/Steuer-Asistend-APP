@@ -87,7 +87,7 @@ internal fun BackupScheduleControls(
     val warning = warningDays.toIntOrNull()?.takeIf { it in 1..90 }
     val parsed = time.takeIf { it.matches(Regex("[0-9]{2}:[0-9]{2}")) }
         ?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-    AlertDialog(
+    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
         onDismissRequest = { editing = false },
         title = { Text(if (cloud == null) "Lokaler Zeitplan" else "Drive-Zeitplan") },
         text = {

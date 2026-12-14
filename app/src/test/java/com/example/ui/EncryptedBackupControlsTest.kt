@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -35,7 +34,7 @@ class EncryptedBackupControlsTest {
     private var cancelCalls = 0
 
     private fun show() = ui.setContent {
-        MaterialTheme {
+        com.example.ui.theme.MyApplicationTheme {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 EncryptedBackupControls(state, onFolder = { folderCalls++ },
                     onConfigure = { password, confirmation, change -> configured = Triple(password, confirmation, change) },
@@ -119,7 +118,7 @@ class EncryptedBackupControlsTest {
     @Test @Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
     fun scheduleAtLargeFontAndNarrowWidth() {
         ui.setContent {
-            MaterialTheme {
+            com.example.ui.theme.MyApplicationTheme {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.4f)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -157,7 +156,7 @@ class EncryptedBackupControlsTest {
         val restore = OfflineBackupHistory.Event(id(), OfflineBackupHistory.Kind.RESTORE, OfflineBackupHistory.Outcome.ROLLED_BACK, 1_700_000_002_000)
         state = state.copy(history = OfflineBackupHistory.History(listOf(success, failed, restore), failed, success, null, restore),
             lastSuccessTargetLabel = "Sicherung.immopilot")
-        ui.setContent { MaterialTheme { Column { BackupHistorySummary(state) } } }
+        ui.setContent { com.example.ui.theme.MyApplicationTheme { Column { BackupHistorySummary(state) } } }
         node("history_success").assertTextContains("Letzte geprüfte Vollsicherung", substring = true)
         node("history_attempt").assertTextContains("fehlgeschlagen: Speicher- oder Schreibfehler", substring = true)
         node("history_restore").assertTextContains("zurückgesetzt", substring = true)

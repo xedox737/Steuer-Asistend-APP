@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -84,7 +83,7 @@ class OfflineBackupPickerComposeTest {
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = picker }
         ui.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                MaterialTheme { Column(Modifier.verticalScroll(rememberScrollState())) { OfflineBackupCard(model) } }
+                com.example.ui.theme.MyApplicationTheme { Column(Modifier.verticalScroll(rememberScrollState())) { OfflineBackupCard(model) } }
             }
         }
         ui.waitUntil(10_000) { model.offlineBackupControllerForUi().state.value.loaded }
@@ -301,7 +300,7 @@ class EncryptedRestoreConfirmationComposeTest {
         val preview = com.example.data.OfflineBackupRestoreInspector.Preview("synthetic",
             com.example.data.OfflineBackupArchiveInfo("2026-11-18T00:00:00Z", 1, "test"),
             emptyMap(), 0, 0, setOf(com.example.data.OfflineBackupCredentialSection.Provider.GEMINI))
-        ui.setContent { MaterialTheme { EncryptedRestorePreviewDialog(preview, {}, { selected = it; true }) } }
+        ui.setContent { com.example.ui.theme.MyApplicationTheme { EncryptedRestorePreviewDialog(preview, {}, { selected = it; true }) } }
         ui.onNodeWithTag("offline_restore_replace").performClick()
         ui.onNodeWithTag("offline_restore_include_credentials").assertIsOff()
         ui.onNodeWithTag("offline_restore_replace_confirm").performClick()
