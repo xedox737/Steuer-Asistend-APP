@@ -78,6 +78,29 @@ class OfflineRestoreFilePlanTest {
         assertFalse(plan.items[0].destination.exists())
     }
 
+    @Test fun unreferencedReceiptAndManagedCopyKeepSeparateDestinations() = runBlocking<Unit> {
+        val paths = listOf("files/managed_documents/${UUID.randomUUID()}.jpg", "files/receipt_page_1797284492870_0.jpg")
+        val payload = manifest().payloads.first()
+        val archive = manifest().copy(aliases = emptyMap(), payloads = listOf(payload), versions = paths.map {
+            OfflineBackupManifest.Version(it, it, OfflineBackupFileInventory.Kind.ORIGINAL, payload.entry)
+        })
+        val plan = OfflineRestoreFilePlan.prepare(context, id, archive)
+        val staging = UUID.randomUUID().toString()
+        OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
+            val saved = OfflineRestoreFilePlanStore.capture(context, token, staging, plan)
+            val read = OfflineRestoreFilePlanStore.verify(context, id, staging, saved.bytes, saved.sha256)
+            assertEquals(plan, read)
+            assertEquals(2, read.items.map { it.destination }.distinct().size)
+            assertTrue(read.aliases.isEmpty())
+            saved.file.appendText(" ")
+            val error = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
+                OfflineRestoreFilePlanStore.verify(context, id, staging, saved.bytes, saved.sha256)
+            } }
+            assertTrue(error.message.orEmpty().contains("Größe"))
+            assertFalse(error.message.orEmpty().contains("gesperrt"))
+        }
+    }
+
     @Test fun durablePlanSurvivesCreatedDestinationsAndRejectsChanges() = runBlocking<Unit> {
         val stagingId = UUID.randomUUID().toString()
         val plan = OfflineRestoreFilePlan.prepare(context, id, manifest())

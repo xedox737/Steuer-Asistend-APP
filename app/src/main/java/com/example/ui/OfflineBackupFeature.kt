@@ -302,6 +302,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                             else -> "Prüfung abgeschlossen"
                         }, !failed && report != null, failed)
                         report?.let { Text("Geprüft am ${it.lineSequence().first()}", color = SlateGray) }
+                        report?.lineSequence()?.firstOrNull { it.startsWith("Originaldateien ohne direkten Verweis: ") }
+                            ?.let { Text("$it Diese Dateien sind vorhanden. Bitte nicht löschen. Die Dateinamen stehen unter „Technische Details“.") }
                         problems.forEach { issue ->
                             androidx.compose.material3.HorizontalDivider(color = BorderColor)
                             Text(issue.name, color = DarkNavy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)

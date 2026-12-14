@@ -29,6 +29,7 @@ internal object OfflineRestoreFilePlanStore {
 
     suspend fun capture(context: Context, token: OfflineBackupCoordinator.Maintenance, stagingId: String,
         plan: OfflineRestoreFilePlan.Plan): Snapshot {
+        var step = "Zuordnung prüfen"
         var owned: File? = null; var delivered = false
         try {
             val result = withContext(Dispatchers.IO) {
@@ -39,12 +40,16 @@ internal object OfflineRestoreFilePlanStore {
                     require(entriesByDestination.size == plan.items.size)
                     val aliasEntries = plan.aliases.mapValues { (_, path) -> entriesByDestination.getValue(path) }
                     require(rebuild(context, plan.operationId, plan.items.map { it.version to it.payload }, aliasEntries, true) == plan)
+                    step = "Planordner öffnen"
                     val directory = File(context.noBackupFilesDir, "offline-backup-state")
                     require(directory.isDirectory || directory.mkdirs())
-                    require(directory.usableSpace > OfflineBackupResourceBudget.RESERVE_BYTES)
+                    if (directory.usableSpace <= OfflineBackupResourceBudget.RESERVE_BYTES)
+                        invalid("Zu wenig freier Gerätespeicher")
+                    step = "Plandatei anlegen"
                     val file = File(directory, "file-plan-$stagingId.json")
                     require(file.absoluteFile == file.canonicalFile && file.createNewFile()); owned = file
                     var bytes = 0L; val digest = MessageDigest.getInstance("SHA-256"); val cancellation = currentCoroutineContext()
+                    step = "Dateiplan schreiben"
                     FileOutputStream(file).use { stream ->
                         val bounded = object : OutputStream() {
                             override fun write(value: Int) { require(bytes < MAX_BYTES); stream.write(value); digest.update(value.toByte()); bytes++ }
@@ -70,8 +75,10 @@ internal object OfflineRestoreFilePlanStore {
                         }
                         writer.endObject().endObject(); writer.flush(); stream.fd.sync()
                     }
+                    step = "Dateiplan gegenlesen"
                     val hash = hex(digest.digest())
                     val checked = read(context, plan.operationId, stagingId, bytes, hash, true)
+                    step = "Dateizuordnungen vergleichen"
                     require(checked == plan)
                     Snapshot(stagingId, plan.operationId, file, bytes, hash)
                 }
@@ -79,13 +86,13 @@ internal object OfflineRestoreFilePlanStore {
             delivered = true; return result
         } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: OfflineBackupValidationException) { throw error }
-        catch (_: IOException) { invalid() }
-        catch (_: IllegalArgumentException) { invalid() }
-        catch (_: IllegalStateException) { invalid() }
-        catch (_: NoSuchElementException) { invalid() }
-        catch (_: SecurityException) { invalid() }
+        catch (_: IOException) { invalid(step) }
+        catch (_: IllegalArgumentException) { invalid(step) }
+        catch (_: IllegalStateException) { invalid(step) }
+        catch (_: NoSuchElementException) { invalid(step) }
+        catch (_: SecurityException) { invalid(step) }
         finally { if (!delivered) withContext(NonCancellable + Dispatchers.IO) {
-            owned?.let { if (it.exists() && !it.delete()) invalid() }
+            owned?.let { if (it.exists() && !it.delete()) invalid("Plandatei aufräumen") }
         } }
     }
 
@@ -124,15 +131,15 @@ internal object OfflineRestoreFilePlanStore {
         requireUnused: Boolean): OfflineRestoreFilePlan.Plan {
         uuid(operationId); uuid(stagingId); require(size in 1..MAX_BYTES && shaPattern.matches(hash))
         val file = File(context.noBackupFilesDir, "offline-backup-state/file-plan-$stagingId.json")
-        require(file.absoluteFile == file.canonicalFile && file.isFile && file.canRead() && file.length() == size)
+        if (!(file.absoluteFile == file.canonicalFile && file.isFile && file.canRead() && file.length() == size)) invalid("Plandatei fehlt, ist unlesbar oder hat eine unerwartete Größe")
         val digest = MessageDigest.getInstance("SHA-256"); var total = 0L
         FileInputStream(file).use { input -> val buffer = ByteArray(8192); while (true) {
             currentCoroutineContext().ensureActive(); val count = input.read(buffer); if (count < 0) break
             require(count.toLong() <= size - total); digest.update(buffer, 0, count); total += count
         } }
-        require(total == size && file.length() == size && hex(digest.digest()) == hash)
+        if (!(total == size && file.length() == size && hex(digest.digest()) == hash)) invalid("Prüfsumme vor dem Lesen")
         val runtime = Runtime.getRuntime(); val available = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()
-        require(size <= (available - 16L * 1024 * 1024) / 4)
+        if (size > (available - 16L * 1024 * 1024) / 4) invalid("Zu wenig freier Arbeitsspeicher")
         val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
         val items = mutableListOf<Pair<OfflineBackupManifest.Version, OfflineBackupManifest.Reference>>()
         val aliases = linkedMapOf<String, String>()
@@ -169,7 +176,7 @@ internal object OfflineRestoreFilePlanStore {
             currentCoroutineContext().ensureActive(); val count = input.read(buffer); if (count < 0) break
             require(count.toLong() <= size - rereadBytes); reread.update(buffer, 0, count); rereadBytes += count
         } }
-        require(rereadBytes == size && file.length() == size && hex(reread.digest()) == hash)
+        if (!(rereadBytes == size && file.length() == size && hex(reread.digest()) == hash)) invalid("Prüfsumme nach dem Lesen")
         return rebuild(context, operationId, items, aliases, requireUnused)
     }
     private fun rebuild(context: Context, operationId: String,
@@ -184,5 +191,10 @@ internal object OfflineRestoreFilePlanStore {
     }
     private fun uuid(value: String) { require(UUID.fromString(value).toString() == value) }
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
-    private fun invalid(): Nothing = throw OfflineBackupValidationException("Der private Restore-Dateiplan ist ungültig oder unvollständig. Der Bestand bleibt gesperrt.")
+    private fun invalid(step: String = "Dateiplan prüfen"): Nothing {
+        val hint = if (OfflineBackupCoordinator.shared.restorePending.value)
+            "Der Bestand ist gesperrt. Bitte die App neu starten und den Wiederanlauf beachten."
+        else "Bitte die vorhandenen Dateien und Sicherungen aufbewahren."
+        throw OfflineBackupValidationException("Wiederherstellung angehalten. Dateiplan – $step. $hint")
+    }
 }
