@@ -1,5 +1,6 @@
 package com.example.ui
 
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -137,8 +138,12 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithText("1 Immobilien · 1 Belege").assertExists()
         ui.onNodeWithText("Die Prüfung hat noch keine Daten verändert.").assertExists()
         ui.onNodeWithText("Wiederherstellen").assertDoesNotExist()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("12-Vorschau") }
         ui.onNodeWithTag("offline_restore_replace").performClick()
         ui.onNodeWithTag("offline_restore_replace_confirmation").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("13-Bestaetigung") }
         ui.onNodeWithTag("offline_restore_include_credentials").assertDoesNotExist()
         ui.onNodeWithTag("offline_restore_replace_cancel").performClick()
         ui.onNodeWithTag("offline_restore_replace_confirmation").assertDoesNotExist()

@@ -1,6 +1,15 @@
 package com.example.ui
 
 import android.Manifest
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
+import com.example.data.CloudArchivePlan
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,39 +37,62 @@ import kotlinx.coroutines.Job
 internal fun BackupScheduleControls(
     state: OfflineBackupController.State,
     blocked: Boolean,
+    cloud: CloudArchivePlan.State? = null,
     save: (Boolean, OfflineBackupSchedule.Rule, Int) -> Job?,
 ) {
     var editing by remember { mutableStateOf(false) }
-    val schedule = state.schedule
+    val schedule = state.schedule.takeIf { cloud == null }
     val config = schedule?.config
+    val current = cloud?.rule ?: config?.rule
+    val enabled = if (cloud == null) config?.enabled == true else cloud.rule != null
+    val ready = if (cloud == null) state.canSave && state.scheduleProblem == null else state.configured
+    val target = if (cloud == null) state.scheduleLabel ?: state.folderLabel else "Google Drive"
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     val dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale).withZone(zone)
-    Text(if (config?.enabled == true) "Automatische Vollsicherung aktiv" else "Automatische Vollsicherung aus")
-    state.scheduleProblem?.let { Text(it) }
-    if (config?.enabled == true) BackupNotificationPermission()
-
-    schedule?.next?.let { Text("Geplant ab ${dateFormat.format(Instant.ofEpochMilli(it.dueMillis))}. Android kann den Start verzögern.") }
-    schedule?.active?.let { Text("Automatische Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
-    OutlinedButton(onClick = { editing = true },
-        enabled = !blocked && !state.busy && state.scheduleProblem == null && (state.canSave || config?.enabled == true)) {
-        Text("Zeitplan bearbeiten")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (enabled) "Aktiv" else "Ausgeschaltet", Modifier.weight(1f), color = DarkNavy)
+        Switch(checked = enabled, enabled = !blocked && !state.busy && (ready || enabled),
+            colors = SwitchDefaults.colors(checkedTrackColor = AccentBlue),
+            onCheckedChange = { on ->
+                if (on) editing = true else current?.let { save(false, it, config?.warningDays ?: 7) }
+            })
     }
+    if (!ready && !enabled && !state.busy) Text(if (cloud == null) "Zuerst Ordner und Passwort einrichten."
+        else "Verbindung und Passwort erforderlich.", color = SlateGray)
+    if (cloud == null && state.scheduleProblem != null) Text("Zeitplan konnte nicht geladen werden.", color = CrimsonRed)
+    if (enabled && current != null) {
+        val interval = when (current.cadence) {
+            OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
+            OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich · " + current.day?.getDisplayName(TextStyle.FULL, Locale.GERMAN)
+            OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
+        }
+        Text("$interval · ${current.time} Uhr", color = DarkNavy)
+        Text(target, color = SlateGray)
+        (cloud?.due ?: schedule?.next?.dueMillis)?.let { Text("Nächste Sicherung ab ${dateFormat.format(Instant.ofEpochMilli(it))}") }
+        Text("Android kann den Start verzögern.", style = MaterialTheme.typography.bodySmall, color = SlateGray)
+        if (cloud == null) BackupNotificationPermission()
+        schedule?.active?.let { Text("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
+        OutlinedButton(onClick = { editing = true }, enabled = !blocked && !state.busy) { Text("Zeitplan bearbeiten") }
+    }
+    if (cloud == null) Text("Aufbewahrung · 7 tägliche, 4 wöchentliche und 3 monatliche Sicherungen.",
+        style = MaterialTheme.typography.bodySmall, color = SlateGray)
     if (!editing) return
 
-    var time by remember { mutableStateOf(config?.rule?.time?.toString() ?: "07:00") }
-    var cadence by remember { mutableStateOf(config?.rule?.cadence ?: OfflineBackupSchedule.Cadence.DAILY) }
-    var day by remember { mutableStateOf(config?.rule?.day) }
+    var options by remember { mutableStateOf(false) }
+    var time by remember { mutableStateOf(current?.time?.toString() ?: "07:00") }
+    var cadence by remember { mutableStateOf(current?.cadence ?: OfflineBackupSchedule.Cadence.DAILY) }
+    var day by remember { mutableStateOf(current?.day) }
     var warningDays by remember { mutableStateOf((config?.warningDays ?: 7).toString()) }
     val warning = warningDays.toIntOrNull()?.takeIf { it in 1..90 }
     val parsed = time.takeIf { it.matches(Regex("[0-9]{2}:[0-9]{2}")) }
         ?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
     AlertDialog(
         onDismissRequest = { editing = false },
-        title = { Text("Automatische Vollsicherung") },
+        title = { Text(if (cloud == null) "Lokaler Zeitplan" else "Drive-Zeitplan") },
         text = {
-            Column {
-                Text("Sicherungsordner für diesen Zeitplan: ${state.folderLabel}")
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Ziel · ${if (cloud == null) state.folderLabel else target}")
                 OutlinedTextField(value = time, onValueChange = { if (it.length <= 5) time = it },
                     label = { Text("Ortszeit (HH:MM)") }, singleLine = true)
                 TextButton(onClick = {
@@ -80,24 +112,23 @@ internal fun BackupScheduleControls(
                     val weekday = day ?: DayOfWeek.MONDAY
                     TextButton(onClick = { day = weekday.plus(1) }) { Text(weekday.getDisplayName(TextStyle.FULL, locale)) }
                 }
-                OutlinedTextField(value = warningDays, onValueChange = { if (it.length <= 2) warningDays = it },
+                if (cloud == null) TextButton(onClick = { options = !options }) {
+                    Text(if (options) "Erinnerung schließen" else "Erinnerung einstellen")
+                }
+                if (cloud == null && options) OutlinedTextField(value = warningDays, onValueChange = { if (it.length <= 2) warningDays = it },
                     label = { Text("Warnen nach Tagen ohne Vollsicherung (1–90)") },
                     singleLine = true, isError = warning == null)
             }
         },
         confirmButton = {
-            TextButton(enabled = parsed != null && warning != null && state.canSave && !blocked, onClick = {
+            TextButton(enabled = parsed != null && warning != null && ready && !blocked, onClick = {
                 val rule = OfflineBackupSchedule.Rule(cadence, requireNotNull(parsed),
                     if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) day ?: DayOfWeek.MONDAY else null, zone)
                 if (save(true, rule, requireNotNull(warning)) != null) editing = false
             }) { Text("Zeitplan speichern") }
         },
         dismissButton = {
-            if (config?.enabled == true) {
-                TextButton(enabled = !state.busy && !blocked, onClick = {
-                    if (save(false, config.rule, config.warningDays) != null) editing = false
-                }) { Text("Deaktivieren") }
-            } else TextButton(onClick = { editing = false }) { Text("Abbrechen") }
+            TextButton(onClick = { editing = false }) { Text("Abbrechen") }
         },
     )
 }

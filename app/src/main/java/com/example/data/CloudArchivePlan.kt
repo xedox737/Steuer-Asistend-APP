@@ -97,6 +97,7 @@ internal object CloudArchivePlan {
             val token = prefs.getString("access_token", null)?.takeIf(String::isNotBlank)?.also {
                 check(System.currentTimeMillis() < prefs.getLong("access_token_expires_at", 0))
             } ?: GoogleAuthUtil.getToken(context, email, "oauth2:https://www.googleapis.com/auth/drive.file")
+            check(connected())
             val folder = requireNotNull(GoogleDriveClient.findAppDataFolder(token))
             val transport = DriveBackupArchiveTransport(context, token, folder.id)
             val guarded = object : OfflineBackupArchiveEngine.Target by transport {

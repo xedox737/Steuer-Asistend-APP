@@ -1,5 +1,6 @@
 package com.example.ui
 
+
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +64,8 @@ class EncryptedBackupControlsTest {
         node("include_credentials").assertDoesNotExist()
         openPasswordDialog()
         ui.onNodeWithText("Ohne dieses Passwort ist eine Wiederherstellung nicht möglich. Bitte außerhalb der App sicher aufbewahren.").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("10-Passwort") }
         node("password").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         node("password_confirmation").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         node("password").performTextInput("a long recovery password")
@@ -113,6 +116,27 @@ class EncryptedBackupControlsTest {
         node("password_setup").assertIsNotEnabled()
     }
 
+    @Test @Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
+    fun scheduleAtLargeFontAndNarrowWidth() {
+        ui.setContent {
+            MaterialTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.4f)) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        BackupScheduleControls(state.copy(generationId = "test", folderReady = true, folderLabel = "Testordner"),
+                            blocked = false) { _, _, _ -> null }
+                    }
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Zeitplan speichern").assertIsDisplayed()
+        ui.runOnUiThread { captureBackupDialog("11-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.onNode(isToggleable()).assertIsOff()
+    }
+
     @Test fun dismissedPasswordIsAbsentOnReopening() {
         show()
         openPasswordDialog()
@@ -133,7 +157,7 @@ class EncryptedBackupControlsTest {
         val restore = OfflineBackupHistory.Event(id(), OfflineBackupHistory.Kind.RESTORE, OfflineBackupHistory.Outcome.ROLLED_BACK, 1_700_000_002_000)
         state = state.copy(history = OfflineBackupHistory.History(listOf(success, failed, restore), failed, success, null, restore),
             lastSuccessTargetLabel = "Sicherung.immopilot")
-        show()
+        ui.setContent { MaterialTheme { Column { BackupHistorySummary(state) } } }
         node("history_success").assertTextContains("Letzte geprüfte Vollsicherung", substring = true)
         node("history_attempt").assertTextContains("fehlgeschlagen: Speicher- oder Schreibfehler", substring = true)
         node("history_restore").assertTextContains("zurückgesetzt", substring = true)

@@ -140,7 +140,7 @@ class MoreMenuComposeTest {
     private fun internalPages(back: Boolean) {
         openMore()
         listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & 15%-Prüfung",
-            "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Google Drive Backup").forEach { (title, content) ->
+            "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Datensicherung").forEach { (title, content) ->
             val groupIndex = groups.values.indexOfFirst { title in it }
             menu().performScrollToIndex(groupIndex)
             val entryTag = "more_item_$title"
@@ -170,6 +170,52 @@ class MoreMenuComposeTest {
         systemBack()
         assertEquals("Internal pages must not add duplicate main backstack entries", AppScreen.DASHBOARD, vm.currentScreen.value)
     }
+    @Test fun backupDashboardKeepsLocalAndCloudSeparateAndReturnsToPreviousPage() {
+        openMore()
+        click("Backup & Cloud")
+        ui.waitUntil(15_000) { vm.offlineBackupControllerForUi().state.value.loaded }
+        fun shot(name: String) {
+            ui.mainClock.advanceTimeBy(400)
+            ui.waitForIdle()
+            onView(isRoot()).captureRoboImage("build/reports/backup-screens/$name.png")
+        }
+        fun tap(tag: String) = ui.onNodeWithTag(tag).performScrollTo().performClick()
+        ui.onNodeWithText("Datensicherung").assertIsDisplayed()
+        ui.onNodeWithTag("connect_drive_button").assertDoesNotExist()
+        shot("01-Bestand")
+        ui.onNodeWithTag("offline_backup_password_setup").performScrollTo()
+        shot("02-Vollsicherung")
+        tap("backup_history")
+        ui.onNodeWithText("Letzte Ergebnisse").assertIsDisplayed()
+        shot("03-Historie")
+        systemBack()
+        tap("backup_details")
+        ui.onNodeWithText("Prüfergebnis").assertIsDisplayed()
+        shot("04-Integritaet")
+        tap("backup_back")
+        ui.onNodeWithTag("backup_drive").performScrollTo()
+        shot("05-Zeitplan")
+        tap("backup_drive")
+        ui.onNodeWithText("Verbindung").assertIsDisplayed()
+        ui.onNodeWithTag("offline_backup_export").assertDoesNotExist()
+        shot("06-Verbindung")
+        ui.onNodeWithTag("drive_advanced").performScrollTo()
+        shot("07-Drive")
+        tap("drive_advanced")
+        ui.onNodeWithTag("drive_advanced").performScrollTo()
+        ui.onNodeWithTag("google_drive_diagnose_card").performScrollTo()
+        shot("08-Diagnose")
+        ui.onNodeWithText("Cloud-Sicherungsverlauf").performScrollTo().performClick()
+        ui.onNodeWithText("Verfügbare Sicherungen").assertIsDisplayed()
+        shot("09-Cloudverlauf")
+        tap("backup_back")
+        ui.onNodeWithText("Verbindung").assertIsDisplayed()
+        systemBack()
+        ui.onNodeWithText("Datensicherung").assertIsDisplayed()
+        systemBack()
+        assertMenu()
+    }
+
     @Test fun internalPagesReturnToMoreByAndroidBack() = internalPages(true)
     @Test fun internalPagesReturnToMoreByTheirVisibleBackAction() = internalPages(false)
 

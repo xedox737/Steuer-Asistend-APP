@@ -59,10 +59,12 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Erstellt: $created")
                 Text("${preview.rowCounts["property_metadata"] ?: 0} Immobilien · ${preview.rowCounts["receipts"] ?: 0} Belege")
-                Text("${preview.rowCounts.values.sum()} Datensätze in ${preview.rowCounts.size} Tabellen")
+                Text("App-Version ${preview.archiveInfo.appVersionName} · ${preview.rowCounts.values.sum()} Datensätze")
                 if (preview.missing.isNotEmpty()) {
                     Text("Fehlende Originale können nicht wiederhergestellt werden.")
-                    preview.missing.forEach { Text(it) }
+                    var technical by remember { mutableStateOf(false) }
+                    TextButton(onClick = { technical = !technical }) { Text("Technische Details") }
+                    if (technical) preview.missing.forEach { Text(it) }
                 }
                 Text("${preview.fileVersions} Dateiversionen · ${android.text.format.Formatter.formatFileSize(context, preview.originalBytes)} Originaldaten")
                 Text(if (preview.credentialProviders.isEmpty()) "Keine persönlichen API-Schlüssel enthalten."
@@ -79,9 +81,9 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
             else Text("Die vollständige Wiederherstellung ersetzt den aktuellen fachlichen Bestand durch diese Sicherung. Vorher wird ein lokaler Rückfallstand erstellt. Die automatische Google-Drive-Synchronisierung bleibt anschließend ausgeschaltet.")
             if (preview.credentialProviders.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().testTag("offline_restore_include_credentials")
-                    .toggleable(includeCredentials, role = Role.Checkbox, onValueChange = { includeCredentials = it }),
+                    .toggleable(includeCredentials, role = Role.Switch, onValueChange = { includeCredentials = it }),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = includeCredentials, onCheckedChange = null)
+                    androidx.compose.material3.Switch(checked = includeCredentials, onCheckedChange = null)
                     Text("Enthaltene persönliche API-Schlüssel ebenfalls übernehmen")
                 }
             }

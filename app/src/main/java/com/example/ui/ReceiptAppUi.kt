@@ -133,6 +133,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
@@ -6753,7 +6754,8 @@ private fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
 }
 
 @Composable
-fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
+internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Composable () -> Unit,
+    recover: @Composable () -> Unit) {
     val context = LocalContext.current
     val consentRequest by viewModel.driveConsentRequest.collectAsStateWithLifecycle()
     var consentId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -6921,49 +6923,15 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
         )
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().testTag("google_drive_sync_card"),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Header Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Cloud,
-                    contentDescription = "Cloud Icon",
-                    tint = if (isConnected) EmeraldGreen else AccentBlue,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text(
-                    "Google Drive Backup",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkNavy
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    BackupPanel("Verbindung", Icons.Default.Cloud, Modifier.testTag("google_drive_sync_card"), tint = EmeraldGreen) {
+        Text("Deine lokalen Daten bleiben auch ohne Google Drive erhalten.", color = SlateGray)
             if (!isConnected) {
-                Text(
-                    "Sichern Sie Ihre Belege geordnet nach Jahr → Hauptkategorie → Unterkategorie direkt in Ihrem Google Drive Ordner.",
-                    fontSize = 12.sp,
-                    color = Color.Gray,
-                    lineHeight = 16.sp
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
                     onClick = launchNativeDriveLogin,
                     modifier = Modifier.fillMaxWidth().testTag("connect_drive_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
                 ) {
                     Icon(Icons.Default.Cloud, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
@@ -7073,7 +7041,7 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
                             color = DarkNavy
                         )
                         Text(
-                            maskEmailAddress(email),
+                            email.orEmpty(),
                             fontSize = 11.sp,
                             color = Color.Gray
                         )
@@ -7082,6 +7050,111 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                    OutlinedButton(
+                        onClick = { viewModel.disconnectDrive() },
+                        modifier = Modifier.fillMaxWidth().testTag("disconnect_drive_button"),
+                        border = BorderStroke(1.dp, CrimsonRed),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
+                    ) {
+                        Text("Trennen", fontWeight = FontWeight.Bold)
+                    }
+
+            }
+    }
+    archiveCards()
+    BackupPanel("Alte Drive-Daten übernehmen", Icons.Default.Restore) {
+        if (isConnected) {
+            recover()
+                        OutlinedButton(
+                            onClick = { viewModel.checkForDriveRestore() },
+                            modifier = Modifier.fillMaxWidth().testTag("check_drive_inventory_button"),
+                            border = BorderStroke(1.dp, AccentBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
+                        ) {
+                            Text("Drive-Bestand prüfen", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = { showRestoreConfirmDialog = true },
+                            modifier = Modifier.fillMaxWidth().testTag("start_full_restore_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                        ) {
+                            Text("Ältere Sicherungen wiederherstellen", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = { viewModel.runRestoreDryRun() },
+                        modifier = Modifier.fillMaxWidth().testTag("restore_dry_run_button"),
+                        border = BorderStroke(1.dp, SlateGray),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Wiederherstellung prüfen – ohne Daten zu ändern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+        } else Text("Verbinde Google Drive, um frühere Daten zu übernehmen.", color = SlateGray)
+    }
+    BackupPanel("Erweiterte Einstellungen", Icons.Default.Settings) {
+        BackupRow(if (advanced) "Diagnose schließen" else "Diagnose und Synchronisierung",
+            Icons.Default.Tune, Modifier.testTag("drive_advanced")) { advanced = !advanced }
+        if (advanced) {
+            if (isConnected) {
+                // Auto Backup Switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Einzelupload (bisherige Funktion)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkNavy
+                        )
+                        Text(
+                            "Neue Belege sofort hochladen",
+                            fontSize = 11.sp,
+                            color = Color.Gray
+                        )
+                    }
+                    Switch(
+                        checked = autoBackup,
+                        onCheckedChange = { viewModel.toggleAutoBackup(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = EmeraldGreen,
+                            uncheckedThumbColor = Color.Gray,
+                            uncheckedTrackColor = Color.LightGray
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                    Button(
+                        onClick = { viewModel.syncAllToDrive() },
+                        modifier = Modifier.fillMaxWidth().testTag("sync_drive_button"),
+                        enabled = !isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sende...", color = Color.White)
+                        } else {
+                            Text("Synchronisieren", fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
                 // Google-Drive-Datenspeicherung Metadata Dashboard
                 Column(
                     modifier = Modifier
@@ -7108,7 +7181,7 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
                             if (isConnected) "Verbunden" else "Nicht verbunden",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isConnected) EmeraldGreen else CrimsonRed
+                            color = if (isConnected) EmeraldGreen else SlateGray
                         )
                     }
                     
@@ -7167,74 +7240,54 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Auto Backup Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            "Automatisches Backup",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                        Text(
-                            "Neue Belege sofort hochladen",
-                            fontSize = 11.sp,
-                            color = Color.Gray
-                        )
-                    }
-                    Switch(
-                        checked = autoBackup,
-                        onCheckedChange = { viewModel.toggleAutoBackup(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = EmeraldGreen,
-                            uncheckedThumbColor = Color.Gray,
-                            uncheckedTrackColor = Color.LightGray
-                        )
-                    )
-                }
+                    val isAuditing by viewModel.isAuditingOriginalReceipts.collectAsStateWithLifecycle()
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Action buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
                     OutlinedButton(
-                        onClick = { viewModel.disconnectDrive() },
-                        modifier = Modifier.weight(1f).testTag("disconnect_drive_button"),
-                        border = BorderStroke(1.dp, CrimsonRed),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
+                        onClick = { viewModel.runOriginalReceiptAudit() },
+                        modifier = Modifier.fillMaxWidth().testTag("audit_original_receipts_button"),
+                        enabled = !isAuditing,
+                        border = BorderStroke(1.dp, EmeraldGreen),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGreen)
                     ) {
-                        Text("Trennen", fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = { viewModel.syncAllToDrive() },
-                        modifier = Modifier.weight(1.5f).testTag("sync_drive_button"),
-                        enabled = !isSyncing,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
-                    ) {
-                        if (isSyncing) {
+                        if (isAuditing) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
+                                modifier = Modifier.size(14.dp),
+                                color = EmeraldGreen,
                                 strokeWidth = 2.dp
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sende...", color = Color.White)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Prüfe Magic-Bytes...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         } else {
-                            Text("Synchronisieren", fontWeight = FontWeight.Bold, color = Color.White)
+                            Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Originalbelege prüfen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                }
-            }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = { viewModel.runMetadataDuplicateReport() },
+                        modifier = Modifier.fillMaxWidth().testTag("metadata_duplicate_report_button"),
+                        enabled = !isCheckingDuplicates,
+                        border = BorderStroke(1.dp, AccentBlue),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
+                    ) {
+                        if (isCheckingDuplicates) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = AccentBlue,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Suche nach Dubletten...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Metadaten-Dubletten prüfen (nur lesen)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+            }
             // Remains available after failures, disconnection and process restart.
             syncReport?.let { report ->
                 Spacer(modifier = Modifier.height(12.dp))
@@ -7304,122 +7357,8 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
                 onRunTest = { viewModel.runRealDriveTest() }
             )
 
-            if (isConnected) {
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = BorderColor)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Datensicherung und Wiederherstellung
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SoftBackground)
-                        .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        "Datensicherung & Wiederherstellung",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkNavy
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "Vollständige Wiederherstellung des App-Bestands aus Google Drive (Stammdaten, Wohneinheiten, Belegindex & Metadaten).",
-                        fontSize = 11.sp,
-                        color = Color.Gray,
-                        lineHeight = 15.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.checkForDriveRestore() },
-                            modifier = Modifier.weight(1f).testTag("check_drive_inventory_button"),
-                            border = BorderStroke(1.dp, AccentBlue),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
-                        ) {
-                            Text("Bestand prüfen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = { showRestoreConfirmDialog = true },
-                            modifier = Modifier.weight(1.3f).testTag("start_full_restore_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                        ) {
-                            Text("Wiederherstellen", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = { viewModel.runRestoreDryRun() },
-                        modifier = Modifier.fillMaxWidth().testTag("restore_dry_run_button"),
-                        border = BorderStroke(1.dp, SlateGray),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Wiederherstellung prüfen – ohne Daten zu ändern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val isAuditing by viewModel.isAuditingOriginalReceipts.collectAsStateWithLifecycle()
-
-                    OutlinedButton(
-                        onClick = { viewModel.runOriginalReceiptAudit() },
-                        modifier = Modifier.fillMaxWidth().testTag("audit_original_receipts_button"),
-                        enabled = !isAuditing,
-                        border = BorderStroke(1.dp, EmeraldGreen),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGreen)
-                    ) {
-                        if (isAuditing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = EmeraldGreen,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Prüfe Magic-Bytes...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Originalbelege prüfen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = { viewModel.runMetadataDuplicateReport() },
-                        modifier = Modifier.fillMaxWidth().testTag("metadata_duplicate_report_button"),
-                        enabled = !isCheckingDuplicates,
-                        border = BorderStroke(1.dp, CrimsonRed),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
-                    ) {
-                        if (isCheckingDuplicates) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = CrimsonRed,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Suche nach Dubletten...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Metadaten-Dubletten prüfen (nur lesen)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-
+        }
+    }
             duplicateReport?.let { report ->
                 MetadataDuplicateReportDialog(
                     report = report,
@@ -7550,8 +7489,6 @@ fun GoogleDriveSyncCard(viewModel: ReceiptViewModel) {
                     }
                 )
             }
-        }
-    }
 }
 
 fun maskEmailAddress(email: String?): String {
@@ -7644,7 +7581,7 @@ fun GoogleDriveDiagnoseCard(
                             if (isConnected) "Verbunden" else "Nicht verbunden",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isConnected) EmeraldGreen else CrimsonRed
+                            color = if (isConnected) EmeraldGreen else SlateGray
                         )
                     }
                     Text(
@@ -7673,7 +7610,7 @@ fun GoogleDriveDiagnoseCard(
                         if (isConnected) "Verbunden" else "Nicht verbunden",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isConnected) EmeraldGreen else CrimsonRed
+                        color = if (isConnected) EmeraldGreen else SlateGray
                     )
                 }
 

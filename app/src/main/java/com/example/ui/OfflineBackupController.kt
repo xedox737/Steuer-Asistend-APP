@@ -48,7 +48,7 @@ internal class OfflineBackupController(private val context: Context, private val
         val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
         val history: OfflineBackupHistory.History? = null, val historyProblem: String? = null,
         val lastSuccessTargetLabel: String? = null,
-        val schedule: OfflineBackupScheduleStore.State? = null, val scheduleProblem: String? = null) {
+        val scheduleLabel: String? = null, val schedule: OfflineBackupScheduleStore.State? = null, val scheduleProblem: String? = null) {
         val busy get() = operation != null
         val configured get() = generationId != null
         val canSave get() = loaded && configured && folderReady && !busy
@@ -172,7 +172,7 @@ internal class OfflineBackupController(private val context: Context, private val
         }
         val saved = OfflineBackupScheduleStore(context).configure(
             OfflineBackupScheduleStore.Config(enabled, rule, target, false, warningDays), Instant.now())
-        mutable.update { it.copy(schedule = saved, scheduleProblem = null) }
+        mutable.update { it.copy(schedule = saved, scheduleLabel = it.folderLabel, scheduleProblem = null) }
         OfflineBackupWorkScheduler(context, OfflineBackupWorker::class.java).reconcile()
     }
 
@@ -260,7 +260,11 @@ internal class OfflineBackupController(private val context: Context, private val
             folderReady = ready, folderLabel = label, operationFailed = keyProblem != null || folderProblem != null, status = keyProblem ?: folderProblem ?: it.status) }
         try {
             val schedule = OfflineBackupScheduleStore(context).load()
-            mutable.update { it.copy(schedule = schedule, scheduleProblem = null) }
+            val scheduleLabel = schedule?.config?.targetUri?.let { target ->
+                if (target == config.targetUri) label else runCatching { folders.label(Uri.parse(target)) }.getOrNull()
+                    ?: "Gespeicherter Ordner nicht verfügbar"
+            }
+            mutable.update { it.copy(schedule = schedule, scheduleLabel = scheduleLabel, scheduleProblem = null) }
         } catch (error: OfflineBackupValidationException) {
             mutable.update { it.copy(schedule = null, scheduleProblem = error.message) }
         }

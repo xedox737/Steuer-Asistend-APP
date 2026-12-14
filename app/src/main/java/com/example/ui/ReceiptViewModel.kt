@@ -1529,15 +1529,19 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     internal fun offlineBackupControllerForUi() = offlineBackupController
 
     /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
-    internal suspend fun offlineBackupDriveTarget(): com.example.data.OfflineBackupArchiveEngine.Target? {
+    internal suspend fun offlineBackupDriveTarget(expectedAccount: String): com.example.data.OfflineBackupArchiveEngine.Target? {
         val session = driveSession.get()
-        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
-        if (!_isDriveConnected.value) return null
-        ensureDriveSession(session)
-        val token = getValidToken(email)
-        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
-        ensureDriveSession(session)
-        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+        val email = _googleAccountEmail.value ?: return null
+        if (com.example.data.CloudArchivePlan.account(email) != expectedAccount) return null
+        val target = offlineBackupArchiveTransport() ?: return null
+        return object : com.example.data.OfflineBackupArchiveEngine.Target by target {
+            override suspend fun publish(source: com.example.data.OfflineBackupArchiveEngine.Prepared,
+                generation: com.example.data.OfflineBackupKeyEnvelope.Generation,
+                progress: (com.example.data.OfflineBackupArchiveEngine.Stage) -> Unit): com.example.data.OfflineBackupArchiveEngine.Published {
+                ensureDriveSession(session)
+                return target.publish(source, generation, progress)
+            }
+        }
     }
 
     internal suspend fun offlineBackupDriveArchives(): List<com.example.api.DriveBackupArchiveTransport.RemoteArchive> {

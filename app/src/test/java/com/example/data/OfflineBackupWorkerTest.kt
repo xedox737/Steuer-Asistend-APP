@@ -26,6 +26,28 @@ class OfflineBackupWorkerTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
     }
 
+    @Test fun drivePlanHasIndependentCalendarAndDisablesWithoutLocalFolder() = runBlocking<Unit> {
+        val key = CloudArchivePlan.account("synthetic@example.invalid")
+        val local = OfflineBackupScheduleStore(context)
+        val before = local.load()
+        val rule = OfflineBackupSchedule.Rule(OfflineBackupSchedule.Cadence.WEEKLY,
+            java.time.LocalTime.of(8, 30), java.time.DayOfWeek.MONDAY, java.time.ZoneId.systemDefault())
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CloudArchivePlan.configure(context, key, rule)
+            val state = CloudArchivePlan.load(context, key)
+            assertEquals(rule, state.rule)
+            val next = java.time.Instant.ofEpochMilli(state.due).atZone(rule.zone)
+            assertEquals(rule.day, next.dayOfWeek)
+            assertEquals(rule.time, next.toLocalTime())
+            assertEquals(ListenableWorker.Result.success(), CloudArchivePlan.runDue(context, key) {
+                error("Not due, must not open Room or contact Drive")
+            })
+            CloudArchivePlan.configure(context, key, null)
+            assertEquals(null, CloudArchivePlan.load(context, key).rule)
+            assertEquals(before, local.load())
+        }
+    }
+
     @Test fun missingOccurrenceIsRejected() = runBlocking {
         val worker = TestListenableWorkerBuilder<OfflineBackupWorker>(context).build()
         assertEquals(ListenableWorker.Result.failure(), worker.doWork())

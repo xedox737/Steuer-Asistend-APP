@@ -53,7 +53,7 @@ internal class DriveBackupArchiveTransport(
 ) : OfflineBackupArchiveEngine.Target {
 
     data class RemoteArchive(val fileId: String, val name: String, val archiveId: String,
-        val bytes: Long, val sha256: String)
+        val bytes: Long, val sha256: String, val createdMillis: Long? = null)
 
     init {
         require(accessToken.isNotBlank()) { "Drive-Zugang fehlt." }
@@ -78,7 +78,7 @@ internal class DriveBackupArchiveTransport(
             pageToken?.let { require(seenPages.add(it)) { "Die Drive-Archivliste wiederholt eine Seite." } }
             val url = "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
                 .addQueryParameter("q", "'$folderId' in parents and trashed = false")
-                .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size,parents,appProperties,sha256Checksum)")
+                .addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size,parents,appProperties,createdTime,sha256Checksum)")
                 .addQueryParameter("pageSize", "1000")
                 .apply { pageToken?.let { addQueryParameter("pageToken", it) } }.build()
             val request = Request.Builder().url(url).header("Authorization", "Bearer $accessToken").build()
@@ -94,7 +94,7 @@ internal class DriveBackupArchiveTransport(
             require(result.size <= 10_000) { "Zu viele Drive-Sicherungen im Zielordner." }
             pageToken = page.optString("nextPageToken").takeIf(String::isNotBlank)
         } while (pageToken != null)
-        result.sortedByDescending { it.name }
+        result.sortedByDescending { it.createdMillis }
     }
 
     /** Download is never installed directly. The encrypted bytes must pass restore inspection. */
@@ -152,7 +152,10 @@ internal class DriveBackupArchiveTransport(
             !hash.matches(Regex("[0-9a-f]{64}")) || bytes !in 1..MAX_CIPHER_BYTES) return null
         val driveHash = meta.optString("sha256Checksum").takeIf(String::isNotBlank)
         if (driveHash != null && !driveHash.equals(hash, true)) return null
-        return RemoteArchive(id, meta.optString("name"), archiveId, bytes, hash)
+        val created = meta.optString("createdTime").takeIf(String::isNotBlank)?.let {
+            runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+        }
+        return RemoteArchive(id, meta.optString("name"), archiveId, bytes, hash, created)
     }
 
     override suspend fun publish(
@@ -311,7 +314,7 @@ internal class DriveBackupArchiveTransport(
 
     /** Metadata GET used for both the 409 retry fence and the final verification. */
     private suspend fun readMetadata(fileId: String): JSONObject {
-        val fields = "id,name,mimeType,size,parents,appProperties,sha256Checksum,version"
+        val fields = "id,name,mimeType,size,parents,appProperties,createdTime,sha256Checksum,version"
         val url = "https://www.googleapis.com/drive/v3/files/$fileId?fields=$fields".toHttpUrl()
         val request = Request.Builder().url(url).header("Authorization", "Bearer $accessToken").build()
         return execute(request).use { response ->
