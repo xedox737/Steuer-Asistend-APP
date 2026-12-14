@@ -23,6 +23,10 @@ internal class LocalOriginalMigration(private val context: Context, private val 
     suspend fun run(): Report = withContext(Dispatchers.IO) {
         LocalOriginalPath.initialize(context)
         val references = database.withTransaction { collectReferences() }
+        // Managed documents are collected first. Never rebind another row to an
+        // original that just failed verification, or copy a shared URI twice.
+        val imported = mutableMapOf<String, String>()
+        val failed = mutableSetOf<String>()
         var migrated = 0
         val unresolved = mutableListOf<String>()
         for (reference in references) {
@@ -37,6 +41,10 @@ internal class LocalOriginalMigration(private val context: Context, private val 
             try {
                 OfflineBackupCoordinator.shared.beginWrite().use {
                     val replacements = paths.map { path ->
+                        if (reference.table != "managed_documents") {
+                            check(path !in failed) { "Das zugehörige Dokument konnte nicht geprüft werden." }
+                            imported[path]?.let { return@map it }
+                        }
                         if (isPersistentPrivateFile(path)) LocalOriginalPath.store(context,
                             LocalOriginalPath.resolve(context, path)) else {
                             val linked = linkedReceiptOriginal(path, reference)
@@ -68,7 +76,11 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                     } else null
                     updateAttempted = true
                     val changed = database.withTransaction { replaceIfCurrent(reference, newValue, copiedHash) }
-                    if (changed) migrated++ else {
+                    if (changed) {
+                        migrated++
+                        if (reference.table == "managed_documents") imported[reference.raw] = newValue
+                    } else {
+                        if (reference.table == "managed_documents") failed += reference.raw
                         copies.forEach(File::delete)
                         unresolved += label(reference) + ": Zuordnung wurde während der Übernahme geändert. Erneut prüfen."
                     }
@@ -77,6 +89,7 @@ internal class LocalOriginalMigration(private val context: Context, private val 
                 if (!updateAttempted) copies.forEach(File::delete)
                 throw error
             } catch (error: Exception) {
+                if (reference.table == "managed_documents") failed += reference.raw
                 // A failed copy never authorizes replacing the old reference or deleting its source.
                 // After a transaction attempt, preserve the new copies: commit may have succeeded
                 // even if its acknowledgement failed, and a live row may already reference them.
@@ -150,6 +163,13 @@ internal class LocalOriginalMigration(private val context: Context, private val 
         check(destination.isDirectory || destination.mkdirs()) { "Der lokale Originalspeicher ist nicht verfügbar." }
         val staging = File(destination, "legacy-import-${UUID.randomUUID()}.tmp")
         val source = linked?.first ?: path
+        val local = runCatching { LocalOriginalPath.resolve(context, source) }.getOrNull()
+        if (local != null) {
+            val root = local.canonicalFile.relativeToOrNull(privateRoot)?.invariantSeparatorsPath?.substringBefore('/')
+            check(root !in setOf("backups", "offline-backup-staging", "exports", "reports")) {
+                "Sicherungen und Exporte sind keine Originaldateien."
+            }
+        }
         val name = reference.filename.ifBlank { Uri.parse(source).lastPathSegment.orEmpty() }
         val extension = name.substringAfterLast('.', "bin").lowercase()
             .takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "bin"
@@ -224,9 +244,8 @@ internal class LocalOriginalMigration(private val context: Context, private val 
             else -> return false
         }.canonicalFile
         if (file.path != privateRoot.path && !file.path.startsWith(privateRoot.path + File.separator)) return false
-        val relative = file.relativeToOrNull(privateRoot)?.invariantSeparatorsPath ?: return false
-        relative.substringBefore('/') !in setOf("offline-backup-staging", "backups", "cache", "exports") &&
-            file.isFile && file.canRead()
+        // A readable private legacy file outside the portable roots still needs copying.
+        file.isFile && file.canRead() && LocalOriginalPath.isPortable(LocalOriginalPath.store(context, file))
     }.getOrDefault(false)
 
     private fun portableValue(raw: String): Boolean = runCatching {

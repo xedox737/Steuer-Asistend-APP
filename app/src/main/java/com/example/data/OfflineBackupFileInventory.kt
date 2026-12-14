@@ -110,7 +110,7 @@ internal class OfflineBackupFileInventory(private val context: Context, private 
         "files/managed_documents" -> filename.endsWith(".tmp") &&
             (filename.startsWith("document-download-") || filename.startsWith("document-import-") ||
                 filename.startsWith("legacy-import-") || filename.startsWith("receipt-import-"))
-        "files/property-images" -> filename.startsWith("restore-") && filename.endsWith(".tmp")
+        "files/property-images" -> (filename.startsWith("restore-") || filename.startsWith("import-")) && filename.endsWith(".tmp")
         "files/offline-originals" -> filename.startsWith("original-") && filename.endsWith(".tmp")
         else -> false
     }

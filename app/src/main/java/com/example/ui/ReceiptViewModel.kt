@@ -5366,6 +5366,9 @@ data class AiSearchUiState(
         }
     }
 
+    internal suspend fun importPropertyImage(property: PropertyMetadata, uri: android.net.Uri) =
+        com.example.data.importPropertyImage(getApplication(), database, property, uri.toString())
+
     fun updatePropertyMetadata(metadata: PropertyMetadata, explicitUnitListEdit: Boolean = false) {
         val prefs = com.example.data.PersistentPreferenceInventory.open(getApplication<Application>(), "wohneinheiten_prefs")
         val previous = properties.value.singleOrNull { it.propertyId == metadata.propertyId }

@@ -98,8 +98,7 @@ import com.example.data.PropertyMetadata
 import com.example.data.Receipt
 import java.time.LocalDate
 import java.time.YearMonth
-import java.io.File
-import java.io.FileOutputStream
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -447,9 +446,15 @@ private fun PropertyReferenceDetail(property: PropertyMetadata, summary: Propert
 @Composable private fun PropertyImagePicker(property: PropertyMetadata, viewModel: ReceiptViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) com.example.data.OfflineBackupCoordinator.shared.launch(scope, Dispatchers.IO) {
-        val target = File(File(context.filesDir, "property-images").apply { mkdirs() }, "${property.propertyId}-${System.currentTimeMillis()}.jpg")
-        runCatching { context.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } } }.onSuccess {
-            viewModel.updatePropertyMetadata(property.copy(bildPfad = com.example.data.LocalOriginalPath.store(context, target)))
+        try {
+            viewModel.importPropertyImage(property, uri)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            withContext(Dispatchers.Main) {
+                android.widget.Toast.makeText(context, "Objektbild konnte nicht übernommen werden. Bitte Datei prüfen.",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     } }
     IconButton(onClick = { picker.launch("image/*") }, modifier = modifier.background(Color.White, androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.Default.CameraAlt, "Objektbild hinzufügen", tint = AccentBlue) }

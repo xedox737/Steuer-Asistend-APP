@@ -163,4 +163,55 @@ class LocalOriginalMigrationTest {
         }
         Unit
     }
+    @Test fun privateLegacyPathIsCopiedOnceAndFailedProofBlocksRelatedReceipt() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val source = File(context.filesDir, "legacy/${UUID.randomUUID()}.pdf")
+        source.parentFile!!.mkdirs()
+        source.writeText("synthetic original")
+        try {
+            val receiptId = database.receiptDao().insertReceipt(Receipt(aussteller = "Test", datum = "2026-01-01",
+                uhrzeit = "", bruttobetrag = 1.0, hauptkategorie = "Ausgaben", unterkategorie = "Test",
+                kontoNr = "", beschreibung = "", internalId = "old", imageUrl = source.absolutePath)).toInt()
+            val doc = ManagedDocument(documentId = "old", propertyId = "house", localUri = source.absolutePath,
+                originalFilename = source.name, sha256 = "0".repeat(64))
+            database.managedDocumentDao().upsert(doc)
+            val migration = LocalOriginalMigration(context, database)
+            assertEquals(0, migration.run().migrated)
+            assertEquals(source.absolutePath, database.receiptDao().getReceiptById(receiptId)!!.imageUrl)
+            database.managedDocumentDao().upsert(doc.copy(sha256 = StableDocumentIdentity.sha256(source.readBytes())))
+            assertEquals(2, migration.run().migrated)
+            val path = database.managedDocumentDao().getById("old")!!.localUri
+            assertTrue(LocalOriginalPath.isPortable(path))
+            assertEquals(path, database.receiptDao().getReceiptById(receiptId)!!.imageUrl)
+            assertArrayEquals(source.readBytes(), LocalOriginalPath.resolve(context, path).readBytes())
+            assertEquals(0, migration.run().migrated)
+            LocalOriginalPath.resolve(context, path).delete()
+        } finally { database.close(); source.delete() }
+    }
+
+    @Test fun propertyPhotoRejectsMissingEmptyAndInvalidInputAndPreservesPng() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val source = File(context.cacheDir, "${UUID.randomUUID()}.bin")
+        val dao = database.propertyDao()
+        val house = PropertyMetadata(id = 7, propertyId = "house", bildPfad = "previous.jpg")
+        try {
+            dao.insertPropertyMetadata(house)
+            for (bytes in listOf(null, byteArrayOf(), "not an image".toByteArray())) {
+                if (bytes != null) source.writeBytes(bytes)
+                assertTrue(runCatching { importPropertyImage(context, database, house, source.path) }.isFailure)
+                assertEquals(house.bildPfad, dao.getPropertyByPropertyId("house")!!.bildPfad)
+            }
+            source.writeBytes(java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAALUlEQVR4nGNMCZjGQEvARFPTRy0YtWDUglELRi0YtWDUglELRi0YtWDUAioCAC+ZAYopCJCbAAAAAElFTkSuQmCC"))
+            importPropertyImage(context, database, house, source.path)
+            val path = dao.getPropertyByPropertyId("house")!!.bildPfad
+            assertTrue(path.startsWith("appfile:property-images/") && path.endsWith(".png"))
+            val photo = LocalOriginalPath.resolve(context, path)
+            assertArrayEquals(source.readBytes(), photo.readBytes())
+            assertTrue(runCatching { importPropertyImage(context, database, house, source.path) }.isFailure)
+            assertEquals(path, dao.getPropertyByPropertyId("house")!!.bildPfad)
+            photo.delete()
+        } finally { database.close(); source.delete() }
+    }
 }
