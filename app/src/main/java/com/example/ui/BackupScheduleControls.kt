@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,7 +28,7 @@ import kotlinx.coroutines.Job
 internal fun BackupScheduleControls(
     state: OfflineBackupController.State,
     blocked: Boolean,
-    save: (Boolean, OfflineBackupSchedule.Rule, Boolean, Int) -> Job?,
+    save: (Boolean, OfflineBackupSchedule.Rule, Int) -> Job?,
 ) {
     var editing by remember { mutableStateOf(false) }
     val schedule = state.schedule
@@ -50,13 +49,12 @@ internal fun BackupScheduleControls(
     if (!editing) return
 
     var time by remember { mutableStateOf(config?.rule?.time?.toString() ?: "07:00") }
+    var cadence by remember { mutableStateOf(config?.rule?.cadence ?: OfflineBackupSchedule.Cadence.DAILY) }
     var day by remember { mutableStateOf(config?.rule?.day) }
-    var credentials by remember { mutableStateOf(config?.automaticCredentials == true) }
     var warningDays by remember { mutableStateOf((config?.warningDays ?: 7).toString()) }
     val warning = warningDays.toIntOrNull()?.takeIf { it in 1..90 }
     val parsed = time.takeIf { it.matches(Regex("[0-9]{2}:[0-9]{2}")) }
         ?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-    val cadence = if (day == null) OfflineBackupSchedule.Cadence.DAILY else OfflineBackupSchedule.Cadence.WEEKLY
     AlertDialog(
         onDismissRequest = { editing = false },
         title = { Text("Automatische Vollsicherung") },
@@ -65,32 +63,39 @@ internal fun BackupScheduleControls(
                 Text("Sicherungsordner für diesen Zeitplan: ${state.folderLabel}")
                 OutlinedTextField(value = time, onValueChange = { if (it.length <= 5) time = it },
                     label = { Text("Ortszeit (HH:MM)") }, singleLine = true)
-                TextButton(onClick = { day = when (day) {
-                    null -> DayOfWeek.MONDAY
-                    DayOfWeek.SUNDAY -> null
-                    else -> day?.plus(1)
-                } }) {
-                    Text(day?.let { "Wöchentlich am ${it.getDisplayName(TextStyle.FULL, locale)}" } ?: "Täglich")
+                TextButton(onClick = {
+                    cadence = when (cadence) {
+                        OfflineBackupSchedule.Cadence.DAILY -> OfflineBackupSchedule.Cadence.WEEKLY
+                        OfflineBackupSchedule.Cadence.WEEKLY -> OfflineBackupSchedule.Cadence.MONTHLY
+                        OfflineBackupSchedule.Cadence.MONTHLY -> OfflineBackupSchedule.Cadence.DAILY
+                    }
+                }) {
+                    Text(when (cadence) {
+                        OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
+                        OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich"
+                        OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
+                    })
+                }
+                if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) {
+                    val weekday = day ?: DayOfWeek.MONDAY
+                    TextButton(onClick = { day = weekday.plus(1) }) { Text(weekday.getDisplayName(TextStyle.FULL, locale)) }
                 }
                 OutlinedTextField(value = warningDays, onValueChange = { if (it.length <= 2) warningDays = it },
                     label = { Text("Warnen nach Tagen ohne Vollsicherung (1–90)") },
                     singleLine = true, isError = warning == null)
-                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked = credentials, onCheckedChange = { credentials = it })
-                    Text("Persönliche API-Schlüssel automatisch mitsichern")
-                }
             }
         },
         confirmButton = {
             TextButton(enabled = parsed != null && warning != null && state.canSave && !blocked, onClick = {
-                val rule = OfflineBackupSchedule.Rule(cadence, requireNotNull(parsed), day, zone)
-                if (save(true, rule, credentials, requireNotNull(warning)) != null) editing = false
+                val rule = OfflineBackupSchedule.Rule(cadence, requireNotNull(parsed),
+                    if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) day ?: DayOfWeek.MONDAY else null, zone)
+                if (save(true, rule, requireNotNull(warning)) != null) editing = false
             }) { Text("Zeitplan speichern") }
         },
         dismissButton = {
             if (config?.enabled == true) {
                 TextButton(enabled = !state.busy && !blocked, onClick = {
-                    if (save(false, config.rule, false, config.warningDays) != null) editing = false
+                    if (save(false, config.rule, config.warningDays) != null) editing = false
                 }) { Text("Deaktivieren") }
             } else TextButton(onClick = { editing = false }) { Text("Abbrechen") }
         },

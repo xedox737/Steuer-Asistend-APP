@@ -81,6 +81,7 @@ for count in 1250 5000; do
   # One trace per size, bounded even if instrumentation hangs. Stop/flush below.
   start_trace 600s
   adb shell rm -f "$device_artifact_dir/bank-fixture-$count.json"
+  crash_since=$(adb shell date +%s.000 | tr -d '\r')
   if gradle connectedDebugAndroidTest \
     -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
     -Pandroid.testInstrumentationRunnerArguments.class="com.example.e2e.BankPerformanceEmulatorTest#imported${count}RowsStayResponsiveAndPreserveAllData" \
@@ -91,6 +92,14 @@ for count in 1250 5000; do
     : # Assertions passed; baseline failures below remain failures.
   else
     overall_result=1
+    # UTP can lose the test log when instrumentation dies. Only emit fixed counters.
+    adb logcat -b crash -d -T "$crash_since" 2>/dev/null | awk '
+      /OutOfMemoryError/ { oom++ }
+      /Fatal signal/ { native++ }
+      /FATAL EXCEPTION/ { fatal++ }
+      /SnapshotStateObserver/ { compose++ }
+      END { printf "Crash buffer signals: oom=%d native=%d fatal=%d snapshotObserver=%d\n", oom, native, fatal, compose }
+    ' || echo "Crash buffer unavailable"
   fi
   recorder_state after_test
   # A completed, count-checked seed permits cold starts even after baseline UI OOM.
@@ -124,7 +133,7 @@ PY_CHECK
       -n "$package/com.example.MainActivity" > "$artifact_dir/cold-start-profile-$count.txt"
     adb shell uiautomator dump /sdcard/bank-profile-start.xml > /dev/null
     adb shell am profile stop "$package"
-    if ! bank_pull_flushed_profile "$startup_trace" "$artifact_dir/bank-startup-$count.trace"; then
+    if ! bank_pull_flushed_profile "$startup_trace" "$artifact_dir/bank-startup-$count.trace" 60 0.25; then
       # Preserve the measurement failure and still exercise the other data size.
       overall_result=1
     fi

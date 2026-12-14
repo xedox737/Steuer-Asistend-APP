@@ -45,7 +45,9 @@ class Phase10BPortfolioAcceptanceTest {
     }
 
     @After fun cleanup() {
-        if (::repository.isInitialized) runBlocking { repository.getAllManagedDocuments().forEach { File(it.localUri).delete() } }
+        if (::repository.isInitialized) runBlocking { repository.getAllManagedDocuments().forEach {
+            runCatching { LocalOriginalPath.resolve(context, it.localUri).delete() }
+        } }
         PersistentPreferenceInventory.stores.forEach { context.getSharedPreferences(it.name, 0).edit().clear().commit() }
     }
 
@@ -116,7 +118,7 @@ class Phase10BPortfolioAcceptanceTest {
             assertEquals(mime(extension), doc.mimeType)
             assertEquals(source.name, doc.originalFilename)
             assertEquals(StableDocumentIdentity.sha256(bytes), doc.sha256)
-            assertArrayEquals(bytes, File(doc.localUri).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, doc.localUri).readBytes())
             doc
         }
         val payload = SupplementalDriveBackup.createPayload(context, db)
@@ -134,10 +136,35 @@ class Phase10BPortfolioAcceptanceTest {
                 assertEquals(before.mimeType, doc.mimeType)
                 assertEquals(before.originalFilename, doc.originalFilename)
                 assertEquals(before.unitId, doc.unitId)
-                assertEquals(before.sha256, StableDocumentIdentity.sha256(File(doc.localUri).readBytes()))
+                assertEquals(before.sha256, StableDocumentIdentity.sha256(LocalOriginalPath.resolve(context, doc.localUri).readBytes()))
             }
         }
         assertTrue(service.prepareImport(android.net.Uri.parse("content://missing-e10b-provider/invalid"), property) is ManagedDocumentImportResult.Error)
+    }
+
+    @Test fun possibleDuplicateCannotPersistChangedOriginal() = runTest {
+        val property = PropertyMetadata(id = 1, propertyId = "duplicate-import-test", name = "Testobjekt")
+        repository.updatePropertyMetadata(property)
+        val service = ManagedDocumentService(context, repository)
+        val source = File(context.cacheDir, "same-name.pdf").apply { writeBytes("first original".toByteArray()) }
+        // Robolectric recreates the app directory between tests; FileProvider caches old roots.
+        @Suppress("UNCHECKED_CAST")
+        val providerCache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache")
+            .apply { isAccessible = true }.get(null) as MutableMap<Any?, Any?>
+        providerCache.clear()
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".provider", source)
+        val first = service.prepareImport(uri, property) as ManagedDocumentImportResult.Imported
+        source.writeBytes("other original".toByteArray())
+        val pending = service.prepareImport(uri, property) as ManagedDocumentImportResult.PossibleDuplicate
+        source.writeBytes("third original".toByteArray())
+        assertTrue(service.persistPossibleDuplicate(pending.candidate, uri) is ManagedDocumentImportResult.Error)
+        assertEquals(1, repository.getAllManagedDocuments().size)
+        assertArrayEquals("first original".toByteArray(), LocalOriginalPath.resolve(context, first.document.localUri).readBytes())
+        source.writeBytes("other original".toByteArray())
+        val second = service.persistPossibleDuplicate(pending.candidate, uri) as ManagedDocumentImportResult.Imported
+        assertNotEquals(first.document.localUri, second.document.localUri)
+        assertArrayEquals("other original".toByteArray(), LocalOriginalPath.resolve(context, second.document.localUri).readBytes())
+        assertEquals(2, repository.getAllManagedDocuments().size)
     }
 
     private fun mime(extension: String) = when (extension) {
@@ -297,20 +324,21 @@ class Phase10BPortfolioAcceptanceTest {
             entry("property.json", fake.json("property").toByteArray())
             entry("units.json", fake.json("units").toByteArray())
             repository.getAllReceiptsList().forEach { entry("metadata/${it.internalId}.json", fake.json("meta-${it.internalId}").toByteArray()) }
-            originals.forEach { entry("originals/${it.driveFileId}.${it.storedFilename.substringAfterLast('.')}", File(it.localUri).readBytes()) }
+            originals.forEach { entry("originals/${it.driveFileId}.${it.storedFilename.substringAfterLast('.')}",
+                LocalOriginalPath.resolve(context, it.localUri).readBytes()) }
         }
         File(output, "qa-transport-snapshot.sha256").writeText(StableDocumentIdentity.sha256(backup.readBytes()))
         val validated = drive.buildRestoreSnapshot("test-token", config)
         assertTrue(validated.errors.toString(), validated.errors.none { it.isBlocking })
         val before = snapshot("BEFORE")
         // Remove all test original bytes as well as Room/preferences: no local-file residue can satisfy the hash check.
-        originals.forEach { assertTrue(File(it.localUri).delete()) }
+        originals.forEach { assertTrue(LocalOriginalPath.resolve(context, it.localUri).delete()) }
         withContext(Dispatchers.IO) { db.clearAllTables() }
         PersistentPreferenceInventory.stores.forEach { context.getSharedPreferences(it.name, 0).edit().clear().commit() }
         val emptyTarget = JSONObject().put("receipts", repository.getAllReceiptsList().size)
             .put("documents", repository.getAllManagedDocuments().size).put("properties", repository.getAllProperties().size)
             .put("trips", db.logbookDao().getAllTrips().size).put("bankTransactions", db.bankDao().getAllTransactions().size)
-            .put("remainingOriginals", originals.count { File(it.localUri).exists() })
+            .put("remainingOriginals", originals.count { LocalOriginalPath.resolve(context, it.localUri).exists() })
             .put("preferenceEntries", PersistentPreferenceInventory.stores.sumOf { context.getSharedPreferences(it.name, 0).all.size })
         File(output, "empty-target.json").writeText(emptyTarget.toString(2))
         emptyTarget.keys().forEach { assertEquals("Empty target: $it", 0, emptyTarget.getInt(it)) }
@@ -337,7 +365,7 @@ class Phase10BPortfolioAcceptanceTest {
         check("original bytes") {
             originals.forEach { source ->
                 val restored = repository.getAllManagedDocuments().single { it.documentId == source.documentId }
-                assertEquals(source.sha256, StableDocumentIdentity.sha256(File(restored.localUri).readBytes()))
+                assertEquals(source.sha256, StableDocumentIdentity.sha256(LocalOriginalPath.resolve(context, restored.localUri).readBytes()))
             }
         }
         val newer = db.bankDao().getAllTransactions().first().copy(category = "Lokale Korrektur", updatedAt = "2026-10-17T12:00:00Z")
@@ -420,7 +448,8 @@ class Phase10BPortfolioAcceptanceTest {
             chainEvidence.put(receipt.internalId, JSONObject().apply {
                 ReceiptOriginalChain.paths(receipt.imageUrl).forEachIndexed { rank, path ->
                     val matching = currentDocuments.singleOrNull {
-                        it.receiptInternalId == receipt.internalId && it.localUri.removePrefix("file://") == path.removePrefix("file://")
+                        it.receiptInternalId == receipt.internalId &&
+                            runCatching { LocalOriginalPath.resolve(context, it.localUri).absolutePath == path.removePrefix("file://") }.getOrDefault(false)
                     }
                     val file = File(path.removePrefix("file://"))
                     put(rank.toString(), JSONObject().put("documentId", matching?.documentId ?: "<unresolved>")
@@ -488,7 +517,7 @@ class Phase10BPortfolioAcceptanceTest {
         val originals = JSONArray()
         (1..60).forEach { n ->
             val doc = documents.single { it.documentId == "receipt:e10b-receipt-$n" }
-            val file = File(doc.localUri.removePrefix("file://"))
+            val file = LocalOriginalPath.resolve(context, doc.localUri)
             val hash = if (file.isFile) StableDocumentIdentity.sha256(file.readBytes()) else "<missing>"
             val expectedMime = mime(listOf("pdf", "jpg", "jpeg", "png", "webp")[(n - 1) % 5])
             requireRelation(file.isFile && hash == doc.sha256 && file.length() == doc.fileSizeBytes && doc.mimeType == expectedMime &&

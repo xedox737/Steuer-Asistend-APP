@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 internal object OfflineBackupRestoreInspector {
     data class Preview(val backupId: String, val archiveInfo: OfflineBackupArchiveInfo,
         val rowCounts: Map<String, Long>, val fileVersions: Int, val originalBytes: Long,
-        val credentialProviders: Set<OfflineBackupCredentialSection.Provider>)
+        val credentialProviders: Set<OfflineBackupCredentialSection.Provider>, val missing: List<String> = emptyList())
 
     class Prepared internal constructor(private val resources: Resources, val preview: Preview) : AutoCloseable {
         private val lock = Any()
@@ -108,7 +108,7 @@ internal object OfflineBackupRestoreInspector {
                 currentCoroutineContext().ensureActive()
                 Prepared(resources, Preview(header.dataKey.archiveId, manifest.archiveInfo,
                     manifest.rowCounts.toMap(), manifest.versions.size, manifest.payloads.sumOf { it.size },
-                    manifest.credentialProviders.toSet()))
+                    manifest.credentialProviders.toSet(), manifest.missing.values + manifest.omissions))
             }
             delivered = true
             return prepared

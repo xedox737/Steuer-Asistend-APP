@@ -825,6 +825,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
+            LocalOriginalPath.initialize(context)
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
@@ -1168,7 +1169,7 @@ class ReceiptRepository(
                 val oldPath = ReceiptOriginalChain.paths(previousReceipt?.imageUrl.orEmpty()).firstOrNull()
                 dao.getAllByReceiptId(receipt.internalId).singleOrNull {
                     if (oldDriveId != null) it.driveFileId == oldDriveId
-                    else oldPath != null && it.localUri == oldPath
+                    else oldPath != null && runCatching { LocalOriginalPath.resolveCurrent(it.localUri).absolutePath == oldPath }.getOrDefault(false)
                 }
             }
         val now = java.time.Instant.now().toString()
@@ -1203,7 +1204,10 @@ class ReceiptRepository(
                 ?: com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull().orEmpty().substringAfterLast('/'),
             storedFilename = receipt.storedFilename ?: existing?.storedFilename.orEmpty(),
             mimeType = receipt.originalMimeType ?: existing?.mimeType ?: "application/octet-stream",
-            localUri = com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull().orEmpty().ifBlank { existing?.localUri.orEmpty() },
+            localUri = com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).firstOrNull()
+                ?.let { path -> if (path.startsWith("/") || path.startsWith("file://"))
+                    LocalOriginalPath.storeCurrent(LocalOriginalPath.resolveCurrent(path)) else path }
+                .orEmpty().ifBlank { existing?.localUri.orEmpty() },
             driveFileId = receipt.driveFileId ?: existing?.driveFileId,
             driveFolderId = receipt.driveFolderId ?: existing?.driveFolderId,
             sha256 = verifiedOriginalSha256 ?: existing?.sha256?.takeIf(String::isNotBlank)
@@ -1217,7 +1221,9 @@ class ReceiptRepository(
         val attached = dao.getAllByReceiptId(receipt.internalId)
         com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).map(String::trim).filter(String::isNotBlank).distinct().drop(1).forEachIndexed { index, path ->
             val file = java.io.File(path.removePrefix("file://"))
-            val current = attached.firstOrNull { it.localUri == path }
+            val current = attached.firstOrNull {
+                runCatching { LocalOriginalPath.resolveCurrent(it.localUri).absolutePath == path }.getOrDefault(false)
+            }
             if (current == null && !file.isFile) return@forEachIndexed
             val sha = current?.sha256?.takeIf(String::isNotBlank)
                 ?: com.example.util.ReceiptManifestService.calculateSha256(file)
@@ -1232,7 +1238,8 @@ class ReceiptRepository(
             )).copy(propertyId = if (current == null || propertyChanged) propertyId else current.propertyId,
                 unitId = if (current == null || unitChanged) receipt.unitId.takeIf(String::isNotBlank) else current.unitId,
                 documentDate = if (current == null || dateChanged) receipt.datum else current.documentDate,
-                title = if (current == null || issuerChanged) receipt.aussteller else current.title, localUri = path,
+                title = if (current == null || issuerChanged) receipt.aussteller else current.title,
+                localUri = LocalOriginalPath.storeCurrent(file),
                 extractedFieldsJson = fields, updatedAt = if (current == null || authoredChange) now else current.updatedAt)
             dao.upsert(page)
             dao.deleteSearchEntry(page.documentId)

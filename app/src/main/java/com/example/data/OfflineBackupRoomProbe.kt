@@ -99,11 +99,14 @@ internal object OfflineBackupRoomProbe {
                 require(sequences == parser.sequences)
                 val checkFile = File(directory, "metadata-check.json")
                 try {
-                    val checked = OfflineBackupMetadataWriter(readContext, probe).write(checkFile)
+                    val mode = if (manifest.incomplete) OfflineBackupMetadataWriter.ReferenceMode.RESCUE else OfflineBackupMetadataWriter.ReferenceMode.STRICT_BACKUP
+                    val checked = OfflineBackupMetadataWriter(readContext, probe, referenceMode = mode).write(checkFile)
                     val privatePaths = contents.parts.values.mapNotNull { it.file?.canonicalPath }.toSet()
-                    require(checked.rowCounts == manifest.rowCounts && checked.references.all { it.path in privatePaths })
+                    require(checked.omissions.map { it.take(2048) } == manifest.omissions)
+                    val missingPaths = manifest.missing.keys.map { "offline-missing:$it" }.toSet()
+                    require(checked.rowCounts == manifest.rowCounts && checked.references.all { it.path in privatePaths || it.path in missingPaths })
                 } finally { checkFile.delete() }
-                OfflineBackupService(readContext, probe).validateRelationships(readContext.archivedPreferences("wohneinheiten_prefs"))
+                OfflineBackupService(readContext, probe).validateRelationships(readContext.archivedPreferences("wohneinheiten_prefs"), manifest.missing.keys.map { "offline-missing:$it" }.toSet())
                 cancellation.ensureActive()
                 Prepared(probe, directory, manifest, parser.preferences)
             }
@@ -201,7 +204,7 @@ internal object OfflineBackupRoomProbe {
                 cancellation.ensureActive(); val table = reader.nextName()
                 require(table in schema && seen.add(table)); table(table, schema.getValue(table))
             }
-            reader.endObject(); require(seen == schema.keys && usedAliases == manifest.aliases.keys)
+            reader.endObject(); require(seen == schema.keys && usedAliases == manifest.aliases.keys + manifest.missing.keys)
             name("preferences"); readPreferences()
             name("sequences"); reader.beginObject()
             while (reader.hasNext()) {
@@ -265,7 +268,9 @@ internal object OfflineBackupRoomProbe {
         }
         private fun original(raw: String, direct: Boolean): String {
             fun resolve(alias: String): String {
-                val entry = manifest.aliases.getValue(alias); usedAliases += alias
+                usedAliases += alias
+                if (alias in manifest.missing) return "offline-missing:$alias"
+                val entry = manifest.aliases.getValue(alias)
                 return requireNotNull(contents.parts.getValue(entry).file).canonicalPath
             }
             if (direct || !raw.startsWith("[")) return resolve(raw)

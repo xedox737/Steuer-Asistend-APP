@@ -300,7 +300,7 @@ internal class OfflineBackupService(private val context: Context, private val da
         return (0 until rows.length()).map { r -> (0 until columns.length()).associate { c -> columns.getString(c) to rows.getJSONArray(r).get(c) } }
     }
 
-    internal suspend fun validateRelationships(unitPreferences: android.content.SharedPreferences? = null) {
+    internal suspend fun validateRelationships(unitPreferences: android.content.SharedPreferences? = null, missing: Set<String> = emptySet()) {
         val properties = database.propertyDao().getAllProperties()
         requireBackup(properties.map { it.propertyId }.distinct().size == properties.size) { "Doppelte stabile Immobilien-ID in der Sicherung." }
         val prefs = unitPreferences ?: com.example.data.PersistentPreferenceInventory.open(context, "wohneinheiten_prefs")
@@ -321,8 +321,8 @@ internal class OfflineBackupService(private val context: Context, private val da
         }
         database.managedDocumentDao().getAll().forEach { doc ->
             scope(doc.propertyId, doc.unitId.orEmpty())
-            if (doc.localUri.isNotBlank()) {
-                val original = File(doc.localUri)
+            if (doc.localUri.isNotBlank() && doc.localUri !in missing) {
+                val original = LocalOriginalPath.resolve(context, doc.localUri)
                 requireBackup(original.isFile && (doc.sha256.isBlank() || com.example.util.ReceiptManifestService.calculateSha256(original) == doc.sha256)) { "Dokumentoriginal und gespeicherte Prüfsumme stimmen nicht überein." }
             }
             doc.receiptInternalId?.takeIf(String::isNotBlank)?.let { id ->

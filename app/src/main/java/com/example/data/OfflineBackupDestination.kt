@@ -66,7 +66,8 @@ internal class OfflineBackupDestination(private val context: Context, private va
             require(targetSha == sha)
             OfflineBackupArchiveValidator.verifyPrepared(context, reread, generation, source.summary)
             currentCoroutineContext().ensureActive(); progress(Stage.FINALIZING)
-            val finalized = backend.rename(created.uri, "ImmoPilot-$id-${UUID.randomUUID()}.immopilot")
+            val prefix = if (source.summary.incomplete) "ImmoPilot-Rettung-UNVOLLSTAENDIG" else "ImmoPilot"
+            val finalized = backend.rename(created.uri, "$prefix-$id-${UUID.randomUUID()}.immopilot")
                 ?: fail("Die geprüfte neue Sicherung konnte nicht fertiggestellt werden.")
             require(finalized.scheme == "content" && finalized.authority == tree.authority)
             owned = finalized

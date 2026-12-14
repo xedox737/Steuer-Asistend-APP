@@ -68,14 +68,14 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
         }
     }
     suspend fun publish(destination: Target,
-        consent: OfflineBackupCredentialSection.Consent = OfflineBackupCredentialSection.Consent(),
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
         destinationProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
+        onLocalPublished: (Published) -> Unit = {},
         driveTargetProvider: (suspend () -> Target?)? = null,
         driveProgress: (OfflineBackupArchiveEngine.Stage) -> Unit = {},
         onDriveResult: ((kotlin.Result<OfflineBackupArchiveEngine.Published>) -> Unit)? = null,
-        operationId: String = UUID.randomUUID().toString(),
+        rescue: Boolean = false, operationId: String = UUID.randomUUID().toString(),
         cancellationOutcome: () -> OfflineBackupHistory.Outcome = { OfflineBackupHistory.Outcome.CANCELLED }): OfflineBackupArchiveEngine.Published =
         withContext(Dispatchers.IO) {
             val history = OfflineBackupHistory(context)
@@ -83,16 +83,20 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                 else OfflineBackupHistory.Origin.AUTOMATIC
             fun event(outcome: OfflineBackupHistory.Outcome, published: OfflineBackupArchiveEngine.Published? = null,
                 failure: OfflineBackupHistory.Failure? = null): OfflineBackupHistory.Event = OfflineBackupHistory.Event(
-                operationId, OfflineBackupHistory.Kind.FULL, outcome, System.currentTimeMillis(), published?.bytes, failure, origin,
+                operationId, if (rescue) OfflineBackupHistory.Kind.PARTIAL else OfflineBackupHistory.Kind.FULL, outcome, System.currentTimeMillis(), published?.bytes, failure, origin,
                 published?.backupId, published?.uri?.toString(), published?.summary?.files?.toLong(),
                 published?.summary?.rowCounts?.values?.fold(0L) { total, count -> Math.addExact(total, count) })
-            history.beginFullBackup(operationId, origin, System.currentTimeMillis())
+            require(!rescue || origin == OfflineBackupHistory.Origin.MANUAL && driveTargetProvider == null)
+            if (rescue) history.record(event(OfflineBackupHistory.Outcome.STARTED))
+            else history.beginFullBackup(operationId, origin, System.currentTimeMillis())
             var published: OfflineBackupArchiveEngine.Published? = null
             try {
                 destination.preflight()
                 OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
-                    prepareHeld(generation, consent, trigger, snapshotProgress, destination).use { source ->
+                    prepareHeld(generation, OfflineBackupCredentialSection.Consent(), trigger, snapshotProgress, destination, rescue).use { source ->
                         val localPublished = destination.publish(source, generation, destinationProgress).also { published = it }
+                        history.record(event(OfflineBackupHistory.Outcome.VERIFIED, localPublished))
+                        onLocalPublished(localPublished)
                         if (driveTargetProvider != null) {
                             val driveResult = try {
                                 val target = checkNotNull(driveTargetProvider()) { "Drive nicht verfügbar." }
@@ -130,18 +134,15 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                     throw OfflineBackupValidationException("Die Sicherung wurde geprüft gespeichert; private Arbeitsdaten konnten nicht vollständig entfernt werden.")
                 throw error
             }
-            val confirmed = requireNotNull(published)
-            try { history.record(event(OfflineBackupHistory.Outcome.VERIFIED, confirmed)) }
-            catch (_: Exception) { throw OfflineBackupValidationException("Die Sicherung wurde geprüft gespeichert, aber der lokale Verlauf konnte nicht gespeichert werden.") }
-            confirmed
+            requireNotNull(published)
         }
 
     private suspend fun prepareHeld(generation: OfflineBackupKeyEnvelope.Generation,
         consent: OfflineBackupCredentialSection.Consent, trigger: OfflineBackupCredentialSection.Trigger,
-        progress: (OfflineBackupSnapshot.Progress) -> Unit, destination: Target? = null): Prepared {
+        progress: (OfflineBackupSnapshot.Progress) -> Unit, destination: Target? = null, rescue: Boolean = false): Prepared {
         var pending: Prepared? = null; var handedOver = false
         try {
-            val result = OfflineBackupSnapshot.capture(context, database, credentials =
+            val result = OfflineBackupSnapshot.capture(context, database, rescue = rescue, credentials = if (rescue) null else
                 OfflineBackupSnapshot.CredentialCapture(generation, consent, trigger), progress = progress).use { snapshot ->
                 val parent = File(context.filesDir, "offline-backup-staging")
                 val resources = OfflineBackupResourceBudget.checkPrepared(parent, snapshot)

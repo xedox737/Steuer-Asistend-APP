@@ -776,8 +776,10 @@ class DrivePersistenceRepository(
         val local = localRepository.getPropertyByPropertyId(metadata.propertyId)
         if (mode == RestoreMode.MERGE && local != null) return
         val existingImage = localRepository.getPropertyByPropertyId(metadata.propertyId)?.bildPfad
-            ?.takeIf { it.isNotBlank() && File(it).isFile }
-        val legacyImage = metadata.bildPfad.takeIf { it.isNotBlank() && File(it).isFile }
+            ?.takeIf { it.isNotBlank() && runCatching { LocalOriginalPath.resolve(context, it).isFile }.getOrDefault(false) }
+        val legacyImage = metadata.bildPfad.takeIf {
+            it.isNotBlank() && runCatching { LocalOriginalPath.resolve(context, it).isFile }.getOrDefault(false)
+        }
         localRepository.restorePropertyMetadata(metadata.copy(bildPfad = existingImage ?: legacyImage.orEmpty()))
     }
 
@@ -1831,8 +1833,9 @@ class DrivePersistenceRepository(
             val readable = try {
                 if (path.startsWith("content://") || path.startsWith("file://"))
                     context.contentResolver.openInputStream(android.net.Uri.parse(path))?.use { it.read() != -1 } == true
-                else File(path).takeIf { it.isFile }?.inputStream()?.use { it.read() != -1 } == true
+                else LocalOriginalPath.resolve(context, path).takeIf { it.isFile }?.inputStream()?.use { it.read() != -1 } == true
             } catch (_: java.io.IOException) { false } catch (_: SecurityException) { false }
+              catch (_: IllegalArgumentException) { false }
             if (readable) return false
         }
         return true
@@ -1894,9 +1897,10 @@ class DrivePersistenceRepository(
             try {
                 val bytes = if (path.startsWith("content://") || path.startsWith("file://"))
                     context.contentResolver.openInputStream(android.net.Uri.parse(path))?.use { it.readBytes() }
-                else File(path).takeIf { it.isFile }?.readBytes()
+                else LocalOriginalPath.resolve(context, path).takeIf { it.isFile }?.readBytes()
                 bytes?.takeIf { it.isNotEmpty() }?.let { getSha256(it) }
             } catch (_: java.io.IOException) { null } catch (_: SecurityException) { null }
+              catch (_: IllegalArgumentException) { null }
         }.distinct()
         val savedHash = expected.sha256.takeIf(String::isNotBlank) ?: local.sha256.takeIf(String::isNotBlank)
         if (savedHash == null && localHashes.isEmpty()) conflict(com.example.api.DriveSyncCheck.ORIGINAL_BASELINE_MISSING)
@@ -1970,7 +1974,7 @@ class DrivePersistenceRepository(
                         runCatching {
                             if (path.startsWith("content://") || path.startsWith("file://"))
                                 context.contentResolver.openInputStream(android.net.Uri.parse(path))?.use { it.readBytes() }
-                            else java.io.File(path).takeIf { it.isFile }?.readBytes()
+                            else LocalOriginalPath.resolve(context, path).takeIf { it.isFile }?.readBytes()
                         }.getOrNull()?.takeIf { it.isNotEmpty() }
                     }
                     if (localBytes != null && getSha256(localBytes) != actual) {
@@ -2482,7 +2486,9 @@ class DrivePersistenceRepository(
                     ?: com.example.data.ReceiptOriginalChain.paths(currentReceipt.imageUrl).firstOrNull().orEmpty().substringAfterLast('/').ifBlank { filename ?: "Beleg" },
                 storedFilename = filename ?: "Beleg",
                 mimeType = mimeType ?: "application/octet-stream",
-                localUri = com.example.data.ReceiptOriginalChain.paths(currentReceipt.imageUrl).firstOrNull().orEmpty(),
+                localUri = com.example.data.ReceiptOriginalChain.paths(currentReceipt.imageUrl).firstOrNull()
+                    ?.let { path -> if (path.startsWith("/") || path.startsWith("file://"))
+                        LocalOriginalPath.storeCurrent(LocalOriginalPath.resolve(context, path)) else path }.orEmpty(),
                 driveFileId = driveFileId,
                 driveFolderId = actualDriveFolderId ?: targetFolderId,
                 sha256 = contentSha256,
@@ -4010,7 +4016,8 @@ class DrivePersistenceRepository(
                 val targetFile = ReceiptOriginalStorage(context).storeDownloadedVersion(fileBytes, filename)
 
                 // Make sure we only update the local fields, not anything that would trigger sync
-                val updatedReceipt = receipt.copy(imageUrl = targetFile.absolutePath, lastSyncedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+                val updatedReceipt = receipt.copy(imageUrl = LocalOriginalPath.store(context, targetFile),
+                    lastSyncedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
                 localRepository.insert(updatedReceipt)
                 return targetFile.absolutePath
             } catch (e: Exception) {
@@ -4047,9 +4054,11 @@ class DrivePersistenceRepository(
             }
             check(candidates.isNotEmpty()) { "Keine Originalreferenzen für diesen Beleg vorhanden." }
             val downloaded = ReceiptOriginalChain.ordered(candidates).map { document ->
-                val local = File(document.localUri)
-                val reuseLocal = local.isFile && !forceRemote
-                val bytes = if (reuseLocal) local.readBytes() else {
+                val local = document.localUri.takeIf(String::isNotBlank)?.let {
+                    runCatching { LocalOriginalPath.resolve(context, it) }.getOrNull()
+                }
+                val reuseLocal = local?.isFile == true && !forceRemote
+                val bytes = if (reuseLocal) requireNotNull(local).readBytes() else {
                     val fileId = document.driveFileId ?: error("Eine Originalseite besitzt keine gesicherte Dateireferenz.")
                     managedDocumentDriveGateway.downloadFileBytes(accessToken, fileId)
                         ?: error("Eine Originalseite konnte nicht aus Google Drive geladen werden.")
@@ -4057,7 +4066,7 @@ class DrivePersistenceRepository(
                 check(bytes.isNotEmpty()) { "Eine Originalseite ist leer." }
                 val sha = getSha256(bytes)
                 check(document.sha256.isBlank() || document.sha256 == sha) { "Prüfsumme einer Originalseite stimmt nicht überein." }
-                val targetPath = if (reuseLocal) local.absolutePath else
+                val targetPath = if (reuseLocal) document.localUri else
                     ReceiptOriginalStorage(context).storeDownloadedOriginal(document, bytes).localUri
                 document.copy(localUri = targetPath, sha256 = sha, fileSizeBytes = bytes.size.toLong())
             }
@@ -4066,7 +4075,7 @@ class DrivePersistenceRepository(
             val current = localRepository.getReceiptByInternalId(receipt.internalId) ?: receipt
             val paths = com.example.data.ReceiptOriginalChain.encodePaths(downloaded.map { it.localUri })
             if (current.imageUrl != paths) localRepository.insert(current.copy(imageUrl = paths))
-            return downloaded.first().localUri
+            return LocalOriginalPath.resolve(context, downloaded.first().localUri).absolutePath
         }
     }
 
@@ -4459,7 +4468,7 @@ class DrivePersistenceRepository(
                 storedFilename = newFilename,
                 originalMimeType = validationResult.mimeType,
                 fileSizeBytes = validationResult.sizeBytes,
-                imageUrl = permanentFile.absolutePath,
+                imageUrl = LocalOriginalPath.store(context, permanentFile),
                 syncStatus = "SYNCED",
                 syncError = null,
                 lastSyncedAt = nowStr
@@ -4771,8 +4780,10 @@ class DrivePersistenceRepository(
             if (document.sha256.isNotBlank() && fingerprint.sha256 == document.sha256 &&
                 fingerprint.size == document.fileSizeBytes && metadata.parentIds == listOf(document.driveFolderId) &&
                 metadata.name == document.storedFilename) {
-                val local = File(document.localUri.removePrefix("file://"))
-                if (local.isFile && getSha256(local.readBytes()) != document.sha256)
+                val local = document.localUri.takeIf(String::isNotBlank)?.let {
+                    runCatching { LocalOriginalPath.resolve(context, it) }.getOrNull()
+                }
+                if (local?.isFile == true && getSha256(local.readBytes()) != document.sha256)
                     throw com.example.api.DriveSyncConflict(com.example.api.DriveSyncCheck.LOCAL_PRECONDITION)
                 val linkedOriginal = document.migrationStatus == "IDENTISCHES_ORIGINAL_VERKNUEPFT"
                 val extension = metadata.name.substringAfterLast('.', "bin")
@@ -4854,7 +4865,9 @@ class DrivePersistenceRepository(
             }
             return true
         }
-        val localFile = java.io.File(document.localUri)
+        val localFile = document.localUri.takeIf(String::isNotBlank)?.let {
+            runCatching { LocalOriginalPath.resolve(context, it) }.getOrNull()
+        } ?: return false
         if (!localFile.isFile) return false
         val bytes = localFile.readBytes()
         val hash = getSha256(bytes)

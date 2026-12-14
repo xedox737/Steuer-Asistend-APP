@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.OfflineBackupScheduleReceiver
 import com.example.data.OfflineBackupCoordinator
 import com.example.data.OfflineRestoreRecovery
+import com.example.data.LocalOriginalPath
 import kotlinx.coroutines.CancellationException
 import com.example.ui.AppScreen
 import com.example.ui.ReceiptAppUi
@@ -36,6 +37,7 @@ import com.example.ui.theme.MyApplicationTheme
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    LocalOriginalPath.initialize(applicationContext)
     enableEdgeToEdge()
     // Read before constructing ReceiptViewModel: it opens Room and starts sync work.
     // A malformed or unreadable marker is treated as pending, never as absent.

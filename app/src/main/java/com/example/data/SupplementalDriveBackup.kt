@@ -66,7 +66,7 @@ object SupplementalDriveBackup {
     internal suspend fun createPayload(context: Context, database: AppDatabase): JSONObject = JSONObject().apply {
         put("schemaVersion", SCHEMA_VERSION)
         put("loans", JSONArray().apply { database.loanDao().getAllLoans().forEach { put(it.toJson()) } })
-        put("properties", JSONArray().apply { database.propertyDao().getAllProperties().forEach { put(it.toBackupJson()) } })
+        put("properties", JSONArray().apply { database.propertyDao().getAllProperties().forEach { put(it.toBackupJson(context)) } })
         put("logbookTrips", JSONArray().apply { database.logbookDao().getAllTrips().forEach { put(it.toJson()) } })
         put("exportAuditRuns", JSONArray().apply { database.exportAuditDao().getAllRunsFlow().first().forEach { put(it.toBackupJson()) } })
         put("standardRoutes", JSONArray().apply { database.logbookDao().getAllStandardRoutes().forEach { put(it.toJson()) } })
@@ -91,6 +91,7 @@ object SupplementalDriveBackup {
         localDocumentsBeforeCore: Map<String, ManagedDocument>? = null
     ) {
         OfflineBackupCoordinator.shared.beginWrite().use {
+            LocalOriginalPath.initialize(context)
             require(root.backupInt("schemaVersion", 1) in 1..SCHEMA_VERSION) { "Neuere Sicherung: Bitte die App aktualisieren." }
             PersistentPreferenceInventory.validatePayload(root)
             // A malformed/null array is not an intentional empty snapshot, especially for replace.
@@ -122,13 +123,15 @@ object SupplementalDriveBackup {
                             check(staging.renameTo(file)) { "Objektbild konnte nicht wiederhergestellt werden." }
                         } finally { staging.delete() }
                     }
-                    file.absolutePath
+                    LocalOriginalPath.store(context, file)
                 } else {
-                    current?.bildPfad?.takeIf { File(it).isFile }
-                        ?: property.bildPfad.takeIf { it.isNotBlank() && File(it).isFile }.orEmpty()
+                    current?.bildPfad?.takeIf { runCatching { LocalOriginalPath.resolve(context, it).isFile }.getOrDefault(false) }
+                        ?: property.bildPfad.takeIf { it.isNotBlank() && runCatching { LocalOriginalPath.resolve(context, it).isFile }.getOrDefault(false) }.orEmpty()
                 }
                 if (restoreMode == RestoreMode.MERGE && current != null) {
-                    current.copy(bildPfad = current.bildPfad.takeIf { File(it).isFile } ?: localImage)
+                    current.copy(bildPfad = current.bildPfad.takeIf {
+                        runCatching { LocalOriginalPath.resolve(context, it).isFile }.getOrDefault(false)
+                    } ?: localImage)
                 } else property.copy(bildPfad = localImage)
             }
             // Full restore's core stage reconstructs original-chain rows. Those rows
@@ -283,7 +286,9 @@ object SupplementalDriveBackup {
                     database.belegDao(), database.exportAuditDao(), database.receiptDocumentDao(), database.managedDocumentDao())
                 database.receiptDao().getAllReceiptsIncludingDeletedList().forEach { receipt ->
                     val paths = ReceiptOriginalChain.localPaths(receipt, database.managedDocumentDao().getAllByReceiptId(receipt.internalId))
-                    if (paths != receipt.imageUrl) repository.insert(receipt.copy(imageUrl = paths))
+                    if (paths != receipt.imageUrl && ReceiptOriginalChain.paths(paths) != ReceiptOriginalChain.paths(receipt.imageUrl)) {
+                        repository.insert(receipt.copy(imageUrl = paths))
+                    }
                 }
             }
             // Preferences are intentionally written only after the Room transaction committed.
@@ -619,7 +624,7 @@ object SupplementalDriveBackup {
         propertyId = optString("propertyId", StableDocumentIdentity.LEGACY_PROPERTY_ID)
     ).also(com.example.ui.LoanInputValidation::validateWrite)
 
-    private fun PropertyMetadata.toBackupJson() = JSONObject().apply {
+    private fun PropertyMetadata.toBackupJson(context: Context) = JSONObject().apply {
         put("id", id); put("propertyId", propertyId); put("name", name); put("adresse", adresse)
         put("wohnort", wohnort); put("baujahr", baujahr); put("wohnflaeche", wohnflaeche)
         put("grundstuecksgroesse", grundstuecksgroesse); put("notariellesKaufdatum", notariellesKaufdatum)
@@ -627,7 +632,7 @@ object SupplementalDriveBackup {
         put("gesamtKaufpreis", gesamtKaufpreis); put("gebaeudewert", gebaeudewert)
         put("grundUndBodenWert", grundUndBodenWert); put("kaufpreisAufteilungQuelle", kaufpreisAufteilungQuelle)
         if (bildPfad.isNotBlank()) {
-            val image = File(bildPfad)
+            val image = LocalOriginalPath.resolve(context, bildPfad)
             check(image.isFile && image.length() > 0) { "Objektbild fehlt lokal. Sicherung ist unvollständig." }
             put("imageBase64", Base64.encodeToString(image.readBytes(), Base64.NO_WRAP))
         }
@@ -751,8 +756,7 @@ object SupplementalDriveBackup {
         return runCatching {
             val input = when {
                 value.startsWith("content://") -> context.contentResolver.openInputStream(android.net.Uri.parse(value))
-                value.startsWith("file://") -> File(requireNotNull(android.net.Uri.parse(value).path)).inputStream()
-                else -> File(value).inputStream()
+                else -> LocalOriginalPath.resolve(context, value).inputStream()
             }
             input?.use { stream ->
                 if (expectedHash.isBlank()) return@use true
@@ -778,7 +782,7 @@ object SupplementalDriveBackup {
                     .joinToString("") { "%02x".format(it) }
                 digest.equals(expectedHash, ignoreCase = true)
             }.getOrDefault(false)
-        }?.absolutePath
+        }?.let { LocalOriginalPath.store(context, it) }
     }
 
     private fun ManagedDocument.toBackupJson() = JSONObject().apply {

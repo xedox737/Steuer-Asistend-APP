@@ -23,8 +23,10 @@ object DatevOriginalAttachmentPolicy {
         if (receipt.internalId.isBlank()) return emptyList()
         val originals = documents.filter { it.receiptInternalId == receipt.internalId }
         if (originals.any { it.localUri.isBlank() }) return emptyList()
-        val paths = (com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).map(String::trim).filter(String::isNotBlank) +
-            com.example.data.ReceiptOriginalChain.ordered(originals).map { it.localUri }).distinct()
+        val paths = try { (com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl).map(String::trim).filter(String::isNotBlank) +
+            com.example.data.ReceiptOriginalChain.ordered(originals).map {
+                com.example.data.LocalOriginalPath.resolveCurrent(it.localUri).absolutePath
+            }).distinct() } catch (_: IllegalArgumentException) { return emptyList() }
         if (paths.isEmpty()) return emptyList()
         return try {
             paths.mapIndexed { index, path ->
@@ -32,7 +34,9 @@ object DatevOriginalAttachmentPolicy {
                 if (!file.isFile || !file.canRead() || file.length() == 0L) return emptyList()
                 val detected = detect(file) ?: return emptyList()
                 val sha = ReceiptManifestService.calculateSha256(file)
-                val document = originals.firstOrNull { it.localUri == path }
+                val document = originals.firstOrNull {
+                    com.example.data.LocalOriginalPath.resolveCurrent(it.localUri).absolutePath == path
+                }
                 if (document != null && (document.sha256.isNotBlank() && document.sha256 != sha ||
                     document.fileSizeBytes > 0 && document.fileSizeBytes != file.length())) return emptyList()
                 DatevOriginalAttachment(receipt.internalId, file, detected.first, detected.second,

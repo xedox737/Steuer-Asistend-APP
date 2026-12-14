@@ -108,7 +108,7 @@ internal class OfflineBackupResolver(
                 throw Unavailable("Originaldatei ist nicht lesbar oder nicht mehr verfügbar.")
             }
         }
-        val source = when (uri.scheme) {
+        val source = if (LocalOriginalPath.isPortable(location)) LocalOriginalPath.resolve(context, location) else when (uri.scheme) {
             null -> File(location)
             "file" -> {
                 if (!uri.authority.isNullOrEmpty() || uri.query != null || uri.fragment != null || uri.path.isNullOrBlank()) {

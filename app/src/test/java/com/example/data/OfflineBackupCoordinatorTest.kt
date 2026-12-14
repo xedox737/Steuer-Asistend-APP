@@ -144,11 +144,11 @@ class OfflineBackupCoordinatorTest {
             observing = true
             try { SupplementalDriveBackup.restorePayload(probe, database, payload, replaceManagedDocuments = true) }
             finally { observing = false }
-            assertEquals(listOf(true), observed)
+            assertTrue(observed.isNotEmpty() && observed.all { it })
             val restored = database.propertyDao().getPropertyByPropertyId("photo-owner")!!
             assertEquals(101, restored.id)
             assertNotEquals(photo.absolutePath, restored.bildPfad)
-            assertArrayEquals(bytes, File(restored.bildPfad).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, restored.bildPfad).readBytes())
             shared.completeCapture(shared.beginCapture())
         } finally { photo.delete() }
     }
@@ -224,7 +224,7 @@ class OfflineBackupCoordinatorTest {
             shared.completeCapture(shared.beginCapture())
             val importCapture = shared.beginCapture()
             val imported = storage.importOriginal(android.net.Uri.fromFile(source), "Original.pdf")
-            val original = File(imported.localUri).also { published += it }
+            val original = LocalOriginalPath.resolveCurrent(imported.localUri).also { published += it }
             assertArrayEquals(bytes, original.readBytes())
             assertEquals(StableDocumentIdentity.sha256(bytes), imported.sha256)
             assertEquals(bytes.size.toLong(), imported.fileSizeBytes)

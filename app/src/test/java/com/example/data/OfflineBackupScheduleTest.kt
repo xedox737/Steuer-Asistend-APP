@@ -12,6 +12,14 @@ class OfflineBackupScheduleTest {
     private fun daily(hour: Int, minute: Int, zone: ZoneId = berlin) = OfflineBackupSchedule.Rule(
         OfflineBackupSchedule.Cadence.DAILY, LocalTime.of(hour, minute), null, zone)
 
+    @Test fun monthlyScheduleSurvivesYearBoundaryAndKeepsLocalTime() {
+        val monthly = OfflineBackupSchedule.Rule(OfflineBackupSchedule.Cadence.MONTHLY, LocalTime.of(7, 0), null, berlin)
+        assertEquals(Instant.parse("2027-01-01T06:00:00Z"),
+            OfflineBackupSchedule.next(monthly, Instant.parse("2026-12-01T06:00:00Z")))
+        assertEquals(Instant.parse("2027-04-01T05:00:00Z"),
+            OfflineBackupSchedule.next(monthly, Instant.parse("2027-03-31T12:00:00Z")))
+    }
+
     @Test fun dailyAndWeeklyUseTheNextLocalCalendarOccurrence() {
         val after = Instant.parse("2026-12-31T22:00:00Z")
         assertEquals(Instant.parse("2027-01-01T06:00:00Z"), OfflineBackupSchedule.next(daily(7, 0), after))

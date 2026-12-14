@@ -102,10 +102,11 @@ class ReceiptOriginalPersistenceTest {
         val bytes = bytes(extension)
         val source = File(app.cacheDir, "Ausgewählt-${UUID.randomUUID()}.$extension").apply { writeBytes(bytes) }
         val original = ReceiptOriginalStorage(app).importOriginal(Uri.fromFile(source), source.name)
-        files += File(original.localUri)
+        files += LocalOriginalPath.resolve(app, original.localUri)
         source.delete()
         assertEquals(StableDocumentIdentity.sha256(bytes), original.sha256)
-        assertArrayEquals(bytes, File(original.localUri).readBytes())
+        assertTrue(LocalOriginalPath.isPortable(original.localUri))
+        assertArrayEquals(bytes, LocalOriginalPath.resolve(app, original.localUri).readBytes())
         return original to bytes
     }
     private suspend fun saveWithoutAi(originals: List<ManagedDocument>): Receipt {
@@ -131,17 +132,17 @@ class ReceiptOriginalPersistenceTest {
         assertEquals(original.originalFilename, document.originalFilename)
         assertEquals(original.sha256, document.sha256)
         assertEquals(bytes.size.toLong(), document.fileSizeBytes)
-        assertArrayEquals(bytes, File(reloaded.imageUrl).readBytes())
+        assertArrayEquals(bytes, LocalOriginalPath.resolve(app, reloaded.imageUrl).readBytes())
         if (extension == "pdf") {
             // SDK 35 PdfRenderer calls Android-only FileDescriptor.getOwnerId$ on this JVM.
             // A real parser verifies the restored file opens; no mocked page count or skipped check.
-            org.apache.pdfbox.pdmodel.PDDocument.load(File(reloaded.imageUrl)).use { pdf ->
+            org.apache.pdfbox.pdmodel.PDDocument.load(LocalOriginalPath.resolve(app, reloaded.imageUrl)).use { pdf ->
                 assertEquals(1, pdf.numberOfPages)
                 assertFalse(pdf.isEncrypted)
                 assertEquals(120f, pdf.getPage(0).mediaBox.width, 0f)
             }
         } else {
-            val bitmap = requireNotNull(BitmapFactory.decodeFile(reloaded.imageUrl))
+            val bitmap = requireNotNull(BitmapFactory.decodeFile(LocalOriginalPath.resolve(app, reloaded.imageUrl).absolutePath))
             assertEquals(16, bitmap.width)
             bitmap.recycle()
         }
@@ -161,8 +162,8 @@ class ReceiptOriginalPersistenceTest {
             }
         }
         originals.forEach { (document, bytes) ->
-            assertTrue("Existing original must survive a failed forced download", File(document.localUri).isFile)
-            assertArrayEquals(bytes, File(document.localUri).readBytes())
+            assertTrue("Existing original must survive a failed forced download", LocalOriginalPath.resolve(app, document.localUri).isFile)
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(app, document.localUri).readBytes())
         }
         assertEquals(receipt.imageUrl, db.receiptDao().getReceiptById(receipt.id)!!.imageUrl)
     }
@@ -173,7 +174,8 @@ class ReceiptOriginalPersistenceTest {
         val receipt = saveWithoutAi(listOf(first, second))
         val documents = db.managedDocumentDao().getAllByReceiptId(receipt.internalId)
         assertEquals(2, documents.size)
-        assertEquals(listOf(first.localUri, second.localUri), receipt.imageUrl.split(','))
+        assertEquals(listOf(first, second).map { LocalOriginalPath.resolve(app, it.localUri).absolutePath },
+            ReceiptOriginalChain.paths(receipt.imageUrl))
         documents.forEach { document ->
             val processed = db.managedDocumentDao().updateProcessingIfPresent(document, fieldsJson = "{\"datum\":\"2026-10-08\"}")!!
             val reviewed = db.managedDocumentDao().updateReviewIfPresent(processed,
@@ -197,7 +199,7 @@ class ReceiptOriginalPersistenceTest {
     @Test fun failedCopyAndChangedOriginalCannotSilentlySaveFilelessReceipt() = runTest {
         assertThrows(Exception::class.java) { ReceiptOriginalStorage(app).importOriginal(Uri.fromFile(File(app.cacheDir, "missing.pdf"))) }
         val original = importOriginal("pdf").first
-        File(original.localUri).writeText("corrupted")
+        LocalOriginalPath.resolve(app, original.localUri).writeText("corrupted")
         vm.saveReceipt("Manuell", "2026-10-08", "", 100.0, "Renovierung", "Material", "4800", "", false, originals = listOf(original))
         // Validation runs on IO before Room writes. Await the production error state.
         val state = vm.scanState.first { it is ScanUiState.Error } as ScanUiState.Error

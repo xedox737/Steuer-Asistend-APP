@@ -7,7 +7,7 @@ import java.io.File
 import java.io.IOException
 
 /** Available business files, including retained versions without a current row reference. */
-internal class OfflineBackupFileInventory(context: Context, private val maximumFiles: Int = MAX_FILES) {
+internal class OfflineBackupFileInventory(private val context: Context, private val maximumFiles: Int = MAX_FILES) {
     init { require(maximumFiles in 1..MAX_FILES) }
     enum class Kind { ORIGINAL, SAVED_EXPORT }
     data class Entry(val source: File, val portablePath: String, val kind: Kind)
@@ -75,7 +75,7 @@ internal class OfflineBackupFileInventory(context: Context, private val maximumF
     fun isCoordinated(path: String): Boolean {
         return checkedAccess("Originalverweis") {
             val uri = Uri.parse(path)
-            val candidate = when (uri.scheme) {
+            val candidate = if (LocalOriginalPath.isPortable(path)) LocalOriginalPath.resolve(context, path) else when (uri.scheme) {
                 null -> File(path)
                 "file" -> if (uri.authority.isNullOrEmpty() && uri.query == null && uri.fragment == null && !uri.path.isNullOrBlank()) File(uri.path!!) else return@checkedAccess false
                 else -> return@checkedAccess false
@@ -108,8 +108,9 @@ internal class OfflineBackupFileInventory(context: Context, private val maximumF
 
     private fun staging(directoryKey: String, filename: String): Boolean = when (directoryKey) {
         "files/managed_documents" -> filename.endsWith(".tmp") &&
-            (filename.startsWith("document-download-") || filename.startsWith("receipt-import-"))
-        "files/property-images" -> filename.startsWith("restore-") && filename.endsWith(".tmp")
+            (filename.startsWith("document-download-") || filename.startsWith("document-import-") ||
+                filename.startsWith("legacy-import-") || filename.startsWith("receipt-import-"))
+        "files/property-images" -> (filename.startsWith("restore-") || filename.startsWith("import-")) && filename.endsWith(".tmp")
         "files/offline-originals" -> filename.startsWith("original-") && filename.endsWith(".tmp")
         else -> false
     }

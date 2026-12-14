@@ -55,23 +55,28 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
             .format(Instant.parse(preview.archiveInfo.createdAt))
     }
     AlertDialog(onDismissRequest = onClose, modifier = Modifier.testTag("offline_restore_preview"),
-        title = { Text("Vollsicherung geprüft") }, text = {
+        title = { Text(if (preview.missing.isEmpty()) "Vollsicherung geprüft" else "Unvollständige Rettungssicherung") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Erstellt: $created")
                 Text("${preview.rowCounts["property_metadata"] ?: 0} Immobilien · ${preview.rowCounts["receipts"] ?: 0} Belege")
                 Text("${preview.rowCounts.values.sum()} Datensätze in ${preview.rowCounts.size} Tabellen")
+                if (preview.missing.isNotEmpty()) {
+                    Text("Fehlende Originale können nicht wiederhergestellt werden.")
+                    preview.missing.forEach { Text(it) }
+                }
                 Text("${preview.fileVersions} Dateiversionen · ${android.text.format.Formatter.formatFileSize(context, preview.originalBytes)} Originaldaten")
                 Text(if (preview.credentialProviders.isEmpty()) "Keine persönlichen API-Schlüssel enthalten."
                     else "Persönliche API-Schlüssel enthalten: ${preview.credentialProviders.joinToString { it.name }}")
                 Text("Die Prüfung hat noch keine Daten verändert.")
             }
-        }, confirmButton = { Button(onClick = { includeCredentials = false; confirmation = true }, modifier = Modifier.testTag("offline_restore_replace")) { Text("Vollständig wiederherstellen") } },
+        }, confirmButton = { Button(onClick = { includeCredentials = false; confirmation = true }, modifier = Modifier.testTag("offline_restore_replace")) { Text(if (preview.missing.isEmpty()) "Vollständig wiederherstellen" else "Rettungsdaten übernehmen") } },
         dismissButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("offline_restore_preview_close")) { Text("Schließen") } })
     if (confirmation) AlertDialog(onDismissRequest = { confirmation = false },
         modifier = Modifier.testTag("offline_restore_replace_confirmation"),
         title = { Text("Aktuellen Bestand ersetzen?") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Die vollständige Wiederherstellung ersetzt den aktuellen fachlichen Bestand durch diese Sicherung. Vorher wird ein lokaler Rückfallstand erstellt. Die automatische Google-Drive-Synchronisierung bleibt anschließend ausgeschaltet.")
+            if (preview.missing.isNotEmpty()) Text("Achtung! Der unvollständige Bestand ersetzt die aktuellen Daten. Fehlende Originale bleiben unzugänglich.")
+            else Text("Die vollständige Wiederherstellung ersetzt den aktuellen fachlichen Bestand durch diese Sicherung. Vorher wird ein lokaler Rückfallstand erstellt. Die automatische Google-Drive-Synchronisierung bleibt anschließend ausgeschaltet.")
             if (preview.credentialProviders.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().testTag("offline_restore_include_credentials")
                     .toggleable(includeCredentials, role = Role.Checkbox, onValueChange = { includeCredentials = it }),

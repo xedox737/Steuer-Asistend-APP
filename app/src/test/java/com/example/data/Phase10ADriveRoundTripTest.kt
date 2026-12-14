@@ -130,8 +130,8 @@ class Phase10ADriveRoundTripTest {
             val restoredDocument = repository.getAllManagedDocuments().single { it.documentId == original.documentId }
             assertEquals(original.unitId, restoredDocument.unitId); assertEquals(original.sha256, restoredDocument.sha256)
             assertEquals(original.driveFileId, restoredDocument.driveFileId); assertEquals(original.mimeType, restoredDocument.mimeType)
-            assertArrayEquals(bytes, java.io.File(original.localUri).readBytes())
-            assertArrayEquals(bytes, java.io.File(restoredDocument.localUri).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, original.localUri).readBytes())
+            assertArrayEquals(bytes, LocalOriginalPath.resolve(context, restoredDocument.localUri).readBytes())
         }
         assertEquals(sources.first().id, db.bankDao().getAllLinks().single().receiptId)
         assertEquals(sources.first().internalId, db.bankDao().getAllLinks().single().receiptInternalId)
@@ -146,7 +146,7 @@ class Phase10ADriveRoundTripTest {
         assertEquals(units, drive.getWohneinheitenFromPrefs(repository.getPropertyMetadata()))
         assertEquals(sources.map { it.id }, repository.getAllReceiptsList().map { it.id }.sorted())
         assertEquals("export-9a", repository.getReceiptByInternalId("phase9a-0")!!.exportlaufId)
-        originals.forEach { java.io.File(it.localUri).delete() }
+        originals.forEach { LocalOriginalPath.resolve(context, it.localUri).delete() }
     }
 
 }

@@ -154,7 +154,6 @@ class OfflineBackupControllerTest {
         folders.denied = false; await(controller.selectFolder(tree))
         assertTrue(controller.state.value.folderReady); assertEquals("Testordner", controller.state.value.folderLabel)
         assertEquals(tree.toString(), OfflineBackupSettings(context).load().targetUri)
-        await(controller.setManualCredentials(true)); assertTrue(OfflineBackupSettings(context).load().manualCredentials)
         val invalid = Uri.parse("content://controller.test/tree/rejected"); folders.rejected += invalid
         await(controller.selectFolder(invalid))
         assertEquals(tree.toString(), OfflineBackupSettings(context).load().targetUri)
@@ -184,6 +183,52 @@ class OfflineBackupControllerTest {
         val reloaded = controller(); await(reloaded.reload())
         assertEquals(afterFailure, reloaded.state.value.history)
         assertNull(reloaded.state.value.historyProblem)
+    }
+
+    @Test fun localIntegrityCanBeCheckedWithoutPasswordFolderOrDrive() = runBlocking<Unit> {
+        await(controller.checkIntegrity())
+        val result = requireNotNull(controller.state.value.integrityReport)
+        assertTrue(result.contains("Originaldateien:"))
+        assertTrue(result.contains("Bankbuchungen:"))
+        val reopened = controller()
+        await(reopened.reload())
+        assertEquals(result, reopened.state.value.integrityReport)
+        assertNull(OfflineBackupHistory(context).load().lastFullSuccess)
+    }
+
+    @Test fun cancellingDriveCopyPreservesAlreadyVerifiedLocalBackup() = runBlocking<Unit> {
+        configure()
+        await(controller.selectFolder(tree))
+        val uploadStarted = CompletableDeferred<Unit>()
+        val drive = object : OfflineBackupArchiveEngine.Target {
+            override fun preflight(expectedCipherBytes: Long) = Unit
+            override suspend fun publish(
+                source: OfflineBackupArchiveEngine.Prepared,
+                generation: OfflineBackupKeyEnvelope.Generation,
+                progress: (OfflineBackupArchiveEngine.Stage) -> Unit
+            ): OfflineBackupArchiveEngine.Published {
+                progress(OfflineBackupArchiveEngine.Stage.WRITING)
+                uploadStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val job = requireNotNull(controller.save { drive })
+        val local = try {
+            withTimeout(30_000) { uploadStarted.await() }
+            val duringUpload = controller.state.value
+            assertTrue(duringUpload.status.orEmpty().contains("geprüft"))
+            requireNotNull(duringUpload.lastPublished)
+        } finally {
+            controller.cancel()
+            job.join()
+        }
+        val afterCancel = controller.state.value
+        assertEquals(local, afterCancel.lastPublished)
+        assertTrue(afterCancel.status.orEmpty().contains("geprüft"))
+        assertTrue(afterCancel.driveStatus.orEmpty().contains("abgebrochen", ignoreCase = true))
+        assertNull(afterCancel.lastDrivePublished)
+        assertEquals(local.backupId, OfflineBackupHistory(context).load().lastFullSuccess?.archiveId)
+        assertEquals(local.bytes, backend.documents.getValue(local.uri).size.toLong())
     }
 
     @Test fun historySeparatesRestoreAndPartialFromVerifiedFullAndRejectsCorruption() {

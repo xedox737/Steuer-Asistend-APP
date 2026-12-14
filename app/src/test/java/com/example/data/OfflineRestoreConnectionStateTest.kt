@@ -32,6 +32,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class OfflineRestoreConnectionStateTest {
+    private fun syncTestDirectory(directory: File) {
+        java.nio.channels.FileChannel.open(directory.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
+    }
+    private fun atomicTestRename(from: File, to: File) {
+        java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
     private lateinit var root: File
     private lateinit var source: Context
     private lateinit var target: Context
@@ -64,8 +70,26 @@ class OfflineRestoreConnectionStateTest {
         }; context.getSharedPreferences("ai_provider_settings", 0).edit().clear().commit() }
         root.deleteRecursively()
     }
-    private suspend fun archive(): ByteArray = OfflineBackupKeyEnvelope.create(password()).use { generation ->
-        OfflineBackupSnapshot.capture(source, sourceDb, credentials = null).use { snapshot ->
+    @Test fun rescueRestoresReadableOriginalAndKeepsMissingReferenceVisible() = runBlocking<Unit> {
+        sourceDb.propertyDao().insertPropertyMetadata(PropertyMetadata(id = 5, propertyId = "house", name = "Haus"))
+        val file = File(source.filesDir, "managed_documents/ok.pdf").apply { parentFile!!.mkdirs(); writeText("synthetic") }
+        for (id in listOf("ok", "missing")) sourceDb.managedDocumentDao().upsert(
+            ManagedDocument(id, "house", originalFilename = "$id.pdf", localUri = "appfile:managed_documents/$id.pdf"))
+        val bytes = archive(true)
+        file.delete()
+        OfflineBackupRestoreInspector.inspect(target, password()) { bytes.inputStream() }.use { prepared ->
+            assertTrue(prepared.preview.missing.single().contains("missing.pdf"))
+            prepared.acquireLease().use { OfflineRestoreCoordinator.restore(target, live, prepared, false, {},
+                OfflineRestoreCoordinator.FileOperations(::syncTestDirectory, ::atomicTestRename)) }
+        }
+        val docs = live.managedDocumentDao().getAll().associateBy { it.documentId }
+        assertEquals("synthetic", LocalOriginalPath.resolve(target, docs.getValue("ok").localUri).readText())
+        assertTrue(!LocalOriginalPath.resolve(target, docs.getValue("missing").localUri).exists())
+        assertTrue(runCatching { OfflineBackupSnapshot.capture(target, live).close() }.exceptionOrNull() is OfflineBackupValidationException)
+    }
+
+    private suspend fun archive(rescue: Boolean = false): ByteArray = OfflineBackupKeyEnvelope.create(password()).use { generation ->
+        OfflineBackupSnapshot.capture(source, sourceDb, rescue = rescue, credentials = null).use { snapshot ->
             val bytes = ByteArrayOutputStream()
             OfflineBackupArchiveCrypto.encrypt(generation, bytes) { snapshot.writeArchive(it) }
             bytes.toByteArray()

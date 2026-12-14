@@ -40,7 +40,10 @@ internal object OfflineRestoreFilePlan {
             val originalByEntry = items.filter { it.version.kind == OfflineBackupFileInventory.Kind.ORIGINAL }
                 .groupBy { it.version.entry }
             val aliases = manifest.aliases.mapValues { (_, entry) -> requireNotNull(originalByEntry[entry]?.firstOrNull()).destination }
-            return Plan(operationId, items, aliases, directories)
+            // The rollback journal numbers only installed files. Missing aliases have no payload.
+            val installed = if (manifest.missing.isEmpty()) aliases else
+                aliases.values.mapIndexed { index, file -> "original-$index" to file }.toMap()
+            return Plan(operationId, items, installed, directories)
         } catch (error: OfflineBackupValidationException) { throw error }
         catch (_: IOException) { invalid() }
         catch (_: IllegalArgumentException) { invalid() }

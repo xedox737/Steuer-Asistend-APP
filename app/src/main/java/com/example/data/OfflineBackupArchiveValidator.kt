@@ -124,7 +124,7 @@ internal object OfflineBackupArchiveValidator {
             archive.inputStream().use { OfflineBackupArchiveCrypto.decryptToPrivateStaging(it, generation, plaintext) }
             stageZip(context, plaintext).use { staged ->
                 OfflineBackupRoomProbe.prepare(context, staged, generation).use { probe ->
-                    require(probe.manifest.rowCounts == expected.rowCounts && probe.manifest.versions.size == expected.files &&
+                    require(probe.manifest.incomplete == expected.incomplete && probe.manifest.rowCounts == expected.rowCounts && probe.manifest.versions.size == expected.files &&
                         probe.manifest.payloads.size == expected.payloads && staged.parts.values.sumOf { it.bytes } == expected.bytes)
                 }
             }

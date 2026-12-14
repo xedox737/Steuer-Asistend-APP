@@ -63,7 +63,7 @@ internal object OfflineRestoreReferenceSnapshot {
                     val draftFile = File(directory, "draft.json")
                     val draft = OfflineBackupMetadataWriter(context, database, referenceMode = OfflineBackupMetadataWriter.ReferenceMode.ROLLBACK_INVENTORY).write(draftFile)
                     val pending = draft.references.map { reference ->
-                        val local = localFile(reference.path)
+                        val local = localFile(context, reference.path)
                         val prior = local?.canonicalPath?.let(ownedByPath::get)
                         Triple(reference, local, prior)
                     }
@@ -156,7 +156,8 @@ internal object OfflineRestoreReferenceSnapshot {
         catch (_: IllegalStateException) { invalid("Die Originalreferenzen konnten nicht sicher geprüft werden.") }
         finally { if (!delivered) owned?.let { if (it.exists() && !it.deleteRecursively()) invalid("Unvollständige private Referenzdaten konnten nicht entfernt werden.") } }
     }
-    private fun localFile(path: String): File? {
+    private fun localFile(context: Context, path: String): File? {
+        if (LocalOriginalPath.isPortable(path)) return LocalOriginalPath.resolve(context, path)
         val uri = Uri.parse(path)
         val file = when (uri.scheme) {
             null -> File(path)

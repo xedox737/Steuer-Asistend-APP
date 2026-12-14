@@ -136,6 +136,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     )
     val drivePersistenceRepository = com.example.data.DrivePersistenceRepository(application, repository)
     private val managedDocumentService = com.example.data.ManagedDocumentService(application, repository)
+    private val _localOriginalMigration = MutableStateFlow<com.example.data.LocalOriginalMigration.Report?>(null)
+    internal val localOriginalMigration = _localOriginalMigration.asStateFlow()
+    private val _localOriginalRecoveryStatus = MutableStateFlow<String?>(null)
+    internal val localOriginalRecoveryStatus = _localOriginalRecoveryStatus.asStateFlow()
+    private val localOriginalRecoveryGate = kotlinx.coroutines.sync.Mutex()
     val managedDocuments: StateFlow<List<com.example.data.ManagedDocument>> = repository.allManagedDocuments.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -781,6 +786,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         )
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _localOriginalMigration.value = com.example.data.LocalOriginalMigration(application, database).run()
+            } catch (error: CancellationException) { throw error
+            } catch (_: Exception) {
+                _localOriginalMigration.value = com.example.data.LocalOriginalMigration.Report(0,
+                    listOf("Die Übernahme älterer Originalverweise konnte nicht abgeschlossen werden. Bitte Datenintegrität prüfen."))
+            }
+        }
         // Initialize Firestore
         FirestoreService.initialize(application)
         _isCloudActive.value = FirestoreService.isCloudActive()
@@ -1502,6 +1516,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal suspend fun exportOriginalDocuments(target: android.net.Uri, receiptIds: Set<Int>?, includeDocuments: Boolean): Int =
+        com.example.data.UserDocumentExport(getApplication(), database).write(target, receiptIds, includeDocuments)
+
     internal fun offlineBackupServiceForUi() = com.example.data.OfflineBackupService(getApplication(), database)
 
     private val offlineBackupController by lazy {
@@ -1513,6 +1530,30 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
     internal suspend fun offlineBackupDriveTarget(): com.example.data.OfflineBackupArchiveEngine.Target? {
+        val session = driveSession.get()
+        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
+        if (!_isDriveConnected.value) return null
+        ensureDriveSession(session)
+        val token = getValidToken(email)
+        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
+        ensureDriveSession(session)
+        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+    }
+
+    internal suspend fun offlineBackupDriveArchives(): List<com.example.api.DriveBackupArchiveTransport.RemoteArchive> {
+        val target = offlineBackupArchiveTransport() ?: return emptyList()
+        return target.listCompleted()
+    }
+
+    internal suspend fun downloadOfflineBackupDriveArchive(
+        archive: com.example.api.DriveBackupArchiveTransport.RemoteArchive, destination: java.io.File
+    ): java.io.File {
+        val target = offlineBackupArchiveTransport()
+            ?: throw IllegalStateException("Google Drive ist nicht verbunden.")
+        return target.downloadForRestore(archive, destination)
+    }
+
+    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? {
         val session = driveSession.get()
         val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
         if (!_isDriveConnected.value) return null
@@ -1748,7 +1789,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                                 !path.isNullOrBlank() && File(path).isAbsolute && File(path).isFile -> android.net.Uri.fromFile(File(path))
                                 else -> null
                             }
-                            val file = if (local != null) File(storage.importOriginal(local).localUri) else {
+                            val file = if (local != null) com.example.data.LocalOriginalPath.resolve(
+                                getApplication(), storage.importOriginal(local).localUri) else {
                                 val sourceId = if (remote.receiptId == row.id) entry.mainDriveFileId else row.driveFileId
                                 val fp = fingerprints[sourceId]
                                 require(fp != null && fp.size in 1L..32L * 1024 * 1024) { "Bitte das Original für Datensatz ${row.id} auswählen." }
@@ -4316,6 +4358,88 @@ data class AiSearchUiState(
         }
     }
 
+    /** Explicitly recover old cloud-only originals into the existing persistent local store. */
+    fun recoverDriveOriginalsLocally() {
+        val email = _googleAccountEmail.value
+        val session = driveSession.get()
+        if (email.isNullOrBlank() || !_isDriveConnected.value) {
+            _localOriginalRecoveryStatus.value = "Bitte zuerst Google Drive verbinden. Lokale Daten bleiben verfügbar."
+            return
+        }
+        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
+            if (!localOriginalRecoveryGate.tryLock()) return@launch
+            try {
+                _localOriginalRecoveryStatus.value = "Fehlende Drive-Originale werden lokal übernommen …"
+                val token = getValidToken(email)
+                var recovered = 0
+                val failures = mutableListOf<String>()
+                val storage = com.example.data.ReceiptOriginalStorage(getApplication<Application>())
+                repository.getAllManagedDocuments().filter { !it.driveFileId.isNullOrBlank() }.forEach { document ->
+                    ensureActive()
+                    ensureDriveSession(session)
+                    if (runCatching { com.example.data.ReceiptOriginalStorage.validate(listOf(document)) }.isSuccess) return@forEach
+                    try {
+                        val bytes = GoogleDriveClient.downloadFileBytes(token, requireNotNull(document.driveFileId))
+                            ?: error("Original in Drive nicht gefunden")
+                        ensureDriveSession(session)
+                        repository.upsertManagedDocument(storage.storeDownloadedOriginal(document, bytes))
+                        recovered++
+                    } catch (error: CancellationException) { throw error
+                    } catch (error: Exception) {
+                        failures += "Dokument ${document.documentId}: ${error.message ?: "Original nicht verfügbar"}"
+                    }
+                }
+                val localDocuments = repository.getAllManagedDocuments()
+                repository.getAllReceiptsList().forEach { receipt ->
+                    ensureActive()
+                    ensureDriveSession(session)
+                    val references = repository.getDocumentsForReceipt(receipt.internalId)
+                    val linked = localDocuments.filter { it.receiptInternalId == receipt.internalId }
+                    val remote = !receipt.driveFileId.isNullOrBlank() || references.any { it.driveFileId.isNotBlank() } ||
+                        linked.any { !it.driveFileId.isNullOrBlank() }
+                    if (!remote) return@forEach
+                    val paths = runCatching { com.example.data.ReceiptOriginalChain.paths(receipt.imageUrl) }
+                        .getOrDefault(emptyList())
+                    val missingPath = paths.isEmpty() || paths.any { !File(it).isFile }
+                    val missingAttachment = references.any { reference -> linked.none { document ->
+                        document.driveFileId == reference.driveFileId &&
+                            runCatching { com.example.data.ReceiptOriginalStorage.validate(listOf(document)) }.isSuccess
+                    } }
+                    if (!missingPath && !missingAttachment) return@forEach
+                    try {
+                        ensureDriveSession(session)
+                        if (linked.isEmpty() && references.isEmpty()) {
+                            drivePersistenceRepository.downloadDocumentOnDemand(token, receipt, forceRemote = true)
+                        } else {
+                            drivePersistenceRepository.downloadReceiptOriginals(token, receipt, linked, references,
+                                forceRemote = linked.any { document -> runCatching {
+                                    com.example.data.LocalOriginalPath.resolve(getApplication(), document.localUri).isFile
+                                }.getOrDefault(false) &&
+                                    runCatching { com.example.data.ReceiptOriginalStorage.validate(listOf(document)) }.isFailure })
+                        }
+                        ensureDriveSession(session)
+                        recovered++
+                    } catch (error: CancellationException) { throw error
+                    } catch (error: Exception) {
+                        failures += "Beleg ${receipt.getEffectiveDisplayId()}: ${error.message ?: "Original nicht verfügbar"}"
+                    }
+                }
+                val migration = com.example.data.LocalOriginalMigration(getApplication(), database).run()
+                _localOriginalMigration.value = migration
+                _localOriginalRecoveryStatus.value = buildString {
+                    append("$recovered Drive-Originale lokal wiederhergestellt; ${migration.migrated} Altverweise übernommen.")
+                    val unresolved = failures + migration.unresolved
+                    if (unresolved.isNotEmpty()) append(" ${unresolved.size} Fälle bleiben offen: ")
+                        .append(unresolved.take(3).joinToString(" "))
+                }
+            } catch (error: CancellationException) { throw error
+            } catch (error: Exception) {
+                _localOriginalRecoveryStatus.value = "Drive-Wiederherstellung fehlgeschlagen: " +
+                    (error.message ?: "Bitte Verbindung und Berechtigung prüfen.")
+            } finally { localOriginalRecoveryGate.unlock() }
+        }
+    }
+
     fun analyzeManagedDocument(documentId: String) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             analyzeDocumentForReview(documentId)
@@ -4415,7 +4539,9 @@ data class AiSearchUiState(
             var document = repository.getManagedDocument(documentId) ?: return@launch
             documentAiReviewStore.restore(document)
 
-            if (document.ocrText.isBlank() && java.io.File(document.localUri).isFile) {
+            if (document.ocrText.isBlank() && runCatching {
+                com.example.data.LocalOriginalPath.resolve(getApplication(), document.localUri).isFile
+            }.getOrDefault(false)) {
                 managedDocumentService.runOcr(documentId)
                 document = repository.getManagedDocument(documentId) ?: document
             }
@@ -5239,6 +5365,9 @@ data class AiSearchUiState(
             }
         }
     }
+
+    internal suspend fun importPropertyImage(property: PropertyMetadata, uri: android.net.Uri) =
+        com.example.data.importPropertyImage(getApplication(), database, property, uri.toString())
 
     fun updatePropertyMetadata(metadata: PropertyMetadata, explicitUnitListEdit: Boolean = false) {
         val prefs = com.example.data.PersistentPreferenceInventory.open(getApplication<Application>(), "wohneinheiten_prefs")

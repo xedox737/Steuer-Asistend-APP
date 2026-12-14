@@ -338,7 +338,9 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
 
 @Composable private fun AfaPhoto(property: PropertyMetadata, modifier: Modifier) {
     val bitmap = remember(property.bildPfad) {
-        runCatching { property.bildPfad.takeIf { it.isNotBlank() }?.let { BitmapFactory.decodeFile(it) } }.getOrNull()
+        runCatching { property.bildPfad.takeIf { it.isNotBlank() }?.let {
+            BitmapFactory.decodeFile(com.example.data.LocalOriginalPath.resolveCurrent(it).absolutePath)
+        } }.getOrNull()
     }
     Box(modifier.background(Color(0xFFEAF3FF), Ui2.iconShape), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
