@@ -115,27 +115,6 @@ class EncryptedBackupControlsTest {
         node("password_setup").assertIsNotEnabled()
     }
 
-    @Test @Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
-    fun scheduleAtLargeFontAndNarrowWidth() {
-        ui.setContent {
-            com.example.ui.theme.MyApplicationTheme {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.4f)) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        BackupScheduleControls(state.copy(generationId = "test", folderReady = true, folderLabel = "Testordner"),
-                            blocked = false) { _, _, _ -> null }
-                    }
-                }
-            }
-        }
-        ui.onNode(isToggleable()).performClick()
-        ui.waitForIdle()
-        ui.onNodeWithText("Zeitplan speichern").assertIsDisplayed()
-        ui.runOnUiThread { captureBackupDialog("11-Zeitplan") }
-        ui.onNodeWithText("Abbrechen").performClick()
-        ui.onNode(isToggleable()).assertIsOff()
-    }
-
     @Test fun dismissedPasswordIsAbsentOnReopening() {
         show()
         openPasswordDialog()
@@ -166,5 +145,34 @@ class EncryptedBackupControlsTest {
         ui.runOnIdle { state = state.copy(history = null, historyProblem = "Verlauf nicht verfügbar") }
         node("history_error").assertTextEquals("Verlauf nicht verfügbar")
         node("history_success").assertDoesNotExist()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
+class NarrowBackupScheduleTest {
+    @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun scheduleAtLargeFontAndNarrowWidth() {
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.4f)) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test", folderReady = true, folderLabel = "Testordner"),
+                            blocked = false) { _, _, _ -> null }
+                    }
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Zeitplan speichern").assertIsDisplayed()
+        ui.runOnUiThread { captureBackupDialog("11-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.onNode(isToggleable()).assertIsOff()
     }
 }
