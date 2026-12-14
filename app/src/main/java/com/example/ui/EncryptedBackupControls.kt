@@ -73,7 +73,7 @@ internal fun EncryptedBackupControls(
         state.status?.let { message ->
             if (state.busy || state.operationFailed.not()) Text(message, Modifier.testTag("offline_backup_v2_status"), color = SlateGray)
             else {
-                Text("Vorgang nicht abgeschlossen", Modifier.testTag("offline_backup_v2_status"), color = CrimsonRed)
+                Text(state.failureTitle, Modifier.testTag("offline_backup_v2_status"), color = CrimsonRed)
                 TextButton(onClick = onIssue) { Text("Fehler und Hilfe anzeigen") }
             }
         }

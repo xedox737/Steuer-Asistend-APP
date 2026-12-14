@@ -217,7 +217,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     EncryptedBackupControls(backupState, blocked,
                         onFolder = { folder.launch(backupState.config.targetUri?.let(android.net.Uri::parse)) },
                         onConfigure = { password, confirmation, change -> controller.configure(password, confirmation, change) },
-                        onSave = { controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
+                        onSave = { inspectStatus = null; controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
                         onHistory = { go(BackupPage.HISTORY) }, onIssue = { go(BackupPage.INTEGRITY) },
                         onRestore = { inspectPicker.launch(arrayOf("application/octet-stream")) })
                     if (inspectJob?.isActive == true) {
@@ -285,11 +285,19 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     } else {
                         val report = backupState.integrityReport
                         val problems = inventory?.issues.orEmpty()
-                        val failed = report?.contains("Prüfung angehalten:") == true || backupState.operationFailed ||
-                            inventoryError || problems.isNotEmpty() || localMigration?.unresolved?.isNotEmpty() == true
+                        val unresolved = localMigration?.unresolved.orEmpty().size
+                        val stopped = report?.contains("Prüfung angehalten:") == true
+                        val failed = stopped || inventoryError || problems.isNotEmpty() || unresolved > 0 ||
+                            backupState.failedOperation == OfflineBackupController.Operation.CHECKING
+                        if (backupState.operationFailed) {
+                            Text(backupState.failureTitle, color = MaterialTheme.colorScheme.error)
+                            Text("Öffne „Technische Details“ für die Fehlermeldung zum letzten Vorgang.")
+                        }
                         BackupBadge(when {
                             inventoryError -> "Bestand konnte nicht geladen werden."
-                            failed -> "Bitte prüfe die folgenden Hinweise."
+                            problems.isNotEmpty() -> "Auffällige Originaldateien: ${problems.size}"
+                            unresolved > 0 -> "Ungeklärte Dateizuordnungen: $unresolved"
+                            failed -> "Prüfung angehalten. Ursache unter „Technische Details“."
                             report == null -> "Noch keine vollständige Prüfung"
                             else -> "Prüfung abgeschlossen"
                         }, !failed && report != null, failed)
@@ -300,9 +308,11 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                             Text(listOf(issue.date, issue.property).filter(String::isNotBlank).joinToString(" · "), color = SlateGray)
                             Text(issue.reason)
                         }
-                        if (failed) {
+                        if (problems.isNotEmpty() || unresolved > 0) {
                             Text("Original erneut bereitstellen oder aus dem früheren Drive-Bestand übernehmen.")
                             BackupRow("Zu Google Drive", Icons.Default.Cloud) { go(BackupPage.DRIVE) }
+                        }
+                        if (problems.isNotEmpty() || unresolved > 0 || stopped) {
                             Text("Eine Rettungssicherung enthält nur verfügbare Daten. Sie ersetzt keine Vollsicherung.", color = SlateGray)
                             OutlinedButton(onClick = { controller.rescue() }, enabled = backupState.canSave && !blocked) {
                                 Text("Unvollständige Rettungssicherung speichern")
@@ -431,6 +441,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
     inspected?.let { snapshot -> EncryptedRestorePreviewDialog(snapshot.preview, onClose = { closeInspected() },
         onRestore = { includeCredentials ->
             if (controller.restore(snapshot, includeCredentials)) {
+                inspectStatus = null
                 inspected = null
                 true
             } else false

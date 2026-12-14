@@ -44,11 +44,21 @@ internal class OfflineBackupController(private val context: Context, private val
     data class State(val loaded: Boolean = false, val operation: Operation? = null,
         val config: OfflineBackupSettings.Config = OfflineBackupSettings.Config(), val generationId: String? = null,
         val inventory: BackupInventory? = null, val integrityReport: String? = null, val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
-        val operationFailed: Boolean = false, val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
+        val failedOperation: Operation? = null, val operationFailed: Boolean = false, val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
         val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
         val history: OfflineBackupHistory.History? = null, val historyProblem: String? = null,
         val lastSuccessTargetLabel: String? = null,
         val scheduleLabel: String? = null, val schedule: OfflineBackupScheduleStore.State? = null, val scheduleProblem: String? = null) {
+        val failureTitle get() = when (failedOperation) {
+            Operation.RESTORING -> "Wiederherstellung nicht abgeschlossen"
+            Operation.SAVING -> "Sicherung nicht abgeschlossen"
+            Operation.CLOUD -> "Cloud-Sicherung nicht abgeschlossen"
+            Operation.CHECKING -> "Datenprüfung nicht abgeschlossen"
+            Operation.FOLDER -> "Sicherungsordner nicht verfügbar"
+            Operation.PASSWORD -> "Passwort nicht gespeichert"
+            Operation.OPTIONS -> "Einstellungen nicht gespeichert"
+            else -> "Sicherungseinstellungen prüfen"
+        }
         val busy get() = operation != null
         val configured get() = generationId != null
         val canSave get() = loaded && configured && folderReady && !busy
@@ -287,15 +297,15 @@ internal class OfflineBackupController(private val context: Context, private val
         if (current?.isActive == true || mutable.value.busy) return@synchronized null
         val previousPublication = mutable.value.lastPublished
         mutable.update {
-            if (operation == Operation.SAVING) it.copy(operation = operation, operationFailed = false, status = null, driveStatus = null)
-            else it.copy(operation = operation, operationFailed = false, status = null)
+            if (operation == Operation.SAVING) it.copy(operation = operation, failedOperation = null, operationFailed = false, status = null, driveStatus = null)
+            else it.copy(operation = operation, failedOperation = null, operationFailed = false, status = null)
         }
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try { block() }
             catch (error: CancellationException) { mutable.update { it.copy(status = if (operation == Operation.SAVING && it.lastPublished !== previousPublication) it.status else if (operation == Operation.RESTORING)
                 "Wiederherstellung abgebrochen. Der Bestand wird gegebenenfalls wiederhergestellt." else "Vorgang abgebrochen. Bisherige Sicherungen bleiben unverändert.") }; throw error }
-            catch (error: OfflineBackupValidationException) { mutable.update { it.copy(operationFailed = true, status = error.message) } }
-            catch (_: Exception) { mutable.update { it.copy(operationFailed = true, status = if (operation == Operation.RESTORING)
+            catch (error: OfflineBackupValidationException) { mutable.update { it.copy(failedOperation = operation, operationFailed = true, status = error.message) } }
+            catch (_: Exception) { mutable.update { it.copy(failedOperation = operation, operationFailed = true, status = if (operation == Operation.RESTORING)
                 "Die Wiederherstellung konnte nicht abgeschlossen werden. Bitte den angezeigten Wiederanlauf beachten." else "Der Sicherungsvorgang konnte nicht abgeschlossen werden. Bitte Ordner, Speicher und Einstellungen prüfen.") } }
             finally {
                 if (operation == Operation.SAVING || operation == Operation.RESTORING) refreshHistory()

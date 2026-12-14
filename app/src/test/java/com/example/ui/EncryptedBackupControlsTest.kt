@@ -100,6 +100,14 @@ class EncryptedBackupControlsTest {
         }
     }
 
+    @Test fun restoreFailureIdentifiesOperationWithoutExposingTechnicalDetails() {
+        state = state.copy(operationFailed = true, failedOperation = OfflineBackupController.Operation.RESTORING,
+            status = "private/archive/path")
+        show()
+        ui.onNodeWithText("Wiederherstellung nicht abgeschlossen").assertExists()
+        ui.onNodeWithText("private/archive/path").assertDoesNotExist()
+    }
+
     @Test fun busyStateBlocksChangesAndOffersCancellation() {
         state = state.copy(generationId = "generation", folderReady = true,
             operation = OfflineBackupController.Operation.SAVING, status = "Zielsicherung wird geprüft")
