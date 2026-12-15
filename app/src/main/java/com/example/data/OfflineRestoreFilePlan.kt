@@ -7,11 +7,45 @@ import java.util.UUID
 
 /** Read-only destination plan; it creates, changes and deletes no files. */
 internal object OfflineRestoreFilePlan {
-    data class Item(val version: OfflineBackupManifest.Version, val payload: OfflineBackupManifest.Reference, val destination: File)
-    data class Plan(val operationId: String, val items: List<Item>, val aliases: Map<String, File>, val ownedDirectories: Set<File>)
+    data class Item(val version: OfflineBackupManifest.Version, val payload: OfflineBackupManifest.Reference, val destination: File, val reused: String? = null)
+    data class Plan(val operationId: String, val items: List<Item>, val aliases: Map<String, File>, val ownedDirectories: Set<File>) {
+        val installed = items.filter { it.reused == null }
+        val reusedPaths = items.mapNotNull { item -> item.reused?.let { item.version.id to it } }.toMap()
+    }
+
+    /** Choose existing originals once under maintenance. Never coalesce two archive versions. */
+    suspend fun planRestore(context: Context, operationId: String, manifest: OfflineBackupManifest.Checked): Plan {
+        val initial = prepare(context, operationId, manifest)
+        val originals = initial.items.filter { it.version.kind == OfflineBackupFileInventory.Kind.ORIGINAL }
+        if (originals.isEmpty()) return initial
+        val names = originals.mapTo(hashSetOf()) { it.destination.name to it.payload.size }
+        val available = OfflineBackupFileInventory(context).available().filter {
+            it.kind == OfflineBackupFileInventory.Kind.ORIGINAL && it.portablePath.startsWith("files/") &&
+                it.portablePath.length <= 512 && (it.source.name to it.source.length()) in names
+        }
+        val resolver = OfflineBackupResolver(context)
+        val matches = mutableMapOf<Pair<String, String>, MutableSet<String>>()
+        for (candidate in available) {
+            val proof = resolver.observe(candidate.source.absolutePath, "Vorhandenes Original")
+            matches.getOrPut(candidate.source.name to proof.sha256) { linkedSetOf() }.add(candidate.portablePath)
+        }
+        val chosen = mutableMapOf<String, String>()
+        // Prefer exact paths before looking for a prior restore on this device.
+        for (exact in listOf(true, false)) for (item in originals) {
+            if (item.version.id in chosen) continue
+            val paths = matches[item.destination.name to item.payload.sha256] ?: continue
+            val path = if (exact) item.version.portablePath?.takeIf { it in paths }
+                else paths.firstOrNull { it.startsWith("files/offline-originals/offline-restore-") }
+            if (path != null) {
+                chosen[item.version.id] = path
+                paths.remove(path)
+            }
+        }
+        return prepare(context, operationId, manifest, reusedPaths = chosen)
+    }
 
     fun prepare(context: Context, operationId: String, manifest: OfflineBackupManifest.Checked,
-        requireUnused: Boolean = true): Plan {
+        requireUnused: Boolean = true, reusedPaths: Map<String, String> = emptyMap()): Plan {
         try {
             require(UUID.fromString(operationId).toString() == operationId)
             val payloads = manifest.payloads.associateBy { it.entry }
@@ -23,7 +57,8 @@ internal object OfflineRestoreFilePlan {
                 OfflineBackupFileInventory.Kind.ORIGINAL to File(files, "offline-originals/offline-restore-$operationId"),
                 OfflineBackupFileInventory.Kind.SAVED_EXPORT to File(cache, "exports/offline-restore-$operationId")
             )
-            val directories = manifest.versions.map { roots.getValue(it.kind) }.toSet()
+            require(reusedPaths.keys.all(manifest.versions.map { it.id }.toSet()::contains))
+            val directories = manifest.versions.filterNot { it.id in reusedPaths }.map { roots.getValue(it.kind) }.toSet()
             directories.forEach { require(it.absoluteFile == it.canonicalFile && (if (requireUnused) !it.exists() else !it.exists() || it.isDirectory)) }
             val items = manifest.versions.mapIndexed { index, version ->
                 val payload = requireNotNull(payloads[version.entry])
@@ -32,6 +67,15 @@ internal object OfflineRestoreFilePlan {
                 if (path != null) require(version.id == path && OfflineBackupManifest.portableKind(path) == version.kind)
                 else require(version.kind == OfflineBackupFileInventory.Kind.ORIGINAL && version.id.startsWith("external/"))
                 val name = path?.substringAfterLast('/') ?: "original"
+                reusedPaths[version.id]?.let { relative ->
+                    require(version.kind == OfflineBackupFileInventory.Kind.ORIGINAL && relative.startsWith("files/"))
+                    require(OfflineBackupManifest.portableKind(relative) == version.kind)
+                    require(relative == path || relative.startsWith("files/offline-originals/offline-restore-"))
+                    val existing = File(files, relative.removePrefix("files/"))
+                    require(existing.name == name && existing == existing.canonicalFile)
+                    require(!existing.path.startsWith(roots.getValue(version.kind).path + File.separator))
+                    return@mapIndexed Item(version, payload, existing, relative)
+                }
                 val destination = File(roots.getValue(version.kind), "file-$index/$name").absoluteFile
                 require(destination == destination.canonicalFile && (if (requireUnused) !destination.exists() else !destination.exists() || destination.isFile))
                 Item(version, payload, destination)

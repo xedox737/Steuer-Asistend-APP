@@ -42,7 +42,7 @@ internal object OfflineRestoreCoordinator {
                         OfflineBackupHistory.Outcome.STARTED, System.currentTimeMillis()))
                     historyStarted = true
                     val filePlan = OfflineBackupRoomProbe.prepare(context, archive.contents, archive.generation).use { probe ->
-                        OfflineRestoreFilePlan.prepare(context, operationId, probe.manifest)
+                        OfflineRestoreFilePlan.planRestore(context, operationId, probe.manifest)
                     }
                     val preparedPlan = OfflineRestoreFilePlanStore.capture(context, token, UUID.randomUUID().toString(), filePlan)
                     plan = preparedPlan

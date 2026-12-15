@@ -238,6 +238,41 @@ class OfflineBackupRestoreInspectorTest {
         noStagingLeft()
     }
 
+    @Test fun repeatedRestoreKeepsFourUnlinkedImagesAndOneReferencedOriginalWithoutGrowth() = runBlocking<Unit> {
+        repeat(4) { File(source.filesDir, "receipt_page_123_${it}.jpg").writeText("same scan") }
+        val encrypted = archive()
+        target.getDatabasePath("receipt_database").parentFile!!.mkdirs()
+        suspend fun applyArchive(bytes: ByteArray, fail: Boolean = false) {
+            var refreshCalls = 0
+            OfflineBackupRestoreInspector.inspect(target, password()) { bytes.inputStream() }.use { prepared ->
+                OfflineRestoreCoordinator.restore(target, targetDb, prepared, false,
+                    { if (fail && ++refreshCalls == 1) error("simulated failure") },
+                    OfflineRestoreCoordinator.FileOperations(::syncTestDirectory, ::atomicTestRename))
+            }
+        }
+        fun paths() = OfflineBackupFileInventory(target).available().map { it.portablePath }.toSet()
+        applyArchive(encrypted)
+        val first = paths()
+        assertEquals(5, first.size)
+        val sameDevice = OfflineBackupKeyEnvelope.create(password()).use { generation ->
+            OfflineBackupSnapshot.capture(target, targetDb).use { snapshot ->
+                assertEquals(4, snapshot.unreferencedOriginals.size)
+                val bytes = ByteArrayOutputStream()
+                OfflineBackupArchiveCrypto.encrypt(generation, bytes) { snapshot.writeArchive(it) }
+                bytes.toByteArray()
+            }
+        }
+        for (input in listOf(sameDevice, encrypted, encrypted)) {
+            applyArchive(input)
+            assertEquals(first, paths())
+            val row = targetDb.receiptDao().getAllReceiptsIncludingDeletedList().single()
+            assertArrayEquals(original.readBytes(), LocalOriginalPath.resolve(target, row.imageUrl!!).readBytes())
+        }
+        assertEquals("simulated failure", runCatching { applyArchive(encrypted, true) }.exceptionOrNull()?.message)
+        assertEquals(first, paths())
+        assertNull(OfflineRestoreJournal(target).load())
+    }
+
     @Test fun replacementCoordinatorRestoresStableIdsAndOriginalOnEmptyInstallation() = runBlocking<Unit> {
         val encrypted = archive()
         targetDb.openHelper.writableDatabase.execSQL("DELETE FROM property_metadata")
