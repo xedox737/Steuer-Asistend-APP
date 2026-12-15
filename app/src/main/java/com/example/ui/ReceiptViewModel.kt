@@ -4777,43 +4777,8 @@ data class AiSearchUiState(
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             _scanState.value = ScanUiState.Loading
             try {
-                // Determine all bitmaps to persist
-                val allBitmaps = mutableListOf<Bitmap>()
-                bitmap?.let { allBitmaps.add(it) }
-                bitmaps?.let { allBitmaps.addAll(it) }
-
-                // Save to local files in filesDir
-                val savedPaths = if (allBitmaps.isNotEmpty()) {
-                    val paths = mutableListOf<String>()
-                    val context = getApplication<Application>()
-                    allBitmaps.forEachIndexed { index, b ->
-                        try {
-                            val file = java.io.File(context.filesDir, "receipt_page_${System.currentTimeMillis()}_$index.jpg")
-                            file.outputStream().use { out ->
-                                // Scale down if bitmap resolution is excessively large (e.g. > 1600px)
-                                val maxDim = 1600
-                                val scaledBitmap = if (b.width > maxDim || b.height > maxDim) {
-                                    val scale = maxDim.toFloat() / Math.max(b.width, b.height)
-                                    Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)
-                                } else {
-                                    b
-                                }
-                                // Compress as JPEG at 82% quality for high readability under 300KB
-                                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                                if (scaledBitmap != b) {
-                                    scaledBitmap.recycle()
-                                }
-                            }
-                            paths.add(file.absolutePath)
-                        } catch (e: Exception) {
-                            DiagnosticLog.e("ReceiptViewModel", "Error saving bitmap")
-                        }
-                    }
-                    com.example.data.ReceiptOriginalChain.encodePaths(paths)
-                } else {
-                    ""
-                }
-
+                // The picker already owns the byte-exact originals. Crops and rendered PDF
+                // pages are analysis inputs only, including when a user retries analysis.
                 val learnedContext = getUserLearnedRulesPromptContext()
                 val providerState = _aiProviderState.value
                 val result = when (providerState.provider) {
@@ -4852,7 +4817,7 @@ data class AiSearchUiState(
                     }
                 }
                 if (result != null) {
-                    _scanState.value = ScanUiState.Success(result, savedPaths)
+                    _scanState.value = ScanUiState.Success(result)
                 } else {
                     _scanState.value = ScanUiState.Error("Fehler bei der Belegs-Extraktion. Bitte versuche es erneut.")
                 }

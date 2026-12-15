@@ -1662,20 +1662,15 @@ fun ReceiptThumbnailBox(
     modifier: Modifier = Modifier,
     onZoomClick: ((Bitmap) -> Unit)? = null
 ) {
-    val paths = remember(imageUrl) {
-        if (imageUrl.isNotEmpty()) com.example.data.ReceiptOriginalChain.paths(imageUrl) else emptyList()
-    }
-    val firstPath = paths.firstOrNull()
-
-    val bitmap = remember(firstPath) {
-        if (!firstPath.isNullOrEmpty()) {
-            try {
-                BitmapFactory.decodeFile(firstPath)
-            } catch (e: Exception) {
-                null
+    val preview = androidx.compose.runtime.key(receipt.id, imageUrl, receipt.originalMimeType) {
+        androidx.compose.runtime.produceState<Pair<Bitmap?, Int>>(null to 0) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val paths = runCatching { com.example.data.ReceiptOriginalChain.paths(imageUrl) }.getOrDefault(emptyList())
+                paths.firstNotNullOfOrNull { receiptThumbnail(File(it)) } to paths.size
             }
-        } else null
+        }
     }
+    val (bitmap, attachmentCount) = preview.value
 
     val categoryColor = when (receipt.hauptkategorie) {
         "Anschaffungskosten" -> AccentBlue
@@ -1720,9 +1715,9 @@ fun ReceiptThumbnailBox(
                             tint = Color.White,
                             modifier = Modifier.size(10.dp)
                         )
-                        if (paths.size > 1) {
+                        if (attachmentCount > 1) {
                             Text(
-                                text = "${paths.size} S.",
+                                text = "${attachmentCount} S.",
                                 color = Color.White,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold

@@ -307,7 +307,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         }, !failed && report != null, failed)
                         report?.let { Text("Geprüft am ${it.lineSequence().first()}", color = SlateGray) }
                         report?.lineSequence()?.firstOrNull { it.startsWith("Originaldateien ohne direkten Verweis: ") }
-                            ?.let { Text("$it Diese Dateien sind vorhanden. Eine erneute Prüfung zeigt, welche Bilder du einzeln entfernen kannst.") }
+                            ?.let { Text("$it Diese Anzahl zählt Dateien ohne Zuordnung. Bilder, die zu einem Beleg gehören, sind hier nicht mitgezählt.") }
                         if (backupState.unusedImages.isNotEmpty()) {
                             UnusedScanImages(backupState.unusedImages, enabled) { controller.removeUnusedImage(it) }
                         }
