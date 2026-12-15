@@ -103,7 +103,13 @@ internal class OfflineBackupSnapshot private constructor(
     }
 
     companion object {
-        private val scanImage = Regex("""files/(receipt_page_[0-9]+_[0-9]+|managed_documents/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})[.]jpg""")
+        private const val UUID_NAME = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+        private const val PAGE_NAME = "receipt_page_[0-9]+_[0-9]+"
+        // Restore keeps the filename but assigns each version its own numbered directory.
+        private val scanImage = Regex(
+            "files/($PAGE_NAME|managed_documents/$UUID_NAME|" +
+                "offline-originals/offline-restore-$UUID_NAME/file-(0|[1-9][0-9]{0,3})/($PAGE_NAME|$UUID_NAME))[.]jpg"
+        )
         private const val MAX_METADATA = 64L * 1024 * 1024
         private const val MAX_PAYLOAD = 2L * 1024 * 1024 * 1024 - MAX_METADATA
         private const val MAX_FILES = 10_000
