@@ -1247,6 +1247,32 @@ class ReceiptRepository(
         }
     }
 
+    internal suspend fun permanentlyDeleteLocal(database: AppDatabase, expected: Receipt) {
+        database.withTransaction {
+            val current = receiptDao.getReceiptById(expected.id) ?: return@withTransaction
+            check(current == expected && current.deletionStatus in setOf("DELETED", "DELETE_PENDING")) {
+                "Der Papierkorb hat sich geändert. Bitte erneut öffnen."
+            }
+            val key = current.internalId
+            val dao = managedDocumentDao
+            if (dao != null && key.isNotBlank() && receiptDao.getRowsByInternalId(key).size == 1) {
+                val migrating = dao.getMigrationJournal().mapTo(mutableSetOf()) { it.documentId }
+                val paths = ReceiptOriginalChain.paths(current.imageUrl)
+                for (doc in dao.getAll()) {
+                    // Only local, receipt-owned records. Independent documents, migration
+                    // history and other business links must outlive the trash entry.
+                    if (doc.receiptInternalId != key || doc.source != DocumentSource.RECEIPT.name ||
+                        doc.localUri.isBlank() || doc.localUri !in paths || !doc.driveFileId.isNullOrBlank() ||
+                        doc.documentId in migrating || doc.loanId != null || !doc.tenantReference.isNullOrBlank() ||
+                        !doc.renovationReference.isNullOrBlank()) continue
+                    dao.deleteSearchEntry(doc.documentId)
+                    dao.deleteById(doc.documentId)
+                }
+            }
+            deleteById(current.id)
+        }
+    }
+
     suspend fun deleteById(id: Int) {
         OfflineBackupCoordinator.shared.beginWrite().use {
             receiptDao.deleteReceiptById(id)

@@ -20,6 +20,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+// Android may expose its private base through /data/data or /data/user/0.
+// Resolve only the OS-owned parent. Never follow a redirected app-owned child.
+internal fun restoreStateDirectory(context: Context): File {
+    val raw = File(context.noBackupFilesDir, "offline-backup-state")
+    val directory = File(requireNotNull(raw.parentFile).canonicalFile, raw.name)
+    if (directory != directory.canonicalFile)
+        throw OfflineBackupValidationException("Der private Wiederherstellungsordner ist umgeleitet.")
+    return directory
+}
+
 /** Durable private file plan. Binding it to a restore journal is a separate required step. */
 internal object OfflineRestoreFilePlanStore {
     data class Snapshot(val stagingId: String, val operationId: String, val file: File, val bytes: Long, val sha256: String)
@@ -41,13 +51,15 @@ internal object OfflineRestoreFilePlanStore {
                     val aliasEntries = plan.aliases.mapValues { (_, path) -> entriesByDestination.getValue(path) }
                     require(rebuild(context, plan.operationId, plan.items.map { it.version to it.payload }, aliasEntries, true) == plan)
                     step = "Planordner öffnen"
-                    val directory = File(context.noBackupFilesDir, "offline-backup-state")
+                    val directory = restoreStateDirectory(context)
                     require(directory.isDirectory || directory.mkdirs())
                     if (directory.usableSpace <= OfflineBackupResourceBudget.RESERVE_BYTES)
                         invalid("Zu wenig freier Gerätespeicher")
                     step = "Plandatei anlegen"
                     val file = File(directory, "file-plan-$stagingId.json")
-                    require(file.absoluteFile == file.canonicalFile && file.createNewFile()); owned = file
+                    if (file.absoluteFile != file.canonicalFile) invalid("Plandatei ist umgeleitet")
+                    if (!file.createNewFile()) invalid("Plandatei bereits vorhanden")
+                    owned = file
                     var bytes = 0L; val digest = MessageDigest.getInstance("SHA-256"); val cancellation = currentCoroutineContext()
                     step = "Dateiplan schreiben"
                     FileOutputStream(file).use { stream ->
@@ -115,7 +127,7 @@ internal object OfflineRestoreFilePlanStore {
                 token.suspending {
                     require(OfflineRestoreJournal(context).load() == null)
                     verify(context, snapshot.operationId, snapshot.stagingId, snapshot.bytes, snapshot.sha256)
-                    val expected = File(context.noBackupFilesDir, "offline-backup-state/file-plan-${snapshot.stagingId}.json").absoluteFile
+                    val expected = File(restoreStateDirectory(context), "file-plan-${snapshot.stagingId}.json").absoluteFile
                     require(snapshot.file.absoluteFile == expected && expected == expected.canonicalFile)
                     require(OfflineRestoreJournal(context).load() == null && expected.delete())
                 }
@@ -130,7 +142,7 @@ internal object OfflineRestoreFilePlanStore {
     private suspend fun read(context: Context, operationId: String, stagingId: String, size: Long, hash: String,
         requireUnused: Boolean): OfflineRestoreFilePlan.Plan {
         uuid(operationId); uuid(stagingId); require(size in 1..MAX_BYTES && shaPattern.matches(hash))
-        val file = File(context.noBackupFilesDir, "offline-backup-state/file-plan-$stagingId.json")
+        val file = File(restoreStateDirectory(context), "file-plan-$stagingId.json")
         if (!(file.absoluteFile == file.canonicalFile && file.isFile && file.canRead() && file.length() == size)) invalid("Plandatei fehlt, ist unlesbar oder hat eine unerwartete Größe")
         val digest = MessageDigest.getInstance("SHA-256"); var total = 0L
         FileInputStream(file).use { input -> val buffer = ByteArray(8192); while (true) {

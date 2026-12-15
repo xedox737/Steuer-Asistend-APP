@@ -233,6 +233,11 @@ internal class OfflineBackupCoordinator {
         }
     }
 
+    internal fun beginCleanup(capture: Capture): Maintenance = synchronized(monitor) {
+        completeCapture(capture)
+        beginMaintenance()
+    }
+
     // Room 2.7.0 Builder.openHelperFactory retains its Framework default delegate.
     // Sources and exact versions: docs/backup-persistence-inventory.md (SQLite boundary).
     fun sqliteFactory(): SupportSQLiteOpenHelper.Factory = SupportSQLiteOpenHelper.Factory { configuration ->

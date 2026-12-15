@@ -8,6 +8,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.example.data.CloudArchivePlan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -303,7 +307,10 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         }, !failed && report != null, failed)
                         report?.let { Text("Geprüft am ${it.lineSequence().first()}", color = SlateGray) }
                         report?.lineSequence()?.firstOrNull { it.startsWith("Originaldateien ohne direkten Verweis: ") }
-                            ?.let { Text("$it Diese Dateien sind vorhanden. Bitte nicht löschen. Die Dateinamen stehen unter „Technische Details“.") }
+                            ?.let { Text("$it Diese Dateien sind vorhanden. Eine erneute Prüfung zeigt, welche Bilder du einzeln entfernen kannst.") }
+                        if (backupState.unusedImages.isNotEmpty()) {
+                            UnusedScanImages(backupState.unusedImages, enabled) { controller.removeUnusedImage(it) }
+                        }
                         problems.forEach { issue ->
                             androidx.compose.material3.HorizontalDivider(color = BorderColor)
                             Text(issue.name, color = DarkNavy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -468,4 +475,43 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             dismissButton = { TextButton(enabled = !busy, onClick = { snapshot.close(); prepared = null }) { Text("Abbrechen") } }
         )
     }
+}
+
+@Composable
+private fun UnusedScanImages(images: List<com.example.data.OfflineBackupSnapshot.UnusedImage>,
+    enabled: Boolean, remove: (com.example.data.OfflineBackupSnapshot.UnusedImage) -> Unit) {
+    var index by remember(images) { mutableIntStateOf(0) }
+    var open by remember(images) { mutableStateOf(false) }
+    val image = images[index]
+    OutlinedButton(onClick = { open = true }, enabled = enabled) {
+        Text("Nicht zugeordnete Bilder prüfen (${images.size})")
+    }
+    if (!open) return
+    val preview by key(image) {
+        produceState<android.graphics.Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) {
+                val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(image.source.path, options)
+                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 640)
+                    options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+                options.inJustDecodeBounds = false
+                android.graphics.BitmapFactory.decodeFile(image.source.path, options)
+            }
+        }
+    }
+    AlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = { open = false },
+        title = { Text("Bild ${index + 1} von ${images.size}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                preview?.let { androidx.compose.foundation.Image(it.asImageBitmap(), "Bildvorschau", Modifier.fillMaxWidth().height(160.dp)) }
+                Text(image.path.substringAfterLast('/'))
+                Text(backupSize(image.bytes))
+                Text("Dieses Bild ist keinem Eintrag zugeordnet. Entfernen löscht das lokale Bild endgültig. Im Zweifel behalten.")
+                if (images.size > 1) TextButton(onClick = { index = (index + 1) % images.size }) { Text("Nächstes Bild") }
+            }
+        },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Behalten") } },
+        confirmButton = { TextButton(enabled = enabled && preview != null, onClick = { open = false; remove(image) }) {
+            Text("Endgültig entfernen", color = MaterialTheme.colorScheme.error)
+        } })
 }

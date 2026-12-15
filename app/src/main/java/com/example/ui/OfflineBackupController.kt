@@ -43,6 +43,7 @@ internal class OfflineBackupController(private val context: Context, private val
     enum class Operation { LOADING, CLOUD, CHECKING, PASSWORD, FOLDER, OPTIONS, SAVING, RESTORING }
     data class State(val loaded: Boolean = false, val operation: Operation? = null,
         val config: OfflineBackupSettings.Config = OfflineBackupSettings.Config(), val generationId: String? = null,
+        val unusedImages: List<OfflineBackupSnapshot.UnusedImage> = emptyList(),
         val inventory: BackupInventory? = null, val integrityReport: String? = null, val keyProblem: String? = null, val folderReady: Boolean = false, val folderLabel: String = "Kein Sicherungsordner gewählt",
         val failedOperation: Operation? = null, val operationFailed: Boolean = false, val status: String? = null, val lastPublished: OfflineBackupArchiveEngine.Published? = null,
         val driveStatus: String? = null, val lastDrivePublished: OfflineBackupArchiveEngine.Published? = null,
@@ -110,10 +111,22 @@ internal class OfflineBackupController(private val context: Context, private val
         }
     }
 
-    fun checkIntegrity(): Job? = perform(Operation.CHECKING) {
+    fun removeUnusedImage(image: OfflineBackupSnapshot.UnusedImage) = perform(Operation.CHECKING) {
+        if (image !in mutable.value.unusedImages) throw OfflineBackupValidationException("Bitte erneut prüfen.")
+        mutable.update { it.copy(unusedImages = emptyList()) }
+        OfflineBackupSnapshot.capture(context, database).use { it.removeConfirmedImage(context, image) }
+        mutable.update { it.copy(status = "Bild entfernt.", integrityReport = null) }
+        inspectInventory()
+    }
+
+    fun checkIntegrity(): Job? = perform(Operation.CHECKING) { inspectInventory() }
+
+    private suspend fun inspectInventory() {
+        var unused = emptyList<OfflineBackupSnapshot.UnusedImage>()
         val checked = inventory(true)
         val message = try {
             OfflineBackupSnapshot.capture(context, database).use { snapshot ->
+                unused = snapshot.cleanupCandidates
                 val rows = snapshot.summary.rowCounts
                 buildString {
                     append("Belege: ${rows["receipts"] ?: 0}, Originaldateien: ${snapshot.originalCount}, ")
@@ -130,7 +143,7 @@ internal class OfflineBackupController(private val context: Context, private val
         }
         val report = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
             .format(java.time.LocalDateTime.now()) + "\n" + message
-        mutable.update { it.copy(integrityReport = report, inventory = checked) }
+        mutable.update { it.copy(integrityReport = report, inventory = checked, unusedImages = unused) }
         val output = integrityFile.startWrite()
         try {
             output.write(report.toByteArray(Charsets.UTF_8))

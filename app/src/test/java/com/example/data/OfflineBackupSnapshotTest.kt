@@ -110,6 +110,43 @@ class OfflineBackupSnapshotTest {
         assertArrayEquals(bytes, retained.readBytes())
     }
 
+    @Test fun permanentDeletionReleasesOnlyOwnedImagesAfterTrash() = runBlocking<Unit> {
+        val dao = database.managedDocumentDao()
+        val repo = ReceiptRepository(database.receiptDao(), database.propertyDao(), managedDocumentDao = dao)
+        val scan = File(context.filesDir, "receipt_page_77_0.jpg").apply { writeText("owned") }
+        val row = receipt.copy(id = 77, internalId = "trash", imageUrl = scan.absolutePath, deletionStatus = "DELETE_PENDING")
+        database.receiptDao().insertReceipt(row)
+        dao.upsert(ManagedDocument("owned", "house", receiptInternalId = row.internalId,
+            source = DocumentSource.RECEIPT.name, localUri = scan.absolutePath))
+        OfflineBackupSnapshot.capture(context, database).use { assertTrue(it.cleanupCandidates.isEmpty()) }
+        repo.permanentlyDeleteLocal(database, row)
+        assertNull(dao.getById("owned"))
+        assertNotNull(dao.getById("document"))
+        assertTrue(scan.exists())
+        OfflineBackupSnapshot.capture(context, database).use { assertEquals(scan, it.cleanupCandidates.single().source) }
+    }
+
+    @Test fun cleanupRequiresFreshUnlinkedImageAndPreservesSharedBytes() = runBlocking<Unit> {
+        val scan = File(context.filesDir, "receipt_page_123_0.jpg").apply { writeText("scan") }
+        val copy = File(context.filesDir, "managed_documents/${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
+        val candidate = OfflineBackupSnapshot.capture(context, database).use { it.cleanupCandidates.single() }
+        database.receiptDao().insertReceipt(receipt.copy(id = 42, internalId = "shared", imageUrl = scan.absolutePath))
+        OfflineBackupSnapshot.capture(context, database).use {
+            assertTrue(it.cleanupCandidates.isEmpty())
+            assertThrows(OfflineBackupValidationException::class.java) { runBlocking { it.removeConfirmedImage(context, candidate) } }
+        }
+        database.receiptDao().deleteReceiptById(42)
+        OfflineBackupSnapshot.capture(context, database).use {
+            scan.writeText("modified")
+            assertThrows(OfflineBackupValidationException::class.java) { runBlocking { it.removeConfirmedImage(context, candidate) } }
+        }
+        assertEquals("modified", scan.readText())
+        OfflineBackupSnapshot.capture(context, database).use { it.removeConfirmedImage(context, it.cleanupCandidates.single()) }
+        assertFalse(scan.exists())
+        assertArrayEquals(bytes, copy.readBytes())
+        assertTrue(priorArchive.exists())
+    }
+
     @Test fun activeBusinessWriterPreventsSnapshotBeforeItCanBeFreedForArchiving() {
         var unexpected: OfflineBackupSnapshot? = null
         try {

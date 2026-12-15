@@ -30,7 +30,7 @@ internal object OfflineRestoreDatabaseSnapshot {
                     if (pageCount < 0 || pageSize <= 0 || pageCount > (Long.MAX_VALUE - OfflineBackupResourceBudget.RESERVE_BYTES) / pageSize / 2)
                         invalid("Der Speicherbedarf des Rückfallstands konnte nicht sicher bestimmt werden.")
                     val required = pageCount * pageSize * 2 + OfflineBackupResourceBudget.RESERVE_BYTES
-                    val directory = File(context.noBackupFilesDir, "offline-backup-state")
+                    val directory = restoreStateDirectory(context)
                     if (!directory.isDirectory && !directory.mkdirs()) invalid("Der private Rückfallbereich ist nicht verfügbar.")
                     val available = directory.usableSpace
                     if (available < required) invalid("Zu wenig privater Speicher für den Rückfallstand: benötigt $required Byte, verfügbar $available Byte.")

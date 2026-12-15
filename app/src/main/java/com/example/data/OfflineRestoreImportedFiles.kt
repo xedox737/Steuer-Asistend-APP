@@ -39,7 +39,7 @@ internal object OfflineRestoreImportedFiles {
                 require(context.filesDir.usableSpace >= required && context.cacheDir.usableSpace >= required)
                 // Check every existing directory before creating or changing any marker.
                 plan.ownedDirectories.forEach { root -> inspect(root, plan, expected, allowEmptyUnmarked = true) }
-                val state = File(context.noBackupFilesDir, "offline-backup-state")
+                val state = restoreStateDirectory(context)
                 require(state.isDirectory && state.absoluteFile == state.canonicalFile)
                 for (root in plan.ownedDirectories.sortedBy { it.path }) {
                     currentCoroutineContext().ensureActive(); require(OfflineRestoreJournal(context).load() == entry)
@@ -98,7 +98,7 @@ internal object OfflineRestoreImportedFiles {
                 }
                 require(OfflineRestoreJournal(context).load() == entry)
                 claim(context, token, entry, syncDirectory, rename)
-                val state = File(context.noBackupFilesDir, "offline-backup-state")
+                val state = restoreStateDirectory(context)
                 for (item in plan.items) {
                     currentCoroutineContext().ensureActive(); require(OfflineRestoreJournal(context).load() == entry)
                     val destination = item.destination; val child = requireNotNull(destination.parentFile)

@@ -12800,7 +12800,7 @@ fun RecycleBinDialog(
                 Text(
                     "Möchten Sie den Beleg '${receiptToPermanentlyDelete!!.getEffectiveDisplayId()}' wirklich unwiderruflich und endgültig löschen?\n\n" +
                     "Diese Aktion kann nicht rückgängig gemacht werden. Die zugehörigen Dateien auf Google Drive werden, falls vorhanden, endgültig gelöscht. " +
-                    "Stellen Sie sicher, dass keine anderen Belege diese Dateien referenzieren.",
+                    "Lokale Bilder bleiben erhalten. Nicht mehr zugeordnete Bilder können Sie unter Datensicherung → Datenintegrität prüfen einzeln entfernen.",
                     fontSize = 13.sp,
                     color = DarkNavy
                 )
@@ -12841,7 +12841,7 @@ fun RecycleBinDialog(
         AlertDialog(
             onDismissRequest = { showDeleteSuccess = false },
             title = { Text("Erfolgreich gelöscht", fontWeight = FontWeight.Bold, color = EmeraldGreen) },
-            text = { Text("Der Beleg wurde endgültig aus der Cloud und der lokalen Datenbank entfernt.", fontSize = 13.sp) },
+            text = { Text("Der Beleg wurde lokal gelöscht. Unter Datensicherung → Datenintegrität prüfen können Sie nicht mehr zugeordnete Scanbilder ansehen und einzeln entfernen.", fontSize = 13.sp) },
             confirmButton = {
                 Button(onClick = { showDeleteSuccess = false }, colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)) {
                     Text("OK")

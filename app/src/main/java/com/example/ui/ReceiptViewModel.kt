@@ -5539,8 +5539,14 @@ data class AiSearchUiState(
             val email = _googleAccountEmail.value
             val isDriveActive = _isDriveConnected.value && !email.isNullOrBlank()
             val result = if (!isDriveActive) {
-                repository.deleteById(receipt.id)
-                com.example.data.PermanentDeleteResult.Success
+                try {
+                    repository.permanentlyDeleteLocal(database, receipt)
+                    com.example.data.PermanentDeleteResult.Success
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    com.example.data.PermanentDeleteResult.Error("Beleg konnte nicht gelöscht werden. Bitte Papierkorb erneut öffnen.")
+                }
             } else {
                 try {
                     val token = getValidToken(email!!)
@@ -5550,7 +5556,9 @@ data class AiSearchUiState(
                         is com.example.data.DriveInitializationResult.SuccessLoadedExisting -> initResult.config
                         is com.example.data.DriveInitializationResult.Failure -> null
                     }
-                    drivePersistenceRepository.permanentlyDeleteReceipt(token, config, receipt)
+                    drivePersistenceRepository.permanentlyDeleteReceipt(token, config, receipt) {
+                        repository.permanentlyDeleteLocal(database, receipt)
+                    }
                 } catch (e: Exception) {
                     DiagnosticLog.e("ReceiptViewModel", "Error permanently deleting receipt with sync")
                     com.example.data.PermanentDeleteResult.Error("Permanentes Löschen fehlgeschlagen: ${e.message}")

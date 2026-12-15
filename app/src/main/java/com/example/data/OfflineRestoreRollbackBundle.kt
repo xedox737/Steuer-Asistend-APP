@@ -56,7 +56,7 @@ internal object OfflineRestoreRollbackBundle {
                     if (fixedCredentials != null) record.put("credentialBytes", fixedCredentials.size).put("credentialSha256", fixedCredentials.sha256)
                     val bytes = record.toString().toByteArray(Charsets.UTF_8)
                     require(bytes.size in 1..MAX_MANIFEST)
-                    val file = File(context.noBackupFilesDir, "offline-backup-state/rollback-$id.bundle.json")
+                    val file = File(restoreStateDirectory(context), "rollback-$id.bundle.json")
                     if (!file.createNewFile()) invalid("Das Rückfallverzeichnis ist bereits belegt.")
                     manifest = file
                     FileOutputStream(file).use { output -> output.write(bytes); output.fd.sync() }
@@ -105,7 +105,7 @@ internal object OfflineRestoreRollbackBundle {
                     bundle.references.id).all { it == bundle.id })
                 require(bundle.credentials == null || bundle.credentials.id == bundle.id)
                 OfflineRestoreFilePlanStore.verify(context, plan.operationId, plan.stagingId, plan.bytes, plan.sha256)
-                val parent = File(context.noBackupFilesDir, "offline-backup-state").absoluteFile
+                val parent = restoreStateDirectory(context).absoluteFile
                 require(parent.isDirectory && parent == parent.canonicalFile)
                 fun expected(actual: File, name: String): File {
                     val file = File(parent, name).absoluteFile

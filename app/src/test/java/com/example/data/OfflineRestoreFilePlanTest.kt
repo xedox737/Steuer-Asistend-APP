@@ -101,6 +101,24 @@ class OfflineRestoreFilePlanTest {
         }
     }
 
+    @Test fun systemAliasForPrivateBaseIsAcceptedButRedirectedStateIsRejected() = runBlocking<Unit> {
+        val alias = File(root, "os-alias")
+        Files.createSymbolicLink(alias.toPath(), context.noBackupFilesDir.toPath())
+        val wrapped = object : ContextWrapper(context) { override fun getNoBackupFilesDir() = alias }
+        val plan = OfflineRestoreFilePlan.prepare(wrapped, id, manifest())
+        OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
+            val saved = OfflineRestoreFilePlanStore.capture(wrapped, token, UUID.randomUUID().toString(), plan)
+            assertEquals(plan, OfflineRestoreFilePlanStore.verify(context, id, saved.stagingId, saved.bytes, saved.sha256))
+            OfflineRestoreFilePlanStore.discardUnjournalled(wrapped, token, saved)
+        }
+        val state = File(alias, "offline-backup-state")
+        check(state.delete())
+        Files.createSymbolicLink(state.toPath(), context.cacheDir.toPath())
+        assertThrows(OfflineBackupValidationException::class.java) { restoreStateDirectory(wrapped) }
+        Files.delete(state.toPath())
+        Files.delete(alias.toPath())
+    }
+
     @Test fun durablePlanSurvivesCreatedDestinationsAndRejectsChanges() = runBlocking<Unit> {
         val stagingId = UUID.randomUUID().toString()
         val plan = OfflineRestoreFilePlan.prepare(context, id, manifest())

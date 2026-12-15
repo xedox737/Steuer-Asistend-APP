@@ -3200,7 +3200,8 @@ class DrivePersistenceRepository(
     suspend fun permanentlyDeleteReceipt(
         accessToken: String?,
         config: DriveAppConfig?,
-        receipt: Receipt
+        receipt: Receipt,
+        deleteLocal: suspend () -> Unit = { localRepository.deleteById(receipt.id) }
     ): PermanentDeleteResult {
       OfflineBackupCoordinator.shared.beginWrite().use {
         if (!accessToken.isNullOrBlank() && config != null) {
@@ -3267,7 +3268,7 @@ class DrivePersistenceRepository(
             }
         }
 
-        localRepository.deleteById(receipt.id)
+        deleteLocal()
         return PermanentDeleteResult.Success
       }
     }

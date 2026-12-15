@@ -43,7 +43,7 @@ internal object OfflineRestoreOwnedFilesSnapshot {
                         required += bytes
                         bytes
                     }
-                    val parent = File(context.noBackupFilesDir, "offline-backup-state")
+                    val parent = restoreStateDirectory(context)
                     if (!parent.isDirectory && !parent.mkdirs()) invalid("Der private Rückfallbereich ist nicht verfügbar.")
                     val available = parent.usableSpace
                     if (available < required) invalid("Zu wenig privater Speicher für die Dateirücklage: benötigt $required Byte, verfügbar $available Byte.")

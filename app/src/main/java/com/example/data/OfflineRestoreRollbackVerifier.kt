@@ -33,7 +33,7 @@ internal object OfflineRestoreRollbackVerifier {
     suspend fun verifyIndex(context: Context, expected: OfflineRestoreJournal.Entry): Index = withContext(Dispatchers.IO) {
         try {
             if (OfflineRestoreJournal(context).load() != expected) invalid()
-            val parent = File(context.noBackupFilesDir, "offline-backup-state")
+            val parent = restoreStateDirectory(context)
             val id = expected.rollbackId
             val bundle = checkedFile(File(parent, "rollback-$id.bundle.json"))
             require(expected.rollbackManifestBytes in 1..MAX_BUNDLE)
