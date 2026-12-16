@@ -15,10 +15,10 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.steuerassistent.vnhqkp"
+    applicationId = "com.aistudio.steuerassistent.vnhqkp.phase11a"
     minSdk = 24
     targetSdk = 36
-        versionCode = 1406
+        versionCode = 1407
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
