@@ -34,10 +34,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class OfflineRestoreStartupComposeTest {
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
     @get:Rule(order = 1) val databaseIsolation = IsolatedAppDatabaseRule()
-    @get:Rule(order = 2) val ui = createEmptyComposeRule()
+    @get:Rule(order = 2) val ui = createEmptyComposeRule(effectContext = kotlinx.coroutines.test.StandardTestDispatcher())
     private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val journalFile get() = File(context.noBackupFilesDir, "offline-backup-state/restore-journal.json")
     @After fun cleanup() {
@@ -117,6 +118,7 @@ class OfflineRestoreStartupComposeTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             ui.waitUntil(10_000) { ui.onAllNodesWithTag("bottom_navigation").fetchSemanticsNodes().isNotEmpty() }
             journalFile.parentFile!!.mkdirs(); journalFile.writeText("{broken")
+            ui.waitForIdle()
             assertTrue(OfflineBackupCoordinator.shared.observeRestoreJournal(context))
             ui.waitUntil(10_000) { ui.onAllNodesWithTag("offline_restore_retry").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("offline_restore_startup_blocked").assertExists()
