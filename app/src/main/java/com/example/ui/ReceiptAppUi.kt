@@ -6925,6 +6925,7 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
 
                 Button(
                     onClick = launchNativeDriveLogin,
+                    enabled = nativeLoginSession == null,
                     modifier = Modifier.fillMaxWidth().testTag("connect_drive_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
                 ) {
@@ -6932,6 +6933,8 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Mit Google Drive verbinden", fontWeight = FontWeight.Bold, color = Color.White)
                 }
+                val loginStatus = if (nativeLoginSession != null) "Google-Anmeldung läuft …" else syncStatus
+                loginStatus?.let { Text(it, color = SlateGray, modifier = Modifier.testTag("drive_login_status")) }
 
                 Spacer(modifier = Modifier.height(8.dp))
 

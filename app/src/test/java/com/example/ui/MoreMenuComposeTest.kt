@@ -198,6 +198,10 @@ class MoreMenuComposeTest {
         tap("backup_drive")
         ui.onNodeWithText("Verbindung").assertIsDisplayed()
         ui.onNodeWithTag("offline_backup_export").assertDoesNotExist()
+        val rejected = com.example.api.NativeDriveSignIn.failure(0, 10)
+        ui.runOnIdle { vm.completeNativeDriveSignIn(vm.nativeDriveSignInSession(), rejected) }
+        ui.onNodeWithTag("drive_login_status").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText(rejected.message).assertIsDisplayed()
         shot("06-Verbindung")
         ui.onNodeWithTag("drive_advanced").performScrollTo()
         shot("07-Drive")
