@@ -244,12 +244,28 @@ internal class OfflineBackupController(private val context: Context, private val
     }
 
     /** Returns true only after ownership was transferred to a ViewModel-scoped job. */
-    fun restore(prepared: OfflineBackupRestoreInspector.Prepared, includeCredentials: Boolean): Boolean = synchronized(lock) {
+    fun restore(prepared: OfflineBackupRestoreInspector.Prepared, includeCredentials: Boolean,
+        notice: MutableStateFlow<RestoreNotice?>? = null): Boolean = synchronized(lock) {
         if (current?.isActive == true || mutable.value.busy) return@synchronized false
         val lease = prepared.acquireLease()
         val job = try { perform(Operation.RESTORING) {
             mutable.update { it.copy(status = if (prepared.preview.missing.isEmpty()) "Vollständige Wiederherstellung läuft …" else "Unvollständige Rettungssicherung wird übernommen …") }
-            val result = restoreAction(context, database, prepared, includeCredentials, refreshAfterRestore)
+            notice?.value = RestoreNotice("Wiederherstellung läuft", "", running = true)
+            val result = try {
+                restoreAction(context, database, prepared, includeCredentials, refreshAfterRestore)
+            } catch (error: Exception) {
+                notice?.value = RestoreNotice("Vorgang angehalten",
+                    "Die Wiederherstellung wurde nicht abgeschlossen. Bitte prüfe die technischen Details unter Datenintegrität.")
+                throw error
+            }
+            val incomplete = prepared.preview.missing.isNotEmpty()
+            notice?.value = RestoreNotice(if (incomplete) "Rettungsdaten übernommen" else "Daten wiederhergestellt", buildString {
+                append(if (incomplete) "Der Bestand ist unvollständig. Fehlende Originale bitte separat wiederherstellen."
+                    else "Die Wiederherstellung ist abgeschlossen.")
+                append("\n\n").append(restoreCounts(prepared.preview.rowCounts))
+                append("\n\nDie automatische Drive-Synchronisierung bleibt aus.")
+                if (result.preparationCleanupFailed) append("\n\nTemporäre Daten konnten nicht vollständig entfernt werden.")
+            })
             mutable.update { it.copy(status = if (prepared.preview.missing.isNotEmpty()) "Rettung abgeschlossen. Bestand unvollständig. Bitte fehlende Originale wiederherstellen." else if (result.preparationCleanupFailed)
                 "Wiederherstellung abgeschlossen. Private Vorbereitungsdaten konnten nicht vollständig entfernt werden."
             else "Vollständige Wiederherstellung abgeschlossen. Die automatische Drive-Synchronisierung bleibt ausgeschaltet.") }

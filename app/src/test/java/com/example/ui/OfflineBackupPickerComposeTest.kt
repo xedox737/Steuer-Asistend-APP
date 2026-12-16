@@ -134,13 +134,14 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithTag("offline_restore_password").performTextInput(password)
         ui.onNodeWithTag("offline_restore_password_confirm").performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("offline_restore_preview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("1 Immobilien · 1 Belege").assertExists()
+        ui.onNodeWithText("1 Immobilie · 1 Beleg").assertExists()
         ui.onNodeWithText("Die Prüfung hat noch keine Daten verändert.").assertExists()
         ui.onNodeWithText("Wiederherstellen").assertDoesNotExist()
         ui.waitForIdle()
         ui.runOnUiThread { captureBackupDialog("12-Vorschau") }
         ui.onNodeWithTag("offline_restore_replace").performClick()
         ui.onNodeWithTag("offline_restore_replace_confirmation").assertExists()
+        ui.onNodeWithTag("offline_restore_preview").assertDoesNotExist()
         ui.waitForIdle()
         ui.runOnUiThread { captureBackupDialog("13-Bestaetigung") }
         ui.onNodeWithTag("offline_restore_include_credentials").assertDoesNotExist()

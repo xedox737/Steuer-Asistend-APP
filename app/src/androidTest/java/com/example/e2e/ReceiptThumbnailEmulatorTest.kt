@@ -45,6 +45,25 @@ class ReceiptThumbnailEmulatorTest : EmulatorTestSupport() {
                 val page = requireNotNull(receiptThumbnail(copies[1]))
                 assertEquals(Color.RED, page.getPixel(page.width / 2, page.height / 2))
             }
+            val output = File.createTempFile("receipt-export", ".pdf", context.cacheDir)
+            try {
+                kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    val receipt = com.example.data.Receipt(id = 41, internalId = "export-41", propertyId = "house",
+                        aussteller = "Test", datum = "2026-01-02", uhrzeit = "", bruttobetrag = 1.0,
+                        hauptkategorie = "Kosten", unterkategorie = "Test", kontoNr = "4800", beschreibung = "")
+                    for (selection in listOf(copies.take(1), copies.takeLast(1), copies)) {
+                        val row = receipt.copy(imageUrl = com.example.data.ReceiptOriginalChain.encodePaths(selection.map { it.absolutePath }))
+                        db.receiptDao().insertReceipt(row)
+                        com.example.data.UserDocumentExport(context, db).writePdf(Uri.fromFile(output), row.id, row.internalId)
+                        if (selection == copies.takeLast(1)) assertArrayEquals(pdf.readBytes(), output.readBytes())
+                        android.os.ParcelFileDescriptor.open(output, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                            android.graphics.pdf.PdfRenderer(fd).use {
+                                assertEquals(selection.sumOf { file -> if (file.extension == "pdf") 2L else 1L }, it.pageCount.toLong())
+                            }
+                        }
+                    }
+                }
+            } finally { output.delete() }
             assertEquals(before, files())
             assertArrayEquals(jpg.readBytes(), copies[0].readBytes())
             assertArrayEquals(pdf.readBytes(), copies[1].readBytes())

@@ -108,7 +108,7 @@ class ReceiptDetailComposeTest {
     @Test fun actionsAndAssignmentRemainFunctional() {
         show()
         ui.onNodeWithText("Teilen").performScrollTo().performClick()
-        ui.onNodeWithText("Herunterladen").performScrollTo().performClick()
+        ui.onNodeWithText("Als PDF speichern").performScrollTo().performClick()
         ui.onNodeWithText("Beleg ersetzen").performScrollTo().performClick()
         ui.onNodeWithText("Miete Januar", substring = false).performScrollTo().performClick()
         ui.onNodeWithText("Verknüpfung lösen").performScrollTo().performClick()

@@ -38,7 +38,7 @@ internal fun EncryptedRestorePasswordDialog(onDismiss: () -> Unit, onConfirm: (C
                 supportingText = { if (password.length > 1024) Text("Höchstens 1024 Zeichen") })
         }
     }, confirmButton = {
-        TextButton(enabled = password.length in 16..1024, modifier = Modifier.testTag("offline_restore_password_confirm"), onClick = {
+        Button(enabled = password.length in 16..1024, modifier = Modifier.testTag("offline_restore_password_confirm"), onClick = {
             val owned = password.toCharArray(); password = ""; onConfirm(owned)
         }) { Text("Sicherung prüfen") }
     }, dismissButton = { TextButton(onClick = { password = ""; onDismiss() }) { Text("Abbrechen") } })
@@ -54,11 +54,11 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
             .format(Instant.parse(preview.archiveInfo.createdAt))
     }
-    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = onClose, modifier = Modifier.testTag("offline_restore_preview"),
+    if (!confirmation) AlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = onClose, modifier = Modifier.testTag("offline_restore_preview"),
         title = { Text(if (preview.missing.isEmpty()) "Vollsicherung geprüft" else "Unvollständige Rettungssicherung") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Erstellt: $created")
-                Text("${preview.rowCounts["property_metadata"] ?: 0} Immobilien · ${preview.rowCounts["receipts"] ?: 0} Belege")
+                Text(restoreCounts(preview.rowCounts))
                 Text("App-Version ${preview.archiveInfo.appVersionName} · ${preview.rowCounts.values.sum()} Datensätze")
                 if (preview.missing.isNotEmpty()) {
                     Text("Fehlende Originale können nicht wiederhergestellt werden.")
@@ -78,7 +78,9 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
         title = { Text("Aktuellen Bestand ersetzen?") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (preview.missing.isNotEmpty()) Text("Achtung! Der unvollständige Bestand ersetzt die aktuellen Daten. Fehlende Originale bleiben unzugänglich.")
-            else Text("Die vollständige Wiederherstellung ersetzt den aktuellen fachlichen Bestand durch diese Sicherung. Vorher wird ein lokaler Rückfallstand erstellt. Die automatische Google-Drive-Synchronisierung bleibt anschließend ausgeschaltet.")
+            else Text("ImmoPilot ersetzt deine aktuellen Daten durch die gewählte Sicherung.")
+            Text("Vorher wird dein jetziger Datenbestand lokal gesichert.")
+            Text("Die automatische Drive-Synchronisierung bleibt danach aus.")
             if (preview.credentialProviders.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().testTag("offline_restore_include_credentials")
                     .toggleable(includeCredentials, role = Role.Switch, onValueChange = { includeCredentials = it }),

@@ -447,9 +447,11 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             inspectJob = job
         })
     }
+    val freezeDashboard = LocalFreezeDashboard.current
     inspected?.let { snapshot -> EncryptedRestorePreviewDialog(snapshot.preview, onClose = { closeInspected() },
         onRestore = { includeCredentials ->
-            if (controller.restore(snapshot, includeCredentials)) {
+            if (controller.restore(snapshot, includeCredentials, viewModel.restoreNotice)) {
+                freezeDashboard()
                 inspectStatus = null
                 inspected = null
                 true

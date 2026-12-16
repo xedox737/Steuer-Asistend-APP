@@ -1516,11 +1516,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal suspend fun saveReceiptPdf(target: android.net.Uri, id: Int, internalId: String) =
+        com.example.data.UserDocumentExport(getApplication(), database).writePdf(target, id, internalId)
+
     internal suspend fun exportOriginalDocuments(target: android.net.Uri, receiptIds: Set<Int>?, includeDocuments: Boolean): Int =
         com.example.data.UserDocumentExport(getApplication(), database).write(target, receiptIds, includeDocuments)
 
     internal fun offlineBackupServiceForUi() = com.example.data.OfflineBackupService(getApplication(), database)
 
+    internal val restoreNotice = MutableStateFlow<RestoreNotice?>(null)
     private val offlineBackupController by lazy {
         OfflineBackupController(getApplication(), database, viewModelScope,
             refreshAfterRestore = { refreshPreferencesAfterRestore() }).also { it.reload() }
