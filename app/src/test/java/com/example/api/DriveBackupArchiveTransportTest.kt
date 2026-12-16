@@ -119,6 +119,7 @@ class DriveBackupArchiveTransportTest {
                 }
                 request.method == "GET" && path == "/drive/v3/files" -> {
                     calls += "list"
+                    if (fileId == null) return json(request, 200, "{}")
                     val meta = JSONObject().put("id", fileId).put("name", "ImmoPilot-synthetic.immopilot")
                         .put("mimeType", "application/octet-stream").put("size", bytes.size)
                         .put("parents", JSONArray().put(folderId)).put("appProperties", properties)

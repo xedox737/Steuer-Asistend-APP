@@ -170,6 +170,18 @@ class MoreMenuComposeTest {
         systemBack()
         assertEquals("Internal pages must not add duplicate main backstack entries", AppScreen.DASHBOARD, vm.currentScreen.value)
     }
+    @Test fun rejectedGoogleSignInShowsTheErrorNextToTheConnectButton() {
+        openMore()
+        click("Backup & Cloud")
+        scrollMenuTo(hasTestTag("connect_drive_button"))
+        ui.onNodeWithTag("connect_drive_button").assertIsDisplayed()
+
+        val rejected = com.example.api.NativeDriveSignIn.failure(0, 10)
+        ui.runOnIdle { vm.completeNativeDriveSignIn(vm.nativeDriveSignInSession(), rejected) }
+        scrollMenuTo(hasTestTag("drive_login_status"))
+        ui.onNodeWithTag("drive_login_status").assertIsDisplayed().assertTextEquals(rejected.message)
+    }
+
     @Test fun internalPagesReturnToMoreByAndroidBack() = internalPages(true)
     @Test fun internalPagesReturnToMoreByTheirVisibleBackAction() = internalPages(false)
 
