@@ -86,7 +86,7 @@ internal class DriveBackupArchiveTransport(
                 if (!response.isSuccessful) throw DriveAccessFailure(DriveAccessFailure.Reason.HTTP, response.code)
                 JSONObject(response.body?.string().orEmpty())
             }
-            val files = page.getJSONArray("files")
+            val files = if (page.has("files")) page.getJSONArray("files") else JSONArray()
             for (index in 0 until files.length()) {
                 currentCoroutineContext().ensureActive()
                 parseComplete(files.getJSONObject(index))?.let(result::add)
