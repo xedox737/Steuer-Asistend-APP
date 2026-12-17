@@ -49,12 +49,53 @@ class OfflineBackupWorkerTest {
     }
 
     @Test fun deniedForegroundPromotionDoesNotAbortScheduledWork() = runBlocking<Unit> {
-        promoteLocalBackup { throw android.app.ForegroundServiceStartNotAllowedException("background") }
+        promoteScheduledBackup { throw android.app.ForegroundServiceStartNotAllowedException("background") }
         val errors = listOf(IllegalStateException("other"), SecurityException("permission"),
             kotlinx.coroutines.CancellationException("stop"))
         for (error in errors) {
-            assertEquals(error, runCatching { promoteLocalBackup { throw error } }.exceptionOrNull())
+            assertEquals(error, runCatching { promoteScheduledBackup { throw error } }.exceptionOrNull())
         }
+    }
+
+    @Test fun cloudFailureRetainsLastSuccessAndOnlyAdvancesAfterBoundedRetries() = runBlocking<Unit> {
+        val email = "scheduled@example.invalid"
+        val key = CloudArchivePlan.account(email)
+        val due = System.currentTimeMillis() - 60_000
+        val file = java.io.File(context.noBackupFilesDir, "cloud-$key.json")
+        val prefs = PersistentPreferenceInventory.open(context, "google_drive_prefs")
+        prefs.edit().putString("connected_email", email).putBoolean("user_disconnected", false).commit()
+        try {
+            // Previous app version, before the diagnostic fields existed.
+            file.writeText("""{"cadence":"DAILY","zone":"UTC","time":"15:25","due":$due,"success":123,"bytes":587000,"failed":false}""")
+            val network = com.example.api.DriveAccessFailure(com.example.api.DriveAccessFailure.Reason.NETWORK)
+            repeat(2) { attempt ->
+                assertEquals(ListenableWorker.Result.retry(), CloudArchivePlan.runDue(context, key, attempt) { throw network })
+                val pending = CloudArchivePlan.load(context, key)
+                assertEquals(due, pending.due)
+                assertEquals(true, pending.retrying)
+                assertEquals(123L, pending.success)
+            }
+            assertEquals(ListenableWorker.Result.failure(), CloudArchivePlan.runDue(context, key, 2) { throw network })
+            val failed = CloudArchivePlan.load(context, key)
+            assertEquals(CloudArchivePlan.Phase.PREPARATION, failed.failurePhase)
+            assertEquals(false, failed.retrying)
+            assertEquals(true, failed.due > due)
+            assertEquals(587000L, failed.bytes)
+            CloudArchivePlan.result(context, key, null, due, CloudArchivePlan.Phase.FOLDER, true)
+            assertEquals(failed, CloudArchivePlan.load(context, key))
+        } finally {
+            file.delete()
+            prefs.edit().remove("connected_email").remove("user_disconnected").commit()
+        }
+    }
+
+    @Test fun onlyTransientFailuresBeforeUploadCanRetry() {
+        val timeout = java.net.SocketTimeoutException()
+        assertEquals(true, CloudArchivePlan.mayRetry(CloudArchivePlan.Phase.FOLDER, timeout, 0))
+        assertEquals(false, CloudArchivePlan.mayRetry(CloudArchivePlan.Phase.UPLOAD, timeout, 0))
+        assertEquals(false, CloudArchivePlan.mayRetry(CloudArchivePlan.Phase.SNAPSHOT, OfflineBackupValidationException("invalid"), 0))
+        assertEquals(false, CloudArchivePlan.mayRetry(CloudArchivePlan.Phase.FOLDER,
+            com.example.api.DriveAccessFailure(com.example.api.DriveAccessFailure.Reason.HTTP, 403), 0))
     }
 
     @Test fun missingOccurrenceIsRejected() = runBlocking {

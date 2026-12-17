@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import androidx.work.*
 import com.example.api.DriveBackupArchiveTransport
+import com.example.api.DriveAccessFailure
 import com.example.api.GoogleDriveClient
 import com.google.android.gms.auth.GoogleAuthUtil
 import java.io.File
@@ -19,8 +20,10 @@ import org.json.JSONObject
 internal object CloudArchivePlan {
     const val WORK = "immopilot-cloud-archive"
     val revision = MutableStateFlow(0L)
+    enum class Phase { PREPARATION, SIGN_IN, FOLDER, SNAPSHOT, UPLOAD }
     data class State(val rule: OfflineBackupSchedule.Rule? = null, val due: Long = 0,
-        val success: Long = 0, val bytes: Long = 0, val failed: Boolean = false)
+        val success: Long = 0, val bytes: Long = 0, val failed: Boolean = false,
+        val failurePhase: Phase? = null, val retrying: Boolean = false, val failedAt: Long = 0)
 
     fun account(email: String) = StableDocumentIdentity.sha256(email.trim().lowercase().toByteArray())
     private fun file(context: Context, key: String): AtomicFile {
@@ -34,12 +37,17 @@ internal object CloudArchivePlan {
         val rule = if (!json.has("cadence")) null else OfflineBackupSchedule.Rule(
             OfflineBackupSchedule.Cadence.valueOf(json.getString("cadence")), LocalTime.parse(json.getString("time")),
             json.optString("day").takeIf { it.isNotBlank() }?.let(DayOfWeek::valueOf), ZoneId.of(json.getString("zone")))
-        return State(rule, json.getLong("due"), json.getLong("success"), json.getLong("bytes"), json.getBoolean("failed"))
+        return State(rule, json.getLong("due"), json.getLong("success"), json.getLong("bytes"), json.getBoolean("failed"),
+            Phase.entries.firstOrNull { it.name == json.optString("failurePhase") },
+            json.optBoolean("retrying"), json.optLong("failedAt"))
     }
 
     private fun write(context: Context, key: String, state: State) {
         val bytes = JSONObject().apply {
             put("due", state.due); put("success", state.success); put("bytes", state.bytes); put("failed", state.failed)
+            put("failurePhase", state.failurePhase?.name)
+            put("retrying", state.retrying)
+            put("failedAt", state.failedAt)
             state.rule?.let {
                 put("cadence", it.cadence.name); put("time", it.time.toString())
                 put("day", it.day?.name); put("zone", it.zone.id)
@@ -58,7 +66,7 @@ internal object CloudArchivePlan {
         val work = WorkManager.getInstance(context)
         val name = "$WORK-$key"
         if (rule == null) {
-            write(context, key, previous.copy(rule = null, due = 0))
+            write(context, key, previous.copy(rule = null, due = 0, retrying = false))
             work.cancelUniqueWork(name).result.get()
         } else {
             val request = PeriodicWorkRequestBuilder<OfflineBackupWorker>(15, TimeUnit.MINUTES)
@@ -66,20 +74,35 @@ internal object CloudArchivePlan {
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay((next - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS).build()
             work.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request).result.get()
-            write(context, key, previous.copy(rule = rule, due = next))
+            write(context, key, previous.copy(rule = rule, due = next, retrying = false))
         }
     }
 
-    @Synchronized fun result(context: Context, key: String, published: OfflineBackupArchiveEngine.Published?, due: Long? = null) {
+    @Synchronized fun result(context: Context, key: String, published: OfflineBackupArchiveEngine.Published?, due: Long? = null,
+        phase: Phase? = null, retrying: Boolean = false) {
         val old = load(context, key)
+        if (due != null && (old.rule == null || old.due != due)) return
         val now = Instant.now()
-        val next = if (due != null && old.due == due && old.rule != null)
+        val next = if (!retrying && due != null && old.rule != null)
             OfflineBackupSchedule.next(old.rule, now).toEpochMilli() else old.due
         write(context, key, old.copy(due = next, failed = published == null,
+            failurePhase = phase, retrying = retrying, failedAt = if (published == null) now.toEpochMilli() else 0,
             success = if (published != null) now.toEpochMilli() else old.success, bytes = published?.bytes ?: old.bytes))
     }
 
-    suspend fun runDue(context: Context, key: String, prepare: suspend () -> AppDatabase): ListenableWorker.Result {
+    // After publication starts the server may already have the archive, even on timeout.
+    internal fun mayRetry(phase: Phase, error: Exception, attempt: Int): Boolean {
+        if (phase == Phase.UPLOAD || attempt >= 2) return false
+        return when (error) {
+            is BackupCaptureBusy -> true
+            is DriveAccessFailure -> error.reason == DriveAccessFailure.Reason.NETWORK ||
+                error.reason == DriveAccessFailure.Reason.TIMEOUT || error.httpStatus in listOf(408, 429, 500, 502, 503, 504)
+            is java.io.IOException -> phase == Phase.SIGN_IN || phase == Phase.FOLDER
+            else -> false
+        }
+    }
+
+    suspend fun runDue(context: Context, key: String, attempt: Int = 0, prepare: suspend () -> AppDatabase): ListenableWorker.Result {
         val state = load(context, key)
         if (state.rule == null || state.due > System.currentTimeMillis()) return ListenableWorker.Result.success()
         val prefs = PersistentPreferenceInventory.open(context, "google_drive_prefs")
@@ -87,17 +110,20 @@ internal object CloudArchivePlan {
             prefs.getString("connected_email", null)?.let(::account) == key &&
             !prefs.getBoolean("drive_reauthorization_required", false)
         if (!connected()) return ListenableWorker.Result.success()
+        var phase = Phase.PREPARATION
         try {
             val database = prepare()
             database.openHelper.writableDatabase
             OfflineBackupCoordinator.shared.awaitInitialization()
             if (OfflineBackupCoordinator.shared.observeRestoreJournal(context)) return ListenableWorker.Result.retry()
+            phase = Phase.SIGN_IN
             val email = requireNotNull(prefs.getString("connected_email", null))
             check(account(email) == key)
             val token = prefs.getString("access_token", null)?.takeIf(String::isNotBlank)?.also {
                 check(System.currentTimeMillis() < prefs.getLong("access_token_expires_at", 0))
             } ?: GoogleAuthUtil.getToken(context, email, "oauth2:https://www.googleapis.com/auth/drive.file")
             check(connected())
+            phase = Phase.FOLDER
             val folder = requireNotNull(GoogleDriveClient.findAppDataFolder(token))
             val transport = DriveBackupArchiveTransport(context, token, folder.id)
             val guarded = object : OfflineBackupArchiveEngine.Target by transport {
@@ -106,12 +132,21 @@ internal object CloudArchivePlan {
                     OfflineBackupArchiveEngine.Published {
                     currentCoroutineContext().ensureActive()
                     check(connected() && load(context, key).due == state.due)
+                    phase = Phase.UPLOAD
                     return transport.publish(source, generation, progress)
                 }
             }
+            phase = Phase.SNAPSHOT
             result(context, key, OfflineBackupArchiveEngine(context, database).publishCloud(guarded, true), state.due)
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { result(context, key, null, state.due) }
+        catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (!connected() || load(context, key).due != state.due) return ListenableWorker.Result.success()
+            val retry = mayRetry(phase, error, attempt)
+            val failedPhase = if (error is DriveAccessFailure && error.httpStatus == 401) Phase.SIGN_IN else phase
+            result(context, key, null, state.due, failedPhase, retry)
+            return if (retry) ListenableWorker.Result.retry() else ListenableWorker.Result.failure()
+        }
         return ListenableWorker.Result.success()
     }
 }

@@ -69,7 +69,18 @@ internal fun BackupScheduleControls(
         }
         Text("$interval · ${current.time} Uhr", color = DarkNavy)
         Text(target, color = SlateGray)
-        (cloud?.due ?: schedule?.next?.dueMillis)?.let { Text("Nächste Sicherung ab ${dateFormat.format(Instant.ofEpochMilli(it))}") }
+        if (cloud?.failurePhase != null) {
+            val hint = when (cloud.failurePhase) {
+                CloudArchivePlan.Phase.PREPARATION -> "Vorbereitung fehlgeschlagen. Bitte die App öffnen und manuell sichern."
+                CloudArchivePlan.Phase.SIGN_IN -> "Google-Anmeldung fehlgeschlagen. Bitte die Verbindung prüfen."
+                CloudArchivePlan.Phase.FOLDER -> "Sicherungsordner in Google Drive nicht erreichbar."
+                CloudArchivePlan.Phase.SNAPSHOT -> "Archiv konnte nicht erstellt werden. Bitte Datenintegrität und Speicher prüfen."
+                CloudArchivePlan.Phase.UPLOAD -> "Upload nicht bestätigt. Bitte zuerst den Cloud-Sicherungsverlauf prüfen."
+            }
+            Text(dateFormat.format(Instant.ofEpochMilli(cloud.failedAt)) + " · " + hint, color = CrimsonRed)
+        }
+        if (cloud?.retrying == true) Text("Android versucht die Sicherung erneut.", color = SlateGray)
+        else (cloud?.due ?: schedule?.next?.dueMillis)?.let { Text("Nächste Sicherung ab ${dateFormat.format(Instant.ofEpochMilli(it))}") }
         Text("Android kann den Start verzögern.", style = MaterialTheme.typography.bodySmall, color = SlateGray)
         if (cloud == null) BackupNotificationPermission()
         schedule?.active?.let { Text("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }

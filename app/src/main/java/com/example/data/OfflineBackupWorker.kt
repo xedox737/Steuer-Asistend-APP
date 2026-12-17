@@ -33,7 +33,7 @@ import kotlinx.coroutines.ensureActive
 
 // A scheduled WorkManager job can still finish within its ordinary execution window
 // when Android refuses promotion. Never restart a job that may have published a file.
-internal suspend fun promoteLocalBackup(promote: suspend () -> Unit) {
+internal suspend fun promoteScheduledBackup(promote: suspend () -> Unit) {
     try {
         promote()
     } catch (error: IllegalStateException) {
@@ -49,8 +49,8 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (inputData.getBoolean(CloudArchivePlan.WORK, false)) {
-            return@withContext CloudArchivePlan.runDue(applicationContext, requireNotNull(inputData.getString("account"))) {
-                setForeground(foregroundInfo("Archiv wird geprüft und übertragen …", -1))
+            return@withContext CloudArchivePlan.runDue(applicationContext, requireNotNull(inputData.getString("account")), runAttemptCount) {
+                promoteScheduledBackup { setForeground(foregroundInfo("Archiv wird geprüft und übertragen …", -1)) }
                 AppDatabase.getDatabase(applicationContext, databaseScope)
             }
         }
@@ -61,7 +61,7 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
         val runner = OfflineBackupScheduledRunner(applicationContext, object : OfflineBackupScheduledRunner.Hooks {
             override suspend fun reconcile() = scheduler.reconcile()
             override suspend fun prepare(config: OfflineBackupScheduleStore.Config): OfflineBackupScheduledRunner.PreparedExport {
-                promoteLocalBackup {
+                promoteScheduledBackup {
                     setForeground(foregroundInfo("Sicherung wird vorbereitet …", -1))
                 }
                 val destination = OfflineBackupDestination(applicationContext, Uri.parse(requireNotNull(config.targetUri)))

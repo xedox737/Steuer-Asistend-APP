@@ -359,9 +359,9 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     }
                     backupState.driveStatus?.let { Text(it) }
                     if (backupState.operationFailed) Text("Vorgang fehlgeschlagen. Datenintegrität und Verbindung prüfen.", color = CrimsonRed)
-                    if (cloud.failed || backupState.operationFailed) OutlinedButton(onClick = {
+                    if (cloud.failurePhase == CloudArchivePlan.Phase.SNAPSHOT || backupState.operationFailed) OutlinedButton(onClick = {
                         go(BackupPage.INTEGRITY)
-                    }) { Text("Fehlende Dateien anzeigen") }
+                    }) { Text("Datenintegrität prüfen") }
                     OutlinedButton(onClick = ::listArchives, enabled = driveConnected && enabled,
                         modifier = Modifier.fillMaxWidth().testTag("offline_backup_drive_restore_list")) {
                         Text("Sicherung aus Google Drive wiederherstellen")

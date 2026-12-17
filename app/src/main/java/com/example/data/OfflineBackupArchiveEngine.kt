@@ -170,7 +170,7 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
             suspend fun capture() = OfflineBackupSnapshot.capture(context, database, rescue = rescue,
                 credentials = if (rescue) null else OfflineBackupSnapshot.CredentialCapture(generation, consent, trigger),
                 progress = progress)
-            val fixed = if (trigger == OfflineBackupCredentialSection.Trigger.SCHEDULED && destination is OfflineBackupDestination)
+            val fixed = if (trigger == OfflineBackupCredentialSection.Trigger.SCHEDULED)
                 captureScheduledSnapshot { capture() } else capture()
             val result = fixed.use { snapshot ->
                 val parent = File(context.filesDir, "offline-backup-staging")
