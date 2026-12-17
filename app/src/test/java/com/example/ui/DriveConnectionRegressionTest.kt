@@ -186,6 +186,25 @@ class DriveConnectionRegressionTest {
         assertTrue("Must ask Play Services for selected account", AuthShadow.calls.get() > 0)
         assertFalse(prefs.contains("access_token"))
     }
+    @Test fun archiveHistoryAndRestoreRequestNativeTokenOffMain() {
+        val vm = model()
+        vm.connectDrive("synthetic@example.invalid")
+        awaitSuccess(vm)
+        val stop = java.io.IOException("Stop before any archive request")
+        AuthShadow.failure = stop
+        val archive = com.example.api.DriveBackupArchiveTransport.RemoteArchive("id", "test", "archive", 1, "0".repeat(64))
+        fun checkRequest(action: suspend () -> Unit) {
+            AuthShadow.tokenThread = null
+            val failure = runCatching { runBlocking { action() } }.exceptionOrNull()
+            assertTrue(failure is IOException && failure.message == stop.message)
+            assertNotNull(AuthShadow.tokenThread)
+            assertNotSame(Thread.currentThread(), AuthShadow.tokenThread)
+        }
+        checkRequest { vm.offlineBackupDriveArchives() }
+        checkRequest { vm.downloadOfflineBackupDriveArchive(archive, java.io.File(app.cacheDir, "unused")) }
+        assertAccountRetained(vm)
+    }
+
     @Test fun expiredNativeTokenIsInvalidatedAndRetriedOnce() {
         AuthShadow.expireFirst = true
         val vm = model(); vm.connectDrive("synthetic@example.invalid"); awaitSuccess(vm)
@@ -602,11 +621,13 @@ class DriveConnectionRegressionTest {
     @Implements(GoogleAuthUtil::class)
     class AuthShadow {
         companion object {
+            @Volatile @JvmField var tokenThread: Thread? = null
             @JvmField var failure: Exception? = null
             @JvmField val calls = AtomicInteger()
             @JvmField val clears = AtomicInteger()
             @JvmField var expireFirst = false
             @JvmStatic @Implementation fun getToken(context: Context, account: String, scope: String): String {
+                tokenThread = Thread.currentThread()
                 failure?.let { throw it }
                 assertEquals("oauth2:https://www.googleapis.com/auth/drive.file", scope)
                 val count = calls.incrementAndGet()

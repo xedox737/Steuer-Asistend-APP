@@ -1561,15 +1561,16 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         return target.downloadForRestore(archive, destination)
     }
 
-    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? {
+    // History and restore start on Main. GoogleAuthUtil.getToken requires a worker thread.
+    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? = withContext(Dispatchers.IO) {
         val session = driveSession.get()
-        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
-        if (!_isDriveConnected.value) return null
+        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return@withContext null
+        if (!_isDriveConnected.value) return@withContext null
         ensureDriveSession(session)
         val token = getValidToken(email)
-        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
+        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return@withContext null
         ensureDriveSession(session)
-        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+        com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
     }
 
     internal suspend fun refreshPreferencesAfterRestore() {
