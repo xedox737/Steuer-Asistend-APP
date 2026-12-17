@@ -1,6 +1,14 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -81,7 +89,14 @@ internal fun BackupScheduleControls(
         }
         if (cloud?.retrying == true) Text("Android versucht die Sicherung erneut.", color = SlateGray)
         else (cloud?.due ?: schedule?.next?.dueMillis)?.let { Text("Nächste Sicherung ab ${dateFormat.format(Instant.ofEpochMilli(it))}") }
-        Text("Android kann den Start verzögern.", style = MaterialTheme.typography.bodySmall, color = SlateGray)
+        val due = cloud?.lastDue ?: schedule?.lastStart?.occurrence?.dueMillis
+        val started = cloud?.lastStart ?: schedule?.lastStart?.startedMillis
+        if (due != null && due > 0 && started != null && started >= due) {
+            Text("Letzter automatischer Start", color = DarkNavy)
+            Text("Geplant für ${dateFormat.format(Instant.ofEpochMilli(due))}\nGestartet am ${dateFormat.format(Instant.ofEpochMilli(started))}", color = SlateGray)
+            startDelayLabel(due, started)?.let { BackupBadge(it, warning = true) }
+        }
+        BackgroundBackupSettings()
         if (cloud == null) BackupNotificationPermission()
         schedule?.active?.let { Text("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
         OutlinedButton(onClick = { editing = true }, enabled = !blocked && !state.busy) { Text("Zeitplan bearbeiten") }
@@ -159,4 +174,50 @@ private fun BackupNotificationPermission() {
             }
         }
     }
+}
+
+internal fun startDelayLabel(due: Long, started: Long): String? {
+    val minutes = (started - due) / 60_000
+    if (minutes < 1) return null
+    val delay = if (minutes < 60) "$minutes Min." else "${minutes / 60} Std. ${minutes % 60} Min."
+    return "Start um $delay verzögert"
+}
+
+internal fun backgroundHint(restricted: Boolean, saving: Boolean, optimized: Boolean): String? = when {
+    restricted -> "Android schränkt die Hintergrundaktivität ein. Bitte unter Akku „Keine Einschränkungen“ wählen."
+    saving -> "Der Energiesparmodus ist aktiv und kann Sicherungen verzögern."
+    optimized -> "Die Akkuoptimierung kann den Start verzögern. Bei Problemen auch den Autostart prüfen."
+    else -> null
+}
+
+private fun backgroundHint(context: Context): String? {
+    val activity = context.getSystemService(ActivityManager::class.java)
+    val power = context.getSystemService(PowerManager::class.java)
+    return backgroundHint(Build.VERSION.SDK_INT >= 28 && activity?.isBackgroundRestricted == true,
+        power?.isPowerSaveMode == true, power?.isIgnoringBatteryOptimizations(context.packageName) == false)
+}
+
+@Composable
+private fun BackgroundBackupSettings() {
+    val context = LocalContext.current
+    var hint by remember { mutableStateOf<String?>(null) }
+    var unavailable by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hint = backgroundHint(context)
+    }
+    val message = hint
+    if (message != null) BackupBadge(message, warning = true)
+    else Text("Android kann den Start verzögern.", style = MaterialTheme.typography.bodySmall, color = SlateGray)
+    TextButton(onClick = {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        try {
+            context.startActivity(intent)
+            unavailable = false
+        } catch (_: android.content.ActivityNotFoundException) {
+            unavailable = true
+        } catch (_: SecurityException) {
+            unavailable = true
+        }
+    }) { Text("Android-Einstellungen öffnen") }
+    if (unavailable) Text("Unter Einstellungen → Apps → ImmoPilot die Akkuoptionen prüfen.", color = SlateGray)
 }

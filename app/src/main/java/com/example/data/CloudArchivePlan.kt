@@ -23,7 +23,8 @@ internal object CloudArchivePlan {
     enum class Phase { PREPARATION, SIGN_IN, FOLDER, SNAPSHOT, UPLOAD }
     data class State(val rule: OfflineBackupSchedule.Rule? = null, val due: Long = 0,
         val success: Long = 0, val bytes: Long = 0, val failed: Boolean = false,
-        val failurePhase: Phase? = null, val retrying: Boolean = false, val failedAt: Long = 0)
+        val failurePhase: Phase? = null, val retrying: Boolean = false, val failedAt: Long = 0,
+        val lastDue: Long = 0, val lastStart: Long = 0)
 
     fun account(email: String) = StableDocumentIdentity.sha256(email.trim().lowercase().toByteArray())
     private fun file(context: Context, key: String): AtomicFile {
@@ -39,7 +40,8 @@ internal object CloudArchivePlan {
             json.optString("day").takeIf { it.isNotBlank() }?.let(DayOfWeek::valueOf), ZoneId.of(json.getString("zone")))
         return State(rule, json.getLong("due"), json.getLong("success"), json.getLong("bytes"), json.getBoolean("failed"),
             Phase.entries.firstOrNull { it.name == json.optString("failurePhase") },
-            json.optBoolean("retrying"), json.optLong("failedAt"))
+            json.optBoolean("retrying"), json.optLong("failedAt"),
+            json.optLong("lastDue"), json.optLong("lastStart"))
     }
 
     private fun write(context: Context, key: String, state: State) {
@@ -48,6 +50,7 @@ internal object CloudArchivePlan {
             put("failurePhase", state.failurePhase?.name)
             put("retrying", state.retrying)
             put("failedAt", state.failedAt)
+            put("lastDue", state.lastDue); put("lastStart", state.lastStart)
             state.rule?.let {
                 put("cadence", it.cadence.name); put("time", it.time.toString())
                 put("day", it.day?.name); put("zone", it.zone.id)
@@ -102,14 +105,23 @@ internal object CloudArchivePlan {
         }
     }
 
+    // Keep the first start when WorkManager retries the same occurrence.
+    @Synchronized private fun recordStart(context: Context, key: String, due: Long, started: Long): Boolean {
+        val current = load(context, key)
+        if (current.rule == null || current.due != due) return false
+        if (current.lastDue != due) write(context, key, current.copy(lastDue = due, lastStart = started))
+        return true
+    }
+
     suspend fun runDue(context: Context, key: String, attempt: Int = 0, prepare: suspend () -> AppDatabase): ListenableWorker.Result {
         val state = load(context, key)
-        if (state.rule == null || state.due > System.currentTimeMillis()) return ListenableWorker.Result.success()
+        val started = System.currentTimeMillis()
+        if (state.rule == null || state.due > started) return ListenableWorker.Result.success()
         val prefs = PersistentPreferenceInventory.open(context, "google_drive_prefs")
         fun connected() = !prefs.getBoolean("user_disconnected", false) &&
             prefs.getString("connected_email", null)?.let(::account) == key &&
             !prefs.getBoolean("drive_reauthorization_required", false)
-        if (!connected()) return ListenableWorker.Result.success()
+        if (!connected() || !recordStart(context, key, state.due, started)) return ListenableWorker.Result.success()
         var phase = Phase.PREPARATION
         try {
             val database = prepare()

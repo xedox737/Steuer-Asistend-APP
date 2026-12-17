@@ -132,7 +132,7 @@ internal fun backupTime(value: Long) = DateTimeFormatter.ofPattern("dd.MM.yyyy �
             Text(backupTime(item.timeMillis) + (item.bytes?.let { " · ${backupSize(it)}" } ?: ""), color = SlateGray)
             Text(when (item.outcome) {
                 OfflineBackupHistory.Outcome.STARTED -> "Gestartet"
-                OfflineBackupHistory.Outcome.VERIFIED -> "Geprüft"
+                OfflineBackupHistory.Outcome.VERIFIED -> if (item.kind == OfflineBackupHistory.Kind.PARTIAL) "Unvollständig gespeichert" else "Sicherung erfolgreich"
                 OfflineBackupHistory.Outcome.CANCELLED -> "Abgebrochen"
                 OfflineBackupHistory.Outcome.FAILED -> "Fehlgeschlagen · ${backupFailureText(item.failure)}"
                 OfflineBackupHistory.Outcome.INTERRUPTED -> "Unterbrochen"

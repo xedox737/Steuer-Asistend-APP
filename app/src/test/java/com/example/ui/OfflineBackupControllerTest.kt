@@ -168,11 +168,11 @@ class OfflineBackupControllerTest {
         assertEquals(success.backupId, verified.archiveId); assertEquals(success.bytes, verified.bytes)
         assertEquals(success.summary.files.toLong(), verified.fileCount)
         assertEquals(OfflineBackupHistory.Origin.MANUAL, verified.origin)
-        assertTrue(controller.state.value.status.orEmpty().contains("vollständig geprüft"))
+        assertTrue(controller.state.value.status.orEmpty().contains("Sicherung erfolgreich"))
         val previousBytes = backend.documents.getValue(success.uri).copyOf()
         backend.writeFails = true; await(controller.save())
         assertEquals(success, controller.state.value.lastPublished)
-        assertFalse(controller.state.value.status.orEmpty().contains("vollständig geprüft"))
+        assertFalse(controller.state.value.status.orEmpty().contains("Sicherung erfolgreich"))
         assertArrayEquals(previousBytes, backend.documents.getValue(success.uri))
         assertEquals("prior valid archive", backend.documents.getValue(backend.prior).toString(Charsets.UTF_8))
         assertFalse(controller.state.value.busy)
@@ -235,7 +235,7 @@ class OfflineBackupControllerTest {
         val local = try {
             withTimeout(30_000) { uploadStarted.await() }
             val duringUpload = controller.state.value
-            assertTrue(duringUpload.status.orEmpty().contains("geprüft"))
+            assertTrue(duringUpload.status.orEmpty().contains("Sicherung erfolgreich"))
             requireNotNull(duringUpload.lastPublished)
         } finally {
             controller.cancel()
@@ -243,7 +243,7 @@ class OfflineBackupControllerTest {
         }
         val afterCancel = controller.state.value
         assertEquals(local, afterCancel.lastPublished)
-        assertTrue(afterCancel.status.orEmpty().contains("geprüft"))
+        assertTrue(afterCancel.status.orEmpty().contains("Sicherung erfolgreich"))
         assertTrue(afterCancel.driveStatus.orEmpty().contains("abgebrochen", ignoreCase = true))
         assertNull(afterCancel.lastDrivePublished)
         assertEquals(local.backupId, OfflineBackupHistory(context).load().lastFullSuccess?.archiveId)

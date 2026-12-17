@@ -144,7 +144,7 @@ class EncryptedBackupControlsTest {
         state = state.copy(history = OfflineBackupHistory.History(listOf(success, failed, restore), failed, success, null, restore),
             lastSuccessTargetLabel = "Sicherung.immopilot")
         ui.setContent { com.example.ui.theme.MyApplicationTheme { Column { BackupHistorySummary(state) } } }
-        node("history_success").assertTextContains("Letzte geprüfte Vollsicherung", substring = true)
+        node("history_success").assertTextContains("Letzte erfolgreiche Vollsicherung", substring = true)
         node("history_attempt").assertTextContains("fehlgeschlagen: Speicher- oder Schreibfehler", substring = true)
         node("history_restore").assertTextContains("zurückgesetzt", substring = true)
         ui.onNodeWithText("Ziel: Sicherung.immopilot", substring = true).assertExists()
@@ -167,6 +167,31 @@ class EncryptedBackupControlsTest {
 class NarrowBackupScheduleTest {
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun delayedCloudStartAndAndroidSettingsAtNarrowWidth() {
+        assertNull(startDelayLabel(1L, 59000L))
+        assertTrue(backgroundHint(true, true, true)!!.contains("Hintergrundaktivität"))
+        assertTrue(backgroundHint(false, true, true)!!.contains("Energiesparmodus"))
+        assertTrue(backgroundHint(false, false, true)!!.contains("Akkuoptimierung"))
+        assertNull(backgroundHint(false, false, false))
+        val due = 1700000000000L
+        val cloud = com.example.data.CloudArchivePlan.State(
+            rule = com.example.data.OfflineBackupSchedule.Rule(com.example.data.OfflineBackupSchedule.Cadence.DAILY,
+                java.time.LocalTime.of(17, 15), null, java.time.ZoneId.systemDefault()),
+            due = due + 86400000L, lastDue = due, lastStart = due + 247 * 60000L)
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test"), false, cloud) { _, _, _ -> null }
+                }
+            }
+        }
+        ui.onNodeWithText("Start um 4 Std. 7 Min. verzögert").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Android-Einstellungen öffnen").performScrollTo().performClick()
+        val intent = org.robolectric.Shadows.shadowOf(ui.activity.application).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals("package:" + ui.activity.packageName, intent.dataString)
+    }
 
     @Test
     fun scheduleAtLargeFontAndNarrowWidth() {

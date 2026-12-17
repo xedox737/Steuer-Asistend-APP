@@ -68,10 +68,14 @@ class OfflineBackupWorkerTest {
             // Previous app version, before the diagnostic fields existed.
             file.writeText("""{"cadence":"DAILY","zone":"UTC","time":"15:25","due":$due,"success":123,"bytes":587000,"failed":false}""")
             val network = com.example.api.DriveAccessFailure(com.example.api.DriveAccessFailure.Reason.NETWORK)
+            var firstStart = 0L
             repeat(2) { attempt ->
                 assertEquals(ListenableWorker.Result.retry(), CloudArchivePlan.runDue(context, key, attempt) { throw network })
                 val pending = CloudArchivePlan.load(context, key)
                 assertEquals(due, pending.due)
+                assertEquals(due, pending.lastDue)
+                assertEquals(true, pending.lastStart >= due)
+                if (attempt == 0) firstStart = pending.lastStart else assertEquals(firstStart, pending.lastStart)
                 assertEquals(true, pending.retrying)
                 assertEquals(123L, pending.success)
             }

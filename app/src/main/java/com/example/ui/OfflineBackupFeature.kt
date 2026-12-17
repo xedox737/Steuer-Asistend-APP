@@ -137,7 +137,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             catch (_: Exception) { cloudProblem = true }
         }
     }
-    LaunchedEffect(Unit) {
+    val localRevision by com.example.data.OfflineBackupScheduleStore.revision.collectAsState()
+    LaunchedEffect(localRevision) {
         if (controller.state.value.loaded) controller.reload()
     }
     var overview by remember { mutableStateOf<BackupInventory?>(null) }
@@ -180,8 +181,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
         }
     }
     androidx.activity.compose.BackHandler { back() }
-    val cloudSummary = if (cloud.success == 0L) "Noch keine bestätigte Cloud-Sicherung auf diesem Gerät"
-        else "${backupTime(cloud.success)} · ${backupSize(cloud.bytes)}"
+    val cloudSummary = if (cloud.success == 0L) "Noch keine erfolgreiche Cloud-Sicherung auf diesem Gerät"
+        else "Letzte erfolgreiche Cloud-Sicherung · ${backupTime(cloud.success)} · ${backupSize(cloud.bytes)}"
     fun listArchives() {
         driveArchives = null
         val requestedAccount = key
@@ -344,7 +345,10 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             }
             BackupPage.DRIVE -> GoogleDriveSyncCard(viewModel, archiveCards = {
                 BackupPanel("Cloud-Sicherung", Icons.Default.CloudUpload) {
-                    Text(cloudSummary, color = SlateGray)
+                    if (cloud.success > 0 && !cloud.failed && !cloudProblem) {
+                        BackupBadge("Cloud-Sicherung erfolgreich · ${backupSize(cloud.bytes)}", positive = true)
+                        Text("Zuletzt am ${backupTime(cloud.success)}", color = DarkNavy)
+                    } else Text(cloudSummary, color = SlateGray)
                     if (cloud.failed || cloudProblem) BackupBadge("Letzte Sicherung oder Zeitplan prüfen", warning = true)
                     if (!backupState.configured) BackupRow("Passwort einrichten", Icons.Default.Lock,
                         enabled = enabled && backupState.loaded && backupState.keyProblem == null) { cloudPassword = true }
@@ -357,7 +361,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                         TextButton(onClick = { controller.cancel() }) { Text("Abbrechen") }
                     }
-                    backupState.driveStatus?.let { Text(it) }
+                    backupState.driveStatus?.takeUnless { it == "Cloud-Sicherung erfolgreich." }?.let { Text(it) }
                     if (backupState.operationFailed) Text("Vorgang fehlgeschlagen. Datenintegrität und Verbindung prüfen.", color = CrimsonRed)
                     if (cloud.failurePhase == CloudArchivePlan.Phase.SNAPSHOT || backupState.operationFailed) OutlinedButton(onClick = {
                         go(BackupPage.INTEGRITY)

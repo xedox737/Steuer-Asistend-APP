@@ -43,7 +43,7 @@ internal class OfflineBackupScheduleStore(context: Context) {
         init { uuid(generation); require(startedMillis >= occurrence.dueMillis) }
     }
     data class State(val generation: String, val config: Config, val next: Occurrence?,
-        val active: Claim?, val lastInterrupted: Claim?, val warningSinceMillis: Long? = null) {
+        val active: Claim?, val lastInterrupted: Claim?, val warningSinceMillis: Long? = null, val lastStart: Claim? = null) {
         init {
             uuid(generation)
             require(config.enabled == (next != null))
@@ -73,7 +73,7 @@ internal class OfflineBackupScheduleStore(context: Context) {
         val previous = read()
         val next = if (config.enabled) Occurrence(id(), OfflineBackupSchedule.next(config.rule, now).toEpochMilli()) else null
         val warningSince = if (config.enabled) previous?.warningSinceMillis ?: now.toEpochMilli() else null
-        State(id(), config, next, previous?.active, previous?.lastInterrupted, warningSince).also(::write)
+        State(id(), config, next, previous?.active, previous?.lastInterrupted, warningSince, previous?.lastStart).also(::write)
     } }
 
     /** Recompute local calendar time after a zone change and refresh Android's delay after a clock edit. */
@@ -107,7 +107,9 @@ internal class OfflineBackupScheduleStore(context: Context) {
         if (millis < due.dueMillis) return@guarded ClaimDecision(ClaimResult.NOT_DUE)
         if (state.active != null) return@guarded ClaimDecision(ClaimResult.BUSY)
         val following = Occurrence(id(), OfflineBackupSchedule.next(state.config.rule, now).toEpochMilli())
-        write(state.copy(next = following, active = Claim(generation, due, millis)))
+        val claim = Claim(generation, due, millis)
+        write(state.copy(next = following, active = claim, lastStart = claim))
+        revision.value++
         ClaimDecision(ClaimResult.CLAIMED, state.config)
     } }
 
@@ -115,7 +117,7 @@ internal class OfflineBackupScheduleStore(context: Context) {
     fun finish(occurrenceId: String): Boolean = synchronized(lock) { guarded {
         uuid(occurrenceId); val state = read() ?: return@guarded false
         if (state.active?.occurrence?.id != occurrenceId) return@guarded false
-        write(state.copy(active = null)); true
+        write(state.copy(active = null)); revision.value++; true
     } }
 
     /** Call only with an authoritative WorkManager observation for the persisted active ID. */
@@ -137,7 +139,7 @@ internal class OfflineBackupScheduleStore(context: Context) {
     private fun write(state: State) {
         val buffer = ByteArrayOutputStream()
         JsonWriter(OutputStreamWriter(buffer, Charsets.UTF_8)).use { writer ->
-            writer.beginArray().value(2L).value(state.generation).value(state.config.enabled)
+            writer.beginArray().value(3L).value(state.generation).value(state.config.enabled)
                 .value(state.config.rule.cadence.name).value(state.config.rule.time.hour.toLong() * 60 + state.config.rule.time.minute)
             if (state.config.rule.day == null) writer.nullValue() else writer.value(state.config.rule.day.name)
             writer.value(state.config.rule.zone.id)
@@ -147,6 +149,7 @@ internal class OfflineBackupScheduleStore(context: Context) {
             writer.value(state.config.warningDays.toLong())
             val since = state.warningSinceMillis
             if (since == null) writer.nullValue() else writer.value(since)
+            writeClaim(writer, state.lastStart)
             writer.endArray()
         }
         val bytes = buffer.toByteArray(); require(bytes.size <= MAX_BYTES && decode(bytes) == state)
@@ -193,17 +196,18 @@ internal class OfflineBackupScheduleStore(context: Context) {
                 reader.beginArray(); val generation = text(); val occurrence = requireNotNull(occurrence()); val started = number()
                 require(!reader.hasNext()); reader.endArray(); return Claim(generation, occurrence, started)
             }
-            val version = number(); require(version == 1L || version == 2L); val generation = text(); val enabled = boolean()
+            val version = number(); require(version in 1L..3L); val generation = text(); val enabled = boolean()
             val cadence = OfflineBackupSchedule.Cadence.valueOf(text()); val minutes = number(); require(minutes in 0..1439)
             val day = nullableText()?.let(DayOfWeek::valueOf); val zone = ZoneId.of(text()); val target = nullableText()
             val credentials = boolean(); val next = occurrence(); val active = claim(); val interrupted = claim()
-            val warningDays = if (version == 2L) number().also { require(it in 1L..90L) }.toInt() else 7
+            val warningDays = if (version >= 2L) number().also { require(it in 1L..90L) }.toInt() else 7
             val warningSince = if (version == 1L) next?.dueMillis else if (reader.peek() == JsonToken.NULL) {
                 reader.nextNull()
                 null
             } else number()
+            val lastStart = if (version >= 3L) claim() else active
             require(!reader.hasNext()); reader.endArray(); require(reader.peek() == JsonToken.END_DOCUMENT)
-            State(generation, Config(enabled, OfflineBackupSchedule.Rule(cadence, LocalTime.of((minutes / 60).toInt(), (minutes % 60).toInt()), day, zone), target, credentials, warningDays), next, active, interrupted, warningSince)
+            State(generation, Config(enabled, OfflineBackupSchedule.Rule(cadence, LocalTime.of((minutes / 60).toInt(), (minutes % 60).toInt()), day, zone), target, credentials, warningDays), next, active, interrupted, warningSince, lastStart)
         }
     }
     private inline fun <T> guarded(block: () -> T): T = try { block() }
@@ -213,9 +217,10 @@ internal class OfflineBackupScheduleStore(context: Context) {
     catch (_: IllegalStateException) { invalid() }
     catch (_: SecurityException) { invalid() }
     private fun invalid(): Nothing = throw OfflineBackupValidationException("Der lokale Sicherungszeitplan konnte nicht sicher gelesen oder gespeichert werden.")
-    private companion object {
-        val lock = Any(); const val MAX_BYTES = 128 * 1024
-        fun uuid(value: String) { require(UUID.fromString(value).toString() == value) }
-        fun id() = UUID.randomUUID().toString()
+    companion object {
+        val revision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        private val lock = Any(); private const val MAX_BYTES = 128 * 1024
+        private fun uuid(value: String) { require(UUID.fromString(value).toString() == value) }
+        private fun id() = UUID.randomUUID().toString()
     }
 }

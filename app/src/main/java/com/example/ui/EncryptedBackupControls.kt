@@ -40,9 +40,9 @@ internal fun EncryptedBackupControls(
     val enabled = state.loaded && !state.busy && !blocked
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val success = state.history?.lastFullSuccess
-        if (success == null) Text(if (state.historyProblem == null) "Noch keine geprüfte Vollsicherung." else "Verlauf nicht verfügbar.", color = SlateGray)
+        if (success == null) Text(if (state.historyProblem == null) "Noch keine erfolgreiche Vollsicherung." else "Verlauf nicht verfügbar.", color = SlateGray)
         else {
-            BackupBadge("Vollständig geprüft · ${backupSize(requireNotNull(success.bytes))}", positive = true)
+            BackupBadge("Sicherung erfolgreich · ${backupSize(requireNotNull(success.bytes))}", positive = true)
             Text("Zuletzt am ${backupTime(success.timeMillis)}", color = DarkNavy)
             state.lastSuccessTargetLabel?.let { Text(it, color = SlateGray) }
         }
@@ -110,7 +110,7 @@ internal fun BackupHistorySummary(state: OfflineBackupController.State) {
     } catch (_: Exception) { "Zeit nicht verfügbar" }
     fun outcome(event: OfflineBackupHistory.Event): String = when (event.outcome) {
         OfflineBackupHistory.Outcome.STARTED -> "begonnen; Abschluss nicht bestätigt"
-        OfflineBackupHistory.Outcome.VERIFIED -> "geprüft abgeschlossen"
+        OfflineBackupHistory.Outcome.VERIFIED -> if (event.kind == OfflineBackupHistory.Kind.PARTIAL) "unvollständig gespeichert" else "erfolgreich"
         OfflineBackupHistory.Outcome.FAILED -> "fehlgeschlagen: ${backupFailureText(event.failure)}"
         OfflineBackupHistory.Outcome.CANCELLED -> "abgebrochen"
         OfflineBackupHistory.Outcome.INTERRUPTED -> "unterbrochen"
@@ -118,9 +118,9 @@ internal fun BackupHistorySummary(state: OfflineBackupController.State) {
         OfflineBackupHistory.Outcome.ROLLED_BACK -> "zurückgesetzt"
     }
     val success = history.lastFullSuccess
-    if (success == null) Text("Noch keine geprüfte Vollsicherung.", Modifier.testTag("offline_backup_history_success"))
+    if (success == null) Text("Noch keine erfolgreiche Vollsicherung.", Modifier.testTag("offline_backup_history_success"))
     else {
-        Text("Letzte geprüfte Vollsicherung: ${time(success)}", Modifier.testTag("offline_backup_history_success"))
+        Text("Letzte erfolgreiche Vollsicherung: ${time(success)}", Modifier.testTag("offline_backup_history_success"))
         Text("Ziel: ${state.lastSuccessTargetLabel ?: "Zielname nicht verfügbar"} · ${android.text.format.Formatter.formatFileSize(context, requireNotNull(success.bytes))} · ${success.fileCount} Dateien · ${success.rowCount} Datensätze")
     }
     history.lastAttempt?.let { event ->
@@ -131,7 +131,7 @@ internal fun BackupHistorySummary(state: OfflineBackupController.State) {
         }
         Text("Letzter Versuch ($kind): ${outcome(event)} · ${time(event)}", Modifier.testTag("offline_backup_history_attempt"))
     }
-    history.lastPartial?.let { Text("Letzte geprüfte Teilsicherung: ${time(it)}", Modifier.testTag("offline_backup_history_partial")) }
+    history.lastPartial?.let { Text("Letzte Rettungssicherung (unvollständig): ${time(it)}", Modifier.testTag("offline_backup_history_partial")) }
     history.lastRestore?.let { Text("Letzte Wiederherstellung: ${outcome(it)} · ${time(it)}", Modifier.testTag("offline_backup_history_restore")) }
 }
 

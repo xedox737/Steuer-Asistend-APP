@@ -100,7 +100,7 @@ internal class OfflineBackupController(private val context: Context, private val
                 }) }
             }
             com.example.data.CloudArchivePlan.result(context, key, result)
-            mutable.update { it.copy(lastDrivePublished = result, driveStatus = "Cloud-Sicherung geprüft.") }
+            mutable.update { it.copy(lastDrivePublished = result, driveStatus = "Cloud-Sicherung erfolgreich.") }
         } catch (cancelled: CancellationException) {
             mutable.update { it.copy(driveStatus = "Cloud-Sicherung abgebrochen.") }
             throw cancelled
@@ -203,7 +203,7 @@ internal class OfflineBackupController(private val context: Context, private val
         val uri = settings.load().targetUri ?: throw OfflineBackupValidationException("Bitte zuerst einen Sicherungsordner wählen.")
         mutable.update { it.copy(status = "Unvollständige Rettungssicherung wird erstellt …") }
         engine.publish(destination(Uri.parse(uri)), rescue = true)
-        mutable.update { it.copy(status = "Rettungssicherung geprüft und gespeichert. Sie ist unvollständig. Fehlende Originale separat wiederherstellen.") }
+        mutable.update { it.copy(status = "Rettungssicherung gespeichert. Sie ist unvollständig. Fehlende Originale separat wiederherstellen.") }
     }
 
     fun save(driveTargetProvider: (suspend () -> OfflineBackupArchiveEngine.Target?)? = null): Job? =
@@ -223,7 +223,7 @@ internal class OfflineBackupController(private val context: Context, private val
                 OfflineBackupArchiveEngine.Stage.FINALIZING -> "Geprüfte Vollsicherung wird fertiggestellt …"
             }) } },
             onLocalPublished = { local ->
-                mutable.update { it.copy(lastPublished = local, status = "Vollsicherung gespeichert und vollständig geprüft.") }
+                mutable.update { it.copy(lastPublished = local, status = "Lokale Sicherung erfolgreich.") }
             },
             driveTargetProvider = driveTargetProvider,
             driveProgress = { stage -> mutable.update { it.copy(driveStatus = when (stage) {
@@ -235,7 +235,7 @@ internal class OfflineBackupController(private val context: Context, private val
                 mutable.update { it.copy(
                     lastDrivePublished = outcome.getOrNull(),
                     driveStatus = when {
-                        outcome.isSuccess -> "Drive-Kopie geprüft."
+                        outcome.isSuccess -> "Drive-Kopie erfolgreich gespeichert."
                         outcome.exceptionOrNull() is CancellationException -> "Drive-Kopie abgebrochen."
                         else -> "Drive-Kopie fehlgeschlagen."
                     }

@@ -34,6 +34,19 @@ class OfflineBackupScheduleStoreTest {
     }
     @After fun cleanup() { root.deleteRecursively() }
 
+    @Test fun previousScheduleKeepsDueDateAndStoresActualStartAfterCompletion() {
+        val original = store().configure(config, now)
+        file.writeText(file.readText().replaceFirst("[3,", "[2,").removeSuffix(",null]") + "]")
+        assertEquals(original, store().load())
+        val due = requireNotNull(original.next)
+        val start = Instant.ofEpochMilli(due.dueMillis).plusSeconds(242 * 60L)
+        assertEquals(OfflineBackupScheduleStore.ClaimResult.CLAIMED, store().claim(original.generation, due.id, start))
+        assertTrue(store().finish(due.id))
+        val last = requireNotNull(store().load()?.lastStart)
+        assertEquals(due, last.occurrence)
+        assertEquals(start.toEpochMilli(), last.startedMillis)
+    }
+
     @Test fun warningDeadlinePersistsAcrossEditsAndUsesLastVerifiedSuccess() {
         val store = store()
         val day = 86_400_000L
