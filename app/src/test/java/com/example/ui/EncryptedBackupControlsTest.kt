@@ -148,7 +148,12 @@ class EncryptedBackupControlsTest {
         node("history_attempt").assertTextContains("fehlgeschlagen: Speicher- oder Schreibfehler", substring = true)
         node("history_restore").assertTextContains("zurückgesetzt", substring = true)
         ui.onNodeWithText("Ziel: Sicherung.immopilot", substring = true).assertExists()
-        ui.runOnIdle { state = state.copy(lastSuccessTargetLabel = null) }
+        ui.runOnIdle {
+            val busy = failed.copy(origin = OfflineBackupHistory.Origin.AUTOMATIC, failure = OfflineBackupHistory.Failure.BUSY)
+            state = state.copy(lastSuccessTargetLabel = null, history = state.history!!.copy(lastAttempt = busy))
+        }
+        node("history_attempt").assertTextContains("Automatische Vollsicherung", substring = true)
+        node("history_attempt").assertTextContains("Daten geändert", substring = true)
         ui.onNodeWithText("Ziel: Zielname nicht verfügbar", substring = true).assertExists()
         ui.runOnIdle { state = state.copy(history = null, historyProblem = "Verlauf nicht verfügbar") }
         node("history_error").assertTextEquals("Verlauf nicht verfügbar")

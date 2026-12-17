@@ -21,7 +21,7 @@ internal class OfflineBackupHistory(context: Context) {
     enum class Kind { FULL, PARTIAL, RESTORE }
     enum class Outcome { STARTED, VERIFIED, FAILED, CANCELLED, INTERRUPTED, RESTORED, ROLLED_BACK }
     enum class Origin { MANUAL, AUTOMATIC }
-    enum class Failure { UNAVAILABLE, VALIDATION, STORAGE, UNKNOWN }
+    enum class Failure { UNAVAILABLE, VALIDATION, STORAGE, UNKNOWN, BUSY, PREPARATION, SCHEDULE, CAPACITY }
     data class Event(val operationId: String, val kind: Kind, val outcome: Outcome, val timeMillis: Long,
         val bytes: Long? = null, val failure: Failure? = null, val origin: Origin? = null,
         val archiveId: String? = null, val targetUri: String? = null, val fileCount: Long? = null, val rowCount: Long? = null) {

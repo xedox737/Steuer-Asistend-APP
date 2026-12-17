@@ -20,6 +20,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+internal class BackupCapacityFailure(message: String) : OfflineBackupValidationException(message)
+
 /** Creates only new owned documents. Caller holds its generation throughout publication. */
 internal class OfflineBackupDestination(private val context: Context, private val tree: Uri,
     private val backend: Backend = SafBackend(context)) : OfflineBackupArchiveEngine.Target {
@@ -102,9 +104,9 @@ internal class OfflineBackupDestination(private val context: Context, private va
             if (!access.persistedReadWrite || !access.directory || !access.canCreate)
                 throw OfflineBackupTargetUnavailable("Der Sicherungsordner ist nicht mehr mit dauerhaften Lese- und Schreibrechten verfügbar.")
             val available = access.availableBytes?.takeIf { it >= 0 }
-                ?: fail("Der Ordneranbieter meldet keinen zuverlässig bestimmbaren freien Zielplatz. Es wurde keine Zieldatei angelegt.")
+                ?: throw BackupCapacityFailure("Der Ordneranbieter meldet keinen zuverlässig bestimmbaren freien Zielplatz. Es wurde keine Zieldatei angelegt.")
             val needed = expectedCipherBytes + OfflineBackupResourceBudget.RESERVE_BYTES
-            if (available < needed) fail("Zu wenig Zielspeicher: benötigt $needed Byte einschließlich Reserve, verfügbar $available Byte.")
+            if (available < needed) throw BackupCapacityFailure("Zu wenig Zielspeicher: benötigt $needed Byte einschließlich Reserve, verfügbar $available Byte.")
         } catch (error: OfflineBackupValidationException) { throw error }
         catch (_: IOException) { throw OfflineBackupTargetUnavailable("Der Sicherungsordner konnte nicht geprüft werden.") }
         catch (_: SecurityException) { throw OfflineBackupTargetUnavailable("Der Zugriff auf den Sicherungsordner wurde verweigert.") }

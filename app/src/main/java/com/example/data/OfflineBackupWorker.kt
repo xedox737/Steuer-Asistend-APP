@@ -29,6 +29,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+
+// A scheduled WorkManager job can still finish within its ordinary execution window
+// when Android refuses promotion. Never restart a job that may have published a file.
+internal suspend fun promoteLocalBackup(promote: suspend () -> Unit) {
+    try {
+        promote()
+    } catch (error: IllegalStateException) {
+        if (error is CancellationException || Build.VERSION.SDK_INT < 31 ||
+            error !is android.app.ForegroundServiceStartNotAllowedException) throw error
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+    }
+}
 
 /** Scheduled full backup; all business work is gated by the durable schedule and restore journal. */
 internal class OfflineBackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
@@ -48,7 +61,9 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
         val runner = OfflineBackupScheduledRunner(applicationContext, object : OfflineBackupScheduledRunner.Hooks {
             override suspend fun reconcile() = scheduler.reconcile()
             override suspend fun prepare(config: OfflineBackupScheduleStore.Config): OfflineBackupScheduledRunner.PreparedExport {
-                setForeground(foregroundInfo("Sicherung wird vorbereitet …", -1))
+                promoteLocalBackup {
+                    setForeground(foregroundInfo("Sicherung wird vorbereitet …", -1))
+                }
                 val destination = OfflineBackupDestination(applicationContext, Uri.parse(requireNotNull(config.targetUri)))
                 // Checks persisted read/write grants and provider availability on every run.
                 destination.preflight()

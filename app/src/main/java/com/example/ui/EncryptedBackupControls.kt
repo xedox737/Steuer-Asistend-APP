@@ -88,6 +88,17 @@ internal fun EncryptedBackupControls(
         })
 }
 
+internal fun backupFailureText(failure: OfflineBackupHistory.Failure?): String = when (failure) {
+    OfflineBackupHistory.Failure.UNAVAILABLE -> "Ziel oder Zugriff nicht verfügbar. Bitte den Sicherungsordner erneut auswählen."
+    OfflineBackupHistory.Failure.STORAGE -> "Speicher- oder Schreibfehler. Bitte freien Speicher prüfen."
+    OfflineBackupHistory.Failure.CAPACITY -> "Freier Platz im Zielordner fehlt oder ist nicht prüfbar. Bitte Speicher oder Ordner prüfen."
+    OfflineBackupHistory.Failure.BUSY -> "Während der Sicherung wurden Daten geändert. Bitte nach dem Speichern erneut sichern."
+    OfflineBackupHistory.Failure.SCHEDULE -> "Der nächste Termin konnte nicht geplant werden. Bitte den Zeitplan prüfen."
+    OfflineBackupHistory.Failure.PREPARATION -> "Die automatische Sicherung konnte nicht vorbereitet werden. Bitte die App öffnen und manuell sichern."
+    OfflineBackupHistory.Failure.VALIDATION -> "Sicherheitsprüfung fehlgeschlagen. Bitte Datenintegrität und Sicherungsordner prüfen."
+    else -> "Keine genauere Ursache gespeichert. Bitte eine manuelle Sicherung versuchen."
+}
+
 @Composable
 internal fun BackupHistorySummary(state: OfflineBackupController.State) {
     val context = LocalContext.current
@@ -100,11 +111,7 @@ internal fun BackupHistorySummary(state: OfflineBackupController.State) {
     fun outcome(event: OfflineBackupHistory.Event): String = when (event.outcome) {
         OfflineBackupHistory.Outcome.STARTED -> "begonnen; Abschluss nicht bestätigt"
         OfflineBackupHistory.Outcome.VERIFIED -> "geprüft abgeschlossen"
-        OfflineBackupHistory.Outcome.FAILED -> when (event.failure) {
-            OfflineBackupHistory.Failure.UNAVAILABLE -> "fehlgeschlagen: Ziel oder Zugriff nicht verfügbar"
-            OfflineBackupHistory.Failure.STORAGE -> "fehlgeschlagen: Speicher- oder Schreibfehler"
-            else -> "fehlgeschlagen"
-        }
+        OfflineBackupHistory.Outcome.FAILED -> "fehlgeschlagen: ${backupFailureText(event.failure)}"
         OfflineBackupHistory.Outcome.CANCELLED -> "abgebrochen"
         OfflineBackupHistory.Outcome.INTERRUPTED -> "unterbrochen"
         OfflineBackupHistory.Outcome.RESTORED -> "abgeschlossen"
@@ -117,7 +124,11 @@ internal fun BackupHistorySummary(state: OfflineBackupController.State) {
         Text("Ziel: ${state.lastSuccessTargetLabel ?: "Zielname nicht verfügbar"} · ${android.text.format.Formatter.formatFileSize(context, requireNotNull(success.bytes))} · ${success.fileCount} Dateien · ${success.rowCount} Datensätze")
     }
     history.lastAttempt?.let { event ->
-        val kind = if (event.kind == OfflineBackupHistory.Kind.PARTIAL) "Teilsicherung" else "Vollsicherung"
+        val kind = when {
+            event.kind == OfflineBackupHistory.Kind.PARTIAL -> "Teilsicherung"
+            event.origin == OfflineBackupHistory.Origin.AUTOMATIC -> "Automatische Vollsicherung"
+            else -> "Vollsicherung"
+        }
         Text("Letzter Versuch ($kind): ${outcome(event)} · ${time(event)}", Modifier.testTag("offline_backup_history_attempt"))
     }
     history.lastPartial?.let { Text("Letzte geprüfte Teilsicherung: ${time(it)}", Modifier.testTag("offline_backup_history_partial")) }

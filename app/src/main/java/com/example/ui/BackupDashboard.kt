@@ -134,7 +134,7 @@ internal fun backupTime(value: Long) = DateTimeFormatter.ofPattern("dd.MM.yyyy �
                 OfflineBackupHistory.Outcome.STARTED -> "Gestartet"
                 OfflineBackupHistory.Outcome.VERIFIED -> "Geprüft"
                 OfflineBackupHistory.Outcome.CANCELLED -> "Abgebrochen"
-                OfflineBackupHistory.Outcome.FAILED -> "Fehlgeschlagen"
+                OfflineBackupHistory.Outcome.FAILED -> "Fehlgeschlagen · ${backupFailureText(item.failure)}"
                 OfflineBackupHistory.Outcome.INTERRUPTED -> "Unterbrochen"
                 OfflineBackupHistory.Outcome.RESTORED -> "Wiederhergestellt"
                 OfflineBackupHistory.Outcome.ROLLED_BACK -> "Zurückgesetzt"

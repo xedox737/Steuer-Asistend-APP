@@ -48,6 +48,15 @@ class OfflineBackupWorkerTest {
         }
     }
 
+    @Test fun deniedForegroundPromotionDoesNotAbortScheduledWork() = runBlocking<Unit> {
+        promoteLocalBackup { throw android.app.ForegroundServiceStartNotAllowedException("background") }
+        val errors = listOf(IllegalStateException("other"), SecurityException("permission"),
+            kotlinx.coroutines.CancellationException("stop"))
+        for (error in errors) {
+            assertEquals(error, runCatching { promoteLocalBackup { throw error } }.exceptionOrNull())
+        }
+    }
+
     @Test fun missingOccurrenceIsRejected() = runBlocking {
         val worker = TestListenableWorkerBuilder<OfflineBackupWorker>(context).build()
         assertEquals(ListenableWorker.Result.failure(), worker.doWork())
