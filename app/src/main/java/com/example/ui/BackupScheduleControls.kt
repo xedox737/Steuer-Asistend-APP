@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.HorizontalDivider
 import com.example.data.OfflineBackupHistory
 import android.app.ActivityManager
 import android.content.Context
@@ -19,19 +18,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.MaterialTheme
 import com.example.data.CloudArchivePlan
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
@@ -148,58 +150,130 @@ internal fun BackupScheduleControls(
     }
     if (!editing) return
 
-    var options by remember { mutableStateOf(false) }
-    var time by remember { mutableStateOf(current?.time?.toString() ?: "07:00") }
+    ScheduleDialog(current, cloud != null, if (cloud == null) state.folderLabel else target,
+        config?.warningDays ?: 7, ready && editable, onDismiss = { editing = false }) { rule, days ->
+        if (save(true, rule, days) != null) editing = false
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean, target: String,
+    warningDays: Int, enabled: Boolean, onDismiss: () -> Unit,
+    onSave: (OfflineBackupSchedule.Rule, Int) -> Unit) {
+    val clock = rememberTimePickerState(current?.time?.hour ?: 7, current?.time?.minute ?: 0, is24Hour = true)
+    var input by remember { mutableStateOf<String?>(null) }
     var cadence by remember { mutableStateOf(current?.cadence ?: OfflineBackupSchedule.Cadence.DAILY) }
-    var day by remember { mutableStateOf(current?.day) }
-    var warningDays by remember { mutableStateOf((config?.warningDays ?: 7).toString()) }
-    val warning = warningDays.toIntOrNull()?.takeIf { it in 1..90 }
-    val parsed = time.takeIf { it.matches(Regex("[0-9]{2}:[0-9]{2}")) }
-        ?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-    AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        onDismissRequest = { editing = false },
-        title = { Text(if (cloud == null) "Lokaler Zeitplan" else "Drive-Zeitplan") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Ziel · ${if (cloud == null) state.folderLabel else target}")
-                OutlinedTextField(value = time, onValueChange = { if (it.length <= 5) time = it },
-                    label = { Text("Ortszeit (HH:MM)") }, singleLine = true)
-                TextButton(onClick = {
-                    cadence = when (cadence) {
-                        OfflineBackupSchedule.Cadence.DAILY -> OfflineBackupSchedule.Cadence.WEEKLY
-                        OfflineBackupSchedule.Cadence.WEEKLY -> OfflineBackupSchedule.Cadence.MONTHLY
-                        OfflineBackupSchedule.Cadence.MONTHLY -> OfflineBackupSchedule.Cadence.DAILY
+    var day by remember { mutableStateOf(current?.day ?: DayOfWeek.MONDAY) }
+    var options by remember { mutableStateOf(false) }
+    var days by remember { mutableStateOf(warningDays.toString()) }
+    val warning = days.toIntOrNull()?.takeIf { it in 1..90 }
+    val time = if (input == null) LocalTime.of(clock.hour, clock.minute)
+        else input?.takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(12.dp).widthIn(max = 420.dp).fillMaxWidth().imePadding(),
+            shape = MaterialTheme.shapes.extraLarge, color = Color.White) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BackupHeading(if (drive) "Drive-Zeitplan" else "Lokaler Zeitplan")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (drive) Icons.Default.Cloud else Icons.Default.Folder, null, tint = AccentBlue)
+                        Text(target, color = SlateGray)
                     }
-                }) {
-                    Text(when (cadence) {
-                        OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
-                        OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich"
-                        OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
-                    })
+                    Text("Wie oft?", style = MaterialTheme.typography.titleMedium, color = DarkNavy)
+                    CadenceButtons(cadence) { cadence = it }
+                    if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            BackupRow("Wochentag", Icons.Default.DateRange, detail = day.getDisplayName(TextStyle.FULL, Locale.GERMAN)) {
+                                expanded = true
+                            }
+                            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                DayOfWeek.entries.forEach { choice ->
+                                    DropdownMenuItem(text = { Text(choice.getDisplayName(TextStyle.FULL, Locale.GERMAN)) },
+                                        onClick = { day = choice; expanded = false })
+                                }
+                            }
+                        }
+                    } else if (cadence == OfflineBackupSchedule.Cadence.MONTHLY) {
+                        Text("Am 1. jedes Monats", color = SlateGray)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Uhrzeit", style = MaterialTheme.typography.titleMedium, color = DarkNavy)
+                        IconButton(onClick = {
+                            if (input == null) input = LocalTime.of(clock.hour, clock.minute).toString()
+                            else {
+                                time?.let { clock.hour = it.hour; clock.minute = it.minute }
+                                input = null
+                            }
+                        }) {
+                            if (input == null) Icon(Icons.Default.Keyboard, "Uhrzeit eingeben", tint = AccentBlue)
+                            else Icon(Icons.Default.Schedule, "Uhr anzeigen", tint = AccentBlue)
+                        }
+                    }
+                    if (input == null) {
+                        TimePicker(clock, modifier = Modifier.align(Alignment.CenterHorizontally),
+                            layoutType = TimePickerLayoutType.Vertical,
+                            colors = TimePickerDefaults.colors(
+                                clockDialColor = AccentBlue.copy(alpha = .08f), selectorColor = AccentBlue,
+                                clockDialSelectedContentColor = Color.White, clockDialUnselectedContentColor = DarkNavy,
+                                timeSelectorSelectedContainerColor = AccentBlue, timeSelectorSelectedContentColor = Color.White,
+                                timeSelectorUnselectedContainerColor = AccentBlue.copy(alpha = .1f),
+                                timeSelectorUnselectedContentColor = DarkNavy))
+                    } else {
+                        OutlinedTextField(value = input.orEmpty(), onValueChange = { value ->
+                            if (value.length <= 5) input = value
+                        }, modifier = Modifier.fillMaxWidth().testTag("schedule_time"),
+                            label = { Text("Ortszeit (HH:MM)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                            isError = time == null, supportingText = { if (time == null) Text("Bitte eine Uhrzeit von 00:00 bis 23:59 eingeben.") })
+                    }
+                    if (!drive) {
+                        BackupRow(if (options) "Erinnerung schließen" else "Erinnerung einstellen",
+                            Icons.Default.Notifications) { options = !options }
+                        if (options) OutlinedTextField(value = days, onValueChange = { if (it.length <= 2) days = it },
+                            label = { Text("Warnen nach Tagen ohne Vollsicherung (1–90)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true, isError = warning == null)
+                    }
                 }
-                if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) {
-                    val weekday = day ?: DayOfWeek.MONDAY
-                    TextButton(onClick = { day = weekday.plus(1) }) { Text(weekday.getDisplayName(TextStyle.FULL, locale)) }
-                }
-                if (cloud == null) TextButton(onClick = { options = !options }) {
-                    Text(if (options) "Erinnerung schließen" else "Erinnerung einstellen")
-                }
-                if (cloud == null && options) OutlinedTextField(value = warningDays, onValueChange = { if (it.length <= 2) warningDays = it },
-                    label = { Text("Warnen nach Tagen ohne Vollsicherung (1–90)") },
-                    singleLine = true, isError = warning == null)
+                Button(onClick = {
+                    val rule = OfflineBackupSchedule.Rule(cadence, requireNotNull(time),
+                        day.takeIf { cadence == OfflineBackupSchedule.Cadence.WEEKLY }, ZoneId.systemDefault())
+                    onSave(rule, requireNotNull(warning))
+                }, enabled = time != null && warning != null && enabled, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)) { Text("Zeitplan speichern") }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Abbrechen") }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = parsed != null && warning != null && ready && !blocked, onClick = {
-                val rule = OfflineBackupSchedule.Rule(cadence, requireNotNull(parsed),
-                    if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) day ?: DayOfWeek.MONDAY else null, zone)
-                if (save(true, rule, requireNotNull(warning)) != null) editing = false
-            }) { Text("Zeitplan speichern") }
-        },
-        dismissButton = {
-            TextButton(onClick = { editing = false }) { Text("Abbrechen") }
-        },
-    )
+        }
+    }
+}
+
+@Composable
+private fun CadenceButtons(selected: OfflineBackupSchedule.Cadence, select: (OfflineBackupSchedule.Cadence) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val stacked = maxWidth < 300.dp * LocalDensity.current.fontScale
+        @Composable fun Choice(item: OfflineBackupSchedule.Cadence, modifier: Modifier) {
+            val active = item == selected
+            val label = when (item) {
+                OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
+                OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich"
+                OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich"
+            }
+            Surface(modifier.selectable(active, role = Role.RadioButton, onClick = { select(item) }),
+                shape = Ui2.controlShape, color = if (active) AccentBlue else AccentBlue.copy(alpha = .1f)) {
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) Color.White else DarkNavy)
+                }
+            }
+        }
+        if (stacked) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OfflineBackupSchedule.Cadence.entries.forEach { Choice(it, Modifier.fillMaxWidth()) }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OfflineBackupSchedule.Cadence.entries.forEach { Choice(it, Modifier.weight(1f)) }
+        }
+    }
 }
 
 @Composable

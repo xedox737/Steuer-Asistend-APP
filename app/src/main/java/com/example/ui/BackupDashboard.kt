@@ -151,10 +151,10 @@ internal fun backupMoment(value: Long) = "${backupDay(value)}, ${backupTime(valu
 }
 
 @Composable internal fun BackupHero(title: String, image: Int, detail: String? = null,
-    positive: Boolean = false, content: @Composable ColumnScope.() -> Unit = {}) {
+    positive: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit = {}) {
     val colors = if (positive) listOf(Color(0xffe6faf3), Color(0xffcef7eb))
         else listOf(Color(0xffebf4ff), Color(0xffd7e8ff))
-    Column(Modifier.fillMaxWidth().background(Brush.linearGradient(colors), Ui2.shape).padding(14.dp),
+    Column(modifier.fillMaxWidth().background(Brush.linearGradient(colors), Ui2.shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -25,6 +25,33 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
 class EncryptedBackupControlsTest {
+    @Test fun localAndDriveShareTheClockAndKeepSeparateOptions() {
+        var drive by mutableStateOf(false)
+        state = state.copy(generationId = "test", folderReady = true, folderLabel = "Immosicherung")
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                BackupScheduleControls(state, false, if (drive) com.example.data.CloudArchivePlan.State() else null) { _, _, _ ->
+                    error("Dismissing a schedule must not save it")
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Lokaler Zeitplan").assertIsDisplayed()
+        ui.onNodeWithText("Erinnerung einstellen").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("Lokaler-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.runOnIdle { drive = true }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Drive-Zeitplan").assertIsDisplayed()
+        ui.onNodeWithText("Erinnerung einstellen").assertDoesNotExist()
+        ui.onNodeWithText("Wöchentlich").performClick()
+        ui.onNodeWithText("Montag").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("Drive-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+    }
+
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
     private var state by mutableStateOf(OfflineBackupController.State(loaded = true))
@@ -170,6 +197,37 @@ class EncryptedBackupControlsTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
 class NarrowBackupScheduleTest {
+    @Test fun scheduleEntryAndCadenceAreSavedTogether() {
+        var saved: com.example.data.OfflineBackupSchedule.Rule? = null
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test",
+                    folderReady = true, folderLabel = "Immosicherung"), false) { _, rule, _ ->
+                    saved = rule
+                    kotlinx.coroutines.Job()
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Täglich").assertIsSelected()
+        ui.onNodeWithText("Monatlich").performScrollTo().performClick()
+        ui.onNodeWithText("Am 1. jedes Monats").assertExists()
+        ui.onNodeWithText("Wöchentlich").performScrollTo().performClick()
+        ui.onNodeWithText("Wochentag").performScrollTo().performClick()
+        ui.onNodeWithText("Freitag").performClick()
+        ui.onNodeWithContentDescription("Uhrzeit eingeben").performScrollTo().performClick()
+        ui.onNodeWithTag("schedule_time").performTextReplacement("24:00")
+        ui.onNodeWithText("Zeitplan speichern").assertIsNotEnabled()
+        ui.onNodeWithTag("schedule_time").performTextReplacement("02:40")
+        ui.onNodeWithContentDescription("Uhr anzeigen").performScrollTo().performClick()
+        ui.onNodeWithText("Zeitplan speichern").performClick()
+        ui.runOnIdle {
+            assertEquals(java.time.LocalTime.of(2, 40), saved?.time)
+            assertEquals(java.time.DayOfWeek.FRIDAY, saved?.day)
+            assertEquals(com.example.data.OfflineBackupSchedule.Cadence.WEEKLY, saved?.cadence)
+        }
+    }
+
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
 

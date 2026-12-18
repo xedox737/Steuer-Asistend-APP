@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.example.data.CloudArchivePlan
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -229,7 +230,14 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             BackupPage.HOME -> {
                 EncryptedBackupControls(backupState, blocked, onFolder = { pickFolder() }, onPassword = { setupPassword = true },
                     onSave = { inspectStatus = null; controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
-                    onIssue = { go(BackupPage.INTEGRITY) }, onRestore = { go(BackupPage.RESTORE) })
+                    onIssue = { go(BackupPage.INTEGRITY) }, onRestore = { go(BackupPage.RESTORE) }) {
+                    BackupHero("Auf diesem Gerät", R.drawable.backup_data, inventory?.let {
+                        "${it.receipts} Belege · ${it.originals ?: "–"} Originaldateien\n${it.documents} Dokumente · ${it.transactions} Buchungen"
+                    } ?: if (inventoryError) "Daten nicht verfügbar" else "Daten werden geladen …",
+                        modifier = Modifier.testTag("backup_inventory").clickable(onClickLabel = "Datenintegrität prüfen") {
+                            go(BackupPage.INTEGRITY)
+                        })
+                }
                 if (!inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
                     backupState.integrityReport?.contains("Prüfung angehalten:") == true) {
                     BackupGroup { BackupRow("Originaldateien prüfen", Icons.Default.Warning, tint = WarmOrange) { go(BackupPage.INTEGRITY) } }
@@ -237,14 +245,14 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 BackupHeading("Automatisch sichern")
                 BackupGroup {
                     val scheduled = backupState.schedule?.config?.takeIf { it.enabled }
-                    BackupRow("Auf diesem Gerät", Icons.Default.Smartphone, Modifier.testTag("backup_local"),
+                    BackupRow("Lokal sichern", Icons.Default.Smartphone, Modifier.testTag("backup_local"),
                         scheduled?.let { scheduleLabel(it.rule) } ?: "Zeitplan einrichten", positive = scheduled != null) { go(BackupPage.LOCAL) }
                     HorizontalDivider(color = BorderColor)
                     BackupRow("Google Drive", Icons.Default.CloudQueue, Modifier.testTag("backup_drive"), when {
                         !driveConnected -> "Optional verbinden"
                         cloudProblem || cloud.failed -> "Cloud-Sicherung prüfen"
-                        cloud.success > 0 -> "Zuletzt ${backupMoment(cloud.success)}"
                         cloud.rule != null -> scheduleLabel(requireNotNull(cloud.rule))
+                        cloud.success > 0 -> "Zuletzt ${backupMoment(cloud.success)}"
                         else -> "Verbunden · Zeitplan einrichten"
                     }, tint = EmeraldGreen, positive = driveConnected && !cloud.failed && !cloudProblem && cloud.success > 0) { go(BackupPage.DRIVE) }
                 }
@@ -263,9 +271,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 if (backupState.operationFailed) Text(backupState.failureTitle, color = CrimsonRed)
             }
             BackupPage.SETTINGS -> {
-                BackupHero("Auf diesem Gerät", R.drawable.backup_data, inventory?.let {
-                    "${it.receipts} Belege · ${it.originals ?: "–"} Originaldateien\n${it.documents} Dokumente · ${it.transactions} Buchungen"
-                } ?: if (inventoryError) "Daten nicht verfügbar" else "Daten werden geladen …")
                 val problems = !inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
                     backupState.integrityReport?.contains("Prüfung angehalten:") == true
                 val good = inventory != null && !problems && backupState.integrityReport?.contains("Originaldateien:") == true

@@ -33,6 +33,7 @@ internal fun EncryptedBackupControls(
     onReload: () -> Unit,
     onRestore: () -> Unit = {},
     onIssue: () -> Unit = {},
+    inventory: @Composable () -> Unit = {},
 ) {
     val enabled = state.loaded && !state.busy && !blocked
     val success = state.history?.lastFullSuccess
@@ -74,6 +75,7 @@ internal fun EncryptedBackupControls(
                 })
             }
         }
+        inventory()
         BackupGroup {
             BackupRow("Sicherung wiederherstellen", Icons.Default.Restore, Modifier.testTag("backup_restore"),
                 enabled = enabled, action = onRestore)
