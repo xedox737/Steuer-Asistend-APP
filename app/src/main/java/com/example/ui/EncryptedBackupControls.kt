@@ -32,7 +32,6 @@ internal fun EncryptedBackupControls(
     onCancel: () -> Unit,
     onReload: () -> Unit,
     onRestore: () -> Unit = {},
-    onIssue: () -> Unit = {},
     inventory: @Composable () -> Unit = {},
 ) {
     val enabled = state.loaded && !state.busy && !blocked
@@ -90,7 +89,6 @@ internal fun EncryptedBackupControls(
             if (state.busy || state.operationFailed.not()) Text(message, Modifier.testTag("offline_backup_v2_status"), color = SlateGray)
             else {
                 Text(state.failureTitle, Modifier.testTag("offline_backup_v2_status"), color = CrimsonRed)
-                TextButton(onClick = onIssue) { Text("Fehler und Hilfe anzeigen") }
             }
         }
         if (!state.loaded && !state.busy || state.keyProblem != null && !state.busy) {

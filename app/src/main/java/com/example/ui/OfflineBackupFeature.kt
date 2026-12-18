@@ -230,17 +230,19 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
             BackupPage.HOME -> {
                 EncryptedBackupControls(backupState, blocked, onFolder = { pickFolder() }, onPassword = { setupPassword = true },
                     onSave = { inspectStatus = null; controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
-                    onIssue = { go(BackupPage.INTEGRITY) }, onRestore = { go(BackupPage.RESTORE) }) {
+                    onRestore = { go(BackupPage.RESTORE) }) {
                     BackupHero("Auf diesem Gerät", R.drawable.backup_data, inventory?.let {
                         "${it.receipts} Belege · ${it.originals ?: "–"} Originaldateien\n${it.documents} Dokumente · ${it.transactions} Buchungen"
                     } ?: if (inventoryError) "Daten nicht verfügbar" else "Daten werden geladen …",
                         modifier = Modifier.testTag("backup_inventory").clickable(onClickLabel = "Datenintegrität prüfen") {
                             go(BackupPage.INTEGRITY)
-                        })
-                }
-                if (!inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
-                    backupState.integrityReport?.contains("Prüfung angehalten:") == true) {
-                    BackupGroup { BackupRow("Originaldateien prüfen", Icons.Default.Warning, tint = WarmOrange) { go(BackupPage.INTEGRITY) } }
+                        }) {
+                        if (backupState.operationFailed) BackupBadge("Fehler und Hilfe anzeigen", warning = true)
+                        else if (!inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
+                            backupState.integrityReport?.contains("Prüfung angehalten:") == true) {
+                            BackupBadge("Originaldateien prüfen", warning = true)
+                        }
+                    }
                 }
                 BackupHeading("Automatisch sichern")
                 BackupGroup {
@@ -263,11 +265,11 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 }
             }
             BackupPage.LOCAL -> {
-                val next = backupState.schedule?.next
-                BackupHero(if (next == null) "Zeitplan einrichten" else "Nächste Sicherung", R.drawable.backup_local,
-                    next?.let { backupMoment(it.dueMillis) } ?: "Wähle, wann deine Daten gesichert werden.")
+                if (backupState.schedule?.config?.enabled != true) {
+                    BackupHero("Zeitplan einrichten", R.drawable.backup_local,
+                        "Wähle, wann deine Daten gesichert werden.")
+                }
                 BackupScheduleControls(backupState, blocked, onFolder = { pickFolder() }, onPower = { go(BackupPage.POWER) }, save = controller::setSchedule)
-                if (!backupState.canSave && !backupState.busy) TextButton(onClick = { go(BackupPage.HOME) }) { Text("Zur Einrichtung") }
                 if (backupState.operationFailed) Text(backupState.failureTitle, color = CrimsonRed)
             }
             BackupPage.SETTINGS -> {
@@ -291,11 +293,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 BackupHeading("Weitere Optionen")
                 BackupGroup {
                     BackupRow("Ältere ZIP-Sicherungen", Icons.Default.Layers, Modifier.testTag("offline_backup_legacy_options")) { go(BackupPage.LEGACY) }
-                    HorizontalDivider(color = BorderColor)
-                    BackupRow("Technische Details", Icons.Default.Info, detail = inventory?.bytes?.let { backupSize(it) + " lokaler Speicher" }) {
-                        technical = true
-                        go(BackupPage.INTEGRITY)
-                    }
                 }
             }
             BackupPage.POWER -> BackupPanel("Hintergrundaktivität", Icons.Default.BatteryChargingFull) {
@@ -437,15 +434,14 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     }) { Text("Datenintegrität prüfen") }
                     BackupGroup {
                         BackupRow("Aus Drive wiederherstellen", Icons.Default.CloudDownload,
-                            Modifier.testTag("offline_backup_drive_restore_list"), enabled = enabled, action = ::listArchives)
+                            Modifier.testTag("offline_backup_drive_restore_list"), detail = "Cloud-Sicherungsverlauf", enabled = enabled, action = ::listArchives)
                     }
                     BackupScheduleControls(backupState, blocked || !canDrive, cloud, onPower = { go(BackupPage.POWER) }) { active, rule, _ ->
                         controller.configureCloud(requireNotNull(key), rule.takeIf { active })
                     }
-                }
-                BackupGroup {
+                } else BackupGroup {
                     BackupRow("Cloud-Sicherungsverlauf", Icons.Default.History, enabled = enabled) {
-                        if (driveConnected) listArchives() else go(BackupPage.CLOUD_HISTORY)
+                        go(BackupPage.CLOUD_HISTORY)
                     }
                 }
             }, recover = {
@@ -469,7 +465,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
 
                     if (!driveConnected) {
                         Text("Verbinde Google Drive, um deine Sicherungen aufzulisten.")
-                        TextButton(onClick = { go(BackupPage.DRIVE) }) { Text("Zur Verbindung") }
+                        if (parents.lastOrNull() != BackupPage.DRIVE.name) TextButton(onClick = { go(BackupPage.DRIVE) }) { Text("Zur Verbindung") }
                     } else if (!busy && driveArchives.isNullOrEmpty()) TextButton(onClick = ::listArchives, enabled = driveConnected) { Text("Erneut laden") }
                     if (driveConnected) driveArchives?.forEach { archive ->
                         BackupRow(archive.createdMillis?.let(::backupMoment) ?: "Drive-Sicherung", Icons.Default.CloudDownload,

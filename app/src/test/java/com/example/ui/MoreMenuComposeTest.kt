@@ -189,6 +189,7 @@ class MoreMenuComposeTest {
         ui.onNodeWithText("Datensicherung").assertIsDisplayed()
         tap("backup_settings")
         ui.onNodeWithTag("offline_backup_password_setup").assertExists()
+        ui.onNodeWithText("Technische Details").assertDoesNotExist()
         shot("02-Einstellungen")
         ui.onNodeWithText("Akku & Hintergrund").performScrollTo().performClick()
         shot("15-Hintergrund")
