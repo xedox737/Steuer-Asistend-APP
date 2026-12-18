@@ -6919,7 +6919,15 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
     }
 
     var advanced by rememberSaveable { mutableStateOf(false) }
-    BackupPanel("Verbindung", Icons.Default.Cloud, Modifier.testTag("google_drive_sync_card"), tint = EmeraldGreen) {
+    var accountExpanded by remember { mutableStateOf(false) }
+    var legacyExpanded by remember { mutableStateOf(false) }
+    if (isConnected) {
+        archiveCards()
+        BackupGroup {
+            BackupRow("Google-Konto", Icons.Default.Person, detail = "Verbunden", positive = true) { accountExpanded = !accountExpanded }
+        }
+    }
+    if (!isConnected || accountExpanded) BackupPanel("Verbindung", Icons.Default.Cloud, Modifier.testTag("google_drive_sync_card"), tint = EmeraldGreen) {
         Text("Deine lokalen Daten bleiben auch ohne Google Drive erhalten.", color = SlateGray)
             if (!isConnected) {
 
@@ -7059,45 +7067,48 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
 
             }
     }
-    archiveCards()
-    BackupPanel("Alte Drive-Daten übernehmen", Icons.Default.Restore) {
-        if (isConnected) {
-            recover()
-                        OutlinedButton(
-                            onClick = { viewModel.checkForDriveRestore() },
-                            modifier = Modifier.fillMaxWidth().testTag("check_drive_inventory_button"),
-                            border = BorderStroke(1.dp, AccentBlue),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
-                        ) {
-                            Text("Drive-Bestand prüfen", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = { showRestoreConfirmDialog = true },
-                            modifier = Modifier.fillMaxWidth().testTag("start_full_restore_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                        ) {
-                            Text("Ältere Sicherungen wiederherstellen", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
+    if (!isConnected) archiveCards()
+    BackupGroup {
+        BackupRow("Alte Drive-Daten übernehmen", Icons.Default.Restore) { legacyExpanded = !legacyExpanded }
+        if (legacyExpanded) {
+            if (isConnected) {
+                recover()
                     OutlinedButton(
-                        onClick = { viewModel.runRestoreDryRun() },
-                        modifier = Modifier.fillMaxWidth().testTag("restore_dry_run_button"),
-                        border = BorderStroke(1.dp, SlateGray),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray)
+                        onClick = { viewModel.checkForDriveRestore() },
+                        modifier = Modifier.fillMaxWidth().testTag("check_drive_inventory_button"),
+                        border = BorderStroke(1.dp, AccentBlue),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Wiederherstellung prüfen – ohne Daten zu ändern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Drive-Bestand prüfen", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = { showRestoreConfirmDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("start_full_restore_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                    ) {
+                        Text("Ältere Sicherungen wiederherstellen", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
 
-        } else Text("Verbinde Google Drive, um frühere Daten zu übernehmen.", color = SlateGray)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { viewModel.runRestoreDryRun() },
+                    modifier = Modifier.fillMaxWidth().testTag("restore_dry_run_button"),
+                    border = BorderStroke(1.dp, SlateGray),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Wiederherstellung prüfen – ohne Daten zu ändern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+            } else Text("Verbinde Google Drive, um frühere Daten zu übernehmen.", color = SlateGray)
+        }
     }
-    BackupPanel("Erweiterte Einstellungen", Icons.Default.Settings) {
+    BackupGroup {
         BackupRow(if (advanced) "Diagnose schließen" else "Diagnose und Synchronisierung",
             Icons.Default.Tune, Modifier.testTag("drive_advanced")) { advanced = !advanced }
         if (advanced) {

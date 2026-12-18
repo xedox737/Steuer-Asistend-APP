@@ -1,6 +1,11 @@
 package com.example.ui
 
 import android.Manifest
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.HorizontalDivider
+import com.example.data.OfflineBackupHistory
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -41,11 +46,21 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.Job
 
+private fun intervalLabel(rule: OfflineBackupSchedule.Rule) = when (rule.cadence) {
+    OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
+    OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich · " + rule.day?.getDisplayName(TextStyle.FULL, Locale.GERMAN)
+    OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
+}
+
+internal fun scheduleLabel(rule: OfflineBackupSchedule.Rule) = "${intervalLabel(rule)} um ${rule.time} Uhr"
+
 @Composable
 internal fun BackupScheduleControls(
     state: OfflineBackupController.State,
     blocked: Boolean,
     cloud: CloudArchivePlan.State? = null,
+    onFolder: (() -> Unit)? = null,
+    onPower: (() -> Unit)? = null,
     save: (Boolean, OfflineBackupSchedule.Rule, Int) -> Job?,
 ) {
     var editing by remember { mutableStateOf(false) }
@@ -58,25 +73,38 @@ internal fun BackupScheduleControls(
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     val dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale).withZone(zone)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (enabled) "Aktiv" else "Ausgeschaltet", Modifier.weight(1f), color = DarkNavy)
-        Switch(checked = enabled, enabled = !blocked && !state.busy && (ready || enabled),
-            colors = SwitchDefaults.colors(checkedTrackColor = AccentBlue),
-            onCheckedChange = { on ->
-                if (on) editing = true else current?.let { save(false, it, config?.warningDays ?: 7) }
-            })
-    }
-    if (!ready && !enabled && !state.busy) Text(if (cloud == null) "Zuerst Ordner und Passwort einrichten."
-        else "Verbindung und Passwort erforderlich.", color = SlateGray)
-    if (cloud == null && state.scheduleProblem != null) Text("Zeitplan konnte nicht geladen werden.", color = CrimsonRed)
-    if (enabled && current != null) {
-        val interval = when (current.cadence) {
-            OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
-            OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich · " + current.day?.getDisplayName(TextStyle.FULL, Locale.GERMAN)
-            OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
+    val editable = !blocked && !state.busy
+    BackupGroup {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(Icons.Default.Sync, null, tint = AccentBlue)
+            Text("Automatisch sichern", Modifier.weight(1f).padding(horizontal = 10.dp), color = DarkNavy,
+                style = MaterialTheme.typography.titleMedium)
+            Switch(checked = enabled, enabled = editable && (ready || enabled),
+                colors = SwitchDefaults.colors(checkedTrackColor = AccentBlue),
+                onCheckedChange = { on ->
+                    if (on) editing = true else current?.let { save(false, it, config?.warningDays ?: 7) }
+                })
         }
-        Text("$interval · ${current.time} Uhr", color = DarkNavy)
-        Text(target, color = SlateGray)
+        if (!ready && !enabled && !state.busy) Text(if (cloud == null) "Zuerst Ordner und Passwort einrichten."
+            else "Verbindung und Passwort erforderlich.", color = SlateGray)
+        if (cloud == null && state.scheduleProblem != null) Text("Zeitplan konnte nicht geladen werden.", color = CrimsonRed)
+        if (enabled && current != null) {
+            HorizontalDivider(color = BorderColor)
+            if (cloud == null) {
+                BackupRow("Intervall", Icons.Default.DateRange, detail = intervalLabel(current), enabled = editable) { editing = true }
+                HorizontalDivider(color = BorderColor)
+                BackupRow("Uhrzeit", Icons.Default.Schedule, detail = "${current.time} Uhr", enabled = editable) { editing = true }
+                if (onFolder != null) {
+                    HorizontalDivider(color = BorderColor)
+                    BackupRow("Ordner", Icons.Default.Folder, detail = target, enabled = editable, action = onFolder)
+                }
+            } else {
+                BackupRow(scheduleLabel(current), Icons.Default.Schedule, enabled = editable,
+                    detail = cloud.due.takeIf { it > 0 && !cloud.retrying }?.let { "Nächste Sicherung ab ${backupMoment(it)}" }) { editing = true }
+            }
+        }
+    }
+    if (enabled && current != null) {
         if (cloud?.failurePhase != null) {
             val hint = when (cloud.failurePhase) {
                 CloudArchivePlan.Phase.PREPARATION -> "Vorbereitung fehlgeschlagen. Bitte die App öffnen und manuell sichern."
@@ -88,21 +116,36 @@ internal fun BackupScheduleControls(
             Text(dateFormat.format(Instant.ofEpochMilli(cloud.failedAt)) + " · " + hint, color = CrimsonRed)
         }
         if (cloud?.retrying == true) Text("Android versucht die Sicherung erneut.", color = SlateGray)
-        else (cloud?.due ?: schedule?.next?.dueMillis)?.let { Text("Nächste Sicherung ab ${dateFormat.format(Instant.ofEpochMilli(it))}") }
         val due = cloud?.lastDue ?: schedule?.lastStart?.occurrence?.dueMillis
         val started = cloud?.lastStart ?: schedule?.lastStart?.startedMillis
         if (due != null && due > 0 && started != null && started >= due) {
-            Text("Letzter automatischer Start", color = DarkNavy)
-            Text("Geplant für ${dateFormat.format(Instant.ofEpochMilli(due))}\nGestartet am ${dateFormat.format(Instant.ofEpochMilli(started))}", color = SlateGray)
-            startDelayLabel(due, started)?.let { BackupBadge(it, warning = true) }
+            val delay = startDelayLabel(due, started)
+            val id = schedule?.lastStart?.occurrence?.id
+            val verified = id != null && (state.history?.lastFullSuccess?.operationId == id ||
+                state.history?.recent.orEmpty().any { it.operationId == id && it.kind == OfflineBackupHistory.Kind.FULL &&
+                    it.outcome == OfflineBackupHistory.Outcome.VERIFIED })
+            if (cloud == null || delay != null || onPower == null) BackupGroup {
+                Text("Letzter automatischer Start", color = DarkNavy, style = MaterialTheme.typography.titleMedium)
+                if (verified) BackupBadge("Sicherung erfolgreich", positive = true)
+                Text("Geplant für ${dateFormat.format(Instant.ofEpochMilli(due))}\nGestartet am ${dateFormat.format(Instant.ofEpochMilli(started))}", color = SlateGray)
+                delay?.let { BackupBadge(it, warning = true) }
+            }
         }
-        BackgroundBackupSettings()
-        if (cloud == null) BackupNotificationPermission()
         schedule?.active?.let { Text("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
-        OutlinedButton(onClick = { editing = true }, enabled = !blocked && !state.busy) { Text("Zeitplan bearbeiten") }
+        if (onPower == null) {
+            BackgroundBackupSettings()
+            if (cloud == null) BackupNotificationPermission()
+        }
     }
-    if (cloud == null) Text("Aufbewahrung · 7 tägliche, 4 wöchentliche und 3 monatliche Sicherungen.",
-        style = MaterialTheme.typography.bodySmall, color = SlateGray)
+    if (onPower != null && (cloud == null || enabled)) BackupGroup {
+        if (cloud == null) {
+            var retention by remember { mutableStateOf(false) }
+            BackupRow("Aufbewahrung", Icons.Default.Storage) { retention = !retention }
+            if (retention) Text("7 tägliche, 4 wöchentliche und 3 monatliche Sicherungen.", color = SlateGray)
+            HorizontalDivider(color = BorderColor)
+        }
+        BackupRow("Akku & Hintergrund", Icons.Default.BatteryChargingFull, action = onPower)
+    }
     if (!editing) return
 
     var options by remember { mutableStateOf(false) }
@@ -160,7 +203,7 @@ internal fun BackupScheduleControls(
 }
 
 @Composable
-private fun BackupNotificationPermission() {
+internal fun BackupNotificationPermission() {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -198,7 +241,7 @@ private fun backgroundHint(context: Context): String? {
 }
 
 @Composable
-private fun BackgroundBackupSettings() {
+internal fun BackgroundBackupSettings() {
     val context = LocalContext.current
     var hint by remember { mutableStateOf<String?>(null) }
     var unavailable by remember { mutableStateOf(false) }

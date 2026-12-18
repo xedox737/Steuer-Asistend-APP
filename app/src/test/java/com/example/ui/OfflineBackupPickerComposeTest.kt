@@ -1,4 +1,11 @@
 package com.example.ui
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
+import com.github.takahirom.roborazzi.captureRoboImage
 
 
 import android.app.Activity
@@ -83,10 +90,11 @@ class OfflineBackupPickerComposeTest {
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = picker }
         ui.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                com.example.ui.theme.MyApplicationTheme { Column(Modifier.verticalScroll(rememberScrollState())) { OfflineBackupCard(model) } }
+                com.example.ui.theme.MyApplicationTheme { Column(Modifier.background(SoftBackground).verticalScroll(rememberScrollState()).padding(12.dp)) { OfflineBackupCard(model) } }
             }
         }
         ui.waitUntil(10_000) { model.offlineBackupControllerForUi().state.value.loaded }
+        ui.onNodeWithTag("backup_settings").performScrollTo().performClick()
         ui.onNodeWithTag("offline_backup_legacy_options").performScrollTo().performClick()
     }
 
@@ -106,6 +114,10 @@ class OfflineBackupPickerComposeTest {
     }
 
     private fun openEncryptedInspection() {
+        if (ui.onAllNodesWithTag("offline_backup_legacy_export").fetchSemanticsNodes().isNotEmpty()) {
+            repeat(2) { ui.onNodeWithTag("backup_back").performScrollTo().performClick() }
+            ui.onNodeWithTag("backup_restore").performScrollTo().performClick()
+        }
         ui.onNodeWithTag("offline_backup_restore_inspect").performScrollTo().performClick()
         ui.mainClock.advanceTimeByFrame()
         ui.runOnUiThread {
@@ -134,12 +146,15 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithTag("offline_restore_password").performTextInput(password)
         ui.onNodeWithTag("offline_restore_password_confirm").performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("offline_restore_preview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("1 Immobilie · 1 Beleg").assertExists()
+        ui.onNodeWithText("Immobilien").assertExists()
+        ui.onNodeWithText("Belege").assertExists()
+        ui.onAllNodesWithText("1").assertCountEquals(2)
         ui.onNodeWithText("Die Prüfung hat noch keine Daten verändert.").assertExists()
         ui.onNodeWithText("Wiederherstellen").assertDoesNotExist()
+        ui.onNodeWithTag("offline_restore_replace_confirm").assertDoesNotExist()
         ui.waitForIdle()
-        ui.runOnUiThread { captureBackupDialog("12-Vorschau") }
-        ui.onNodeWithTag("offline_restore_replace").performClick()
+        onView(isRoot()).captureRoboImage("build/reports/backup-screens/12-Vorschau.png")
+        ui.onNodeWithTag("offline_restore_replace").performScrollTo().performClick()
         ui.onNodeWithTag("offline_restore_replace_confirmation").assertExists()
         ui.onNodeWithTag("offline_restore_preview").assertDoesNotExist()
         ui.waitForIdle()
@@ -148,7 +163,7 @@ class OfflineBackupPickerComposeTest {
         ui.onNodeWithTag("offline_restore_replace_cancel").performClick()
         ui.onNodeWithTag("offline_restore_replace_confirmation").assertDoesNotExist()
         assertLocalDataUnchanged()
-        ui.onNodeWithTag("offline_restore_preview_close").performClick()
+        ui.onNodeWithTag("offline_restore_preview_close").performScrollTo().performClick()
         ui.waitUntil(10_000) {
             ui.onAllNodesWithTag("offline_restore_preview").fetchSemanticsNodes().isEmpty() &&
                 File(ui.activity.filesDir, "offline-backup-staging").listFiles().orEmpty().isEmpty()
@@ -174,9 +189,9 @@ class OfflineBackupPickerComposeTest {
     }
 
     @Test fun encryptedDefaultUsesFolderPickerAndCancellationKeepsConfiguration() {
-        ui.onNodeWithTag("offline_backup_legacy_options").performScrollTo().performClick()
+        ui.onNodeWithTag("backup_back").performScrollTo().performClick()
         ui.onNodeWithTag("offline_backup_legacy_export").assertDoesNotExist()
-        ui.onNodeWithTag("offline_backup_export").assertIsNotEnabled()
+        ui.onNodeWithTag("offline_backup_export").assertDoesNotExist()
         ui.onNodeWithTag("offline_backup_include_credentials").assertDoesNotExist()
         cancelPicker = true
         ui.onNodeWithTag("offline_backup_folder").performScrollTo().performClick()
@@ -301,12 +316,12 @@ class EncryptedRestoreConfirmationComposeTest {
         val preview = com.example.data.OfflineBackupRestoreInspector.Preview("synthetic",
             com.example.data.OfflineBackupArchiveInfo("2026-11-18T00:00:00Z", 1, "test"),
             emptyMap(), 0, 0, setOf(com.example.data.OfflineBackupCredentialSection.Provider.GEMINI))
-        ui.setContent { com.example.ui.theme.MyApplicationTheme { EncryptedRestorePreviewDialog(preview, {}, { selected = it; true }) } }
-        ui.onNodeWithTag("offline_restore_replace").performClick()
+        ui.setContent { com.example.ui.theme.MyApplicationTheme { Column(Modifier.verticalScroll(rememberScrollState())) { EncryptedRestorePreviewDialog(preview, {}, { selected = it; true }) } } }
+        ui.onNodeWithTag("offline_restore_replace").performScrollTo().performClick()
         ui.onNodeWithTag("offline_restore_include_credentials").assertIsOff()
         ui.onNodeWithTag("offline_restore_replace_confirm").performClick()
         ui.runOnIdle { assertEquals(false, selected) }
-        ui.onNodeWithTag("offline_restore_replace").performClick()
+        ui.onNodeWithTag("offline_restore_replace").performScrollTo().performClick()
         ui.onNodeWithTag("offline_restore_include_credentials").assertIsOff().performClick().assertIsOn()
         ui.onNodeWithTag("offline_restore_replace_confirm").performClick()
         ui.runOnIdle { assertEquals(true, selected) }

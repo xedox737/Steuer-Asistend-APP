@@ -37,8 +37,11 @@ class EncryptedBackupControlsTest {
         com.example.ui.theme.MyApplicationTheme {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 EncryptedBackupControls(state, onFolder = { folderCalls++ },
-                    onConfigure = { password, confirmation, change -> configured = Triple(password, confirmation, change) },
+                    onPassword = {},
                     onSave = { saveCalls++ }, onCancel = { cancelCalls++ }, onReload = {})
+                BackupPreferences(state, false, { folderCalls++ }) { password, confirmation, change ->
+                    configured = Triple(password, confirmation, change)
+                }
             }
         }
     }
@@ -59,7 +62,9 @@ class EncryptedBackupControlsTest {
 
     @Test fun setupRequiresMatchingPasswordAndTransfersOnlyConfirmedInput() {
         show()
-        node("export").assertIsNotEnabled()
+        node("export").assertDoesNotExist()
+        ui.onNodeWithTag("backup_setup").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(1, folderCalls) }
         node("include_credentials").assertDoesNotExist()
         openPasswordDialog()
         ui.onNodeWithText("Ohne dieses Passwort ist eine Wiederherstellung nicht möglich. Bitte außerhalb der App sicher aufbewahren.").assertExists()
@@ -85,7 +90,7 @@ class EncryptedBackupControlsTest {
     @Test fun configuredControlsRouteActionsAndCredentialOptIn() {
         state = state.copy(generationId = "generation", folderReady = true, folderLabel = "Sicherungen")
         show()
-        node("folder").performClick()
+        node("folder").performScrollTo().performClick()
         node("include_credentials").assertDoesNotExist()
         node("export").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(1, folderCalls); assertEquals(1, saveCalls) }

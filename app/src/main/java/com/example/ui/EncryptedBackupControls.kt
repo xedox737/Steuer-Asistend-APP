@@ -1,8 +1,7 @@
 package com.example.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import com.example.R
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,49 +27,64 @@ internal fun EncryptedBackupControls(
     state: OfflineBackupController.State,
     blocked: Boolean = false,
     onFolder: () -> Unit,
-    onConfigure: (CharArray, CharArray, Boolean) -> Unit,
+    onPassword: () -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     onReload: () -> Unit,
-    onHistory: () -> Unit = {},
     onRestore: () -> Unit = {},
     onIssue: () -> Unit = {},
 ) {
-    var passwordDialog by remember { mutableStateOf(false) }
     val enabled = state.loaded && !state.busy && !blocked
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val success = state.history?.lastFullSuccess
-        if (success == null) Text(if (state.historyProblem == null) "Noch keine erfolgreiche Vollsicherung." else "Verlauf nicht verfügbar.", color = SlateGray)
-        else {
-            BackupBadge("Sicherung erfolgreich · ${backupSize(requireNotNull(success.bytes))}", positive = true)
-            Text("Zuletzt am ${backupTime(success.timeMillis)}", color = DarkNavy)
-            state.lastSuccessTargetLabel?.let { Text(it, color = SlateGray) }
+    val success = state.history?.lastFullSuccess
+    val setup = !state.folderReady || !state.configured
+    val ok = success != null && !setup && !state.operationFailed && state.history?.lastAttempt == success
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BackupHero(when {
+            !state.loaded -> "Sicherung wird geladen …"
+            setup && success != null -> "Sicherung einrichten"
+            setup -> "Erste Sicherung erstellen"
+            ok -> "Sicherung erfolgreich"
+            success != null -> "Letzte erfolgreiche Sicherung"
+            else -> "Bereit zur Sicherung"
+        }, if (ok) R.drawable.backup_success else R.drawable.backup_setup, when {
+            setup -> "Sichere deine Daten und Belege mit einem Passwort."
+            success != null -> "${backupMoment(success.timeMillis)} · ${backupSize(requireNotNull(success.bytes))}"
+            else -> "Deine Sicherung wird verschlüsselt."
+        }, ok) {
+            if (setup && state.loaded) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("① Ordner wählen", "② Passwort festlegen").forEachIndexed { index, text ->
+                        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            color = if (if (index == 0) state.folderReady else state.configured) EmeraldGreen else DarkNavy)
+                    }
+                }
+            } else if (state.folderReady) Text("Ordner · ${state.folderLabel}", color = SlateGray)
+            Button(onClick = when {
+                !state.folderReady -> onFolder
+                !state.configured -> onPassword
+                else -> onSave
+            }, enabled = enabled && state.keyProblem == null, colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+                modifier = Modifier.fillMaxWidth().testTag(if (setup) "backup_setup" else "offline_backup_export")) {
+                Text(when {
+                    !state.folderReady && !state.configured -> "Sicherung einrichten"
+                    !state.folderReady -> "Ordner wählen"
+                    !state.configured -> "Passwort festlegen"
+                    success == null -> "Jetzt sichern"
+                    else -> "Jetzt erneut sichern"
+                })
+            }
         }
-        if (!state.configured || !state.folderReady) Text(when {
-            state.keyProblem != null -> "Passwortschutz nicht verfügbar. Bitte erneut prüfen."
-            !state.configured && !state.folderReady -> "Zum Start Ordner wählen und Passwort einrichten."
-            !state.configured -> "Bitte Wiederherstellungspasswort einrichten."
-            else -> "Bitte Sicherungsordner auswählen."
-        }, color = SlateGray)
-        Button(onClick = onSave, enabled = state.canSave && !blocked,
-            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
-            modifier = Modifier.fillMaxWidth().testTag("offline_backup_export")) {
-            Text("Jetzt Vollsicherung erstellen")
+        BackupGroup {
+            BackupRow("Sicherung wiederherstellen", Icons.Default.Restore, Modifier.testTag("backup_restore"),
+                enabled = enabled, action = onRestore)
         }
-        OutlinedButton(onClick = onRestore, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().testTag("offline_backup_restore_inspect")) { Text("Sicherung wiederherstellen") }
-        BackupRow("Sicherungsordner", Icons.Default.Folder, Modifier.testTag("offline_backup_folder"),
-            state.folderLabel, enabled, onFolder)
-        BackupRow("Sicherungshistorie", Icons.Default.History, Modifier.testTag("backup_history"), action = onHistory)
-        BackupRow("Wiederherstellungspasswort", Icons.Default.Lock, Modifier.testTag("offline_backup_password_setup"),
-            if (state.configured) "Eingerichtet · ändern" else "Einrichten", enabled && state.keyProblem == null) { passwordDialog = true }
         if (state.busy && state.operation != OfflineBackupController.Operation.CLOUD) {
             LinearProgressIndicator(Modifier.fillMaxWidth().testTag("offline_backup_progress"))
             if (state.operation != OfflineBackupController.Operation.LOADING) {
                 TextButton(onClick = onCancel, modifier = Modifier.testTag("offline_backup_cancel")) { Text("Abbrechen") }
             }
         }
-        state.status?.let { message ->
+        state.status?.takeUnless { ok && it == "Lokale Sicherung erfolgreich." }?.let { message ->
             if (state.busy || state.operationFailed.not()) Text(message, Modifier.testTag("offline_backup_v2_status"), color = SlateGray)
             else {
                 Text(state.failureTitle, Modifier.testTag("offline_backup_v2_status"), color = CrimsonRed)
@@ -81,6 +95,19 @@ internal fun EncryptedBackupControls(
             TextButton(onClick = onReload, enabled = !blocked) { Text("Erneut prüfen") }
         }
     }
+}
+
+@Composable
+internal fun BackupPreferences(state: OfflineBackupController.State, blocked: Boolean, onFolder: () -> Unit,
+    onConfigure: (CharArray, CharArray, Boolean) -> Unit,
+) {
+    val enabled = !blocked && !state.busy && state.loaded
+    var passwordDialog by remember { mutableStateOf(false) }
+    BackupRow("Sicherungsordner", Icons.Default.Folder, Modifier.testTag("offline_backup_folder"),
+        state.folderLabel, enabled, action = onFolder)
+    HorizontalDivider(color = BorderColor)
+    BackupRow("Wiederherstellungspasswort", Icons.Default.Lock, Modifier.testTag("offline_backup_password_setup"),
+        if (state.configured) "Passwort ändern" else "Einrichten", enabled && state.keyProblem == null) { passwordDialog = true }
     if (passwordDialog) RecoveryPasswordDialog(change = state.configured,
         onDismiss = { passwordDialog = false }, onConfirm = { password, confirmation ->
             passwordDialog = false
