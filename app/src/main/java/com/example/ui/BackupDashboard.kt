@@ -28,10 +28,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal enum class BackupPage(val label: String) {
-    HOME("Datensicherung"), DRIVE("Google Drive"), HISTORY("Sicherungsverlauf"),
-    SETTINGS("Daten und Einstellungen"), LOCAL("Lokal sichern"), RESTORE("Wiederherstellen"),
+    HOME("Datensicherung"), DRIVE("Google Drive"), HISTORY("Sicherung wiederherstellen"),
+    SETTINGS("Daten und Einstellungen"), LOCAL("Lokal sichern"),
     POWER("Akku & Hintergrund"), LEGACY("Ältere ZIP-Sicherungen"),
-    INTEGRITY("Datenintegrität"), CLOUD_HISTORY("Sicherungsverlauf")
+    INTEGRITY("Datenintegrität"), CLOUD_HISTORY("Sicherung wiederherstellen")
 }
 
 internal fun backupTime(value: Long) = DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm")
@@ -171,11 +171,11 @@ internal fun backupMoment(value: Long) = "${backupDay(value)}, ${backupTime(valu
     }
 }
 
-@Composable internal fun HistoryTabs(cloud: Boolean, change: () -> Unit) {
+@Composable internal fun HistoryTabs(cloud: Boolean, enabled: Boolean, change: () -> Unit) {
     Row(Modifier.fillMaxWidth().background(Color.White, Ui2.controlShape).padding(3.dp)) {
         listOf("Lokal", "Google Drive").forEachIndexed { index, text ->
             val selected = cloud == (index == 1)
-            TextButton(onClick = { if (!selected) change() }, modifier = Modifier.weight(1f),
+            TextButton(onClick = { if (!selected) change() }, enabled = enabled, modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColors(containerColor = if (selected) AccentBlue.copy(alpha = .14f) else Color.Transparent)) {
                 Text(text, color = DarkNavy, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
@@ -183,13 +183,23 @@ internal fun backupMoment(value: Long) = "${backupDay(value)}, ${backupTime(valu
     }
 }
 
-@Composable internal fun BackupHistoryPage(state: OfflineBackupController.State, restore: (android.net.Uri) -> Unit) {
-    val events = state.history?.recent.orEmpty().asReversed().distinctBy { it.operationId to it.kind }.sortedByDescending { it.timeMillis }
+@Composable internal fun BackupHistoryPage(state: OfflineBackupController.State, enabled: Boolean,
+    restore: (android.net.Uri) -> Unit, selectFile: () -> Unit, openLegacy: () -> Unit) {
     val latest = state.history?.lastFullSuccess
-    BackupHero(if (latest == null) "Noch keine Vollsicherung" else "Letzte erfolgreiche Sicherung",
-        R.drawable.backup_history, latest?.let { "${backupMoment(it.timeMillis)} · ${backupSize(requireNotNull(it.bytes))}" }, latest != null)
-    state.historyProblem?.let { Text(it, color = CrimsonRed) }
-    events.groupBy { backupDay(it.timeMillis) }.forEach { (day, rows) ->
+    // A verified backup may still be retained after its event leaves the bounded history.
+    val events = (state.history?.recent.orEmpty().asReversed() + listOfNotNull(latest))
+        .distinctBy { it.operationId to it.kind }.sortedByDescending { it.timeMillis }
+    when {
+        state.historyProblem != null -> Text(state.historyProblem, color = CrimsonRed)
+        !state.loaded -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        latest == null -> BackupHero("Keine lokale Vollsicherung im Verlauf", R.drawable.backup_restore,
+            "Wähle eine Datei aus oder öffne Google Drive.")
+        else -> BackupHero("Letzte erfolgreiche Sicherung", R.drawable.backup_history,
+            "${backupMoment(latest.timeMillis)} · ${backupSize(requireNotNull(latest.bytes))}", positive = true)
+    }
+    var showAll by remember { mutableStateOf(false) }
+    val visible = if (showAll) events else events.take(5)
+    visible.groupBy { backupDay(it.timeMillis) }.forEach { (day, rows) ->
         BackupHeading(day)
         BackupGroup {
             rows.forEachIndexed { index, item ->
@@ -209,25 +219,43 @@ internal fun backupMoment(value: Long) = "${backupDay(value)}, ${backupTime(valu
                     OfflineBackupHistory.Outcome.RESTORED -> "Wiederhergestellt"
                     OfflineBackupHistory.Outcome.ROLLED_BACK -> "Zurückgesetzt"
                 }
-                var expanded by remember(item) { mutableStateOf(false) }
-                val failed = item.outcome == OfflineBackupHistory.Outcome.FAILED
-                BackupRow(backupTime(item.timeMillis).takeLast(5) + " Uhr",
-                    if (failed) Icons.Default.ErrorOutline else if (automatic) Icons.Default.Sync else Icons.Default.TouchApp,
-                    detail = "$label · $result" + (item.bytes?.let { " · ${backupSize(it)}" } ?: ""),
-                    tint = if (failed) CrimsonRed else AccentBlue,
-                    positive = item.outcome == OfflineBackupHistory.Outcome.VERIFIED && item.kind == OfflineBackupHistory.Kind.FULL
-                ) { expanded = !expanded }
-                if (expanded) {
-                    Text(item.failure?.let(::backupFailureText) ?: backupTime(item.timeMillis), color = SlateGray)
-                    item.targetUri?.let { uri ->
-                        Text("${item.fileCount} Dateien · ${item.rowCount} Datensätze")
-                        TextButton(onClick = { restore(android.net.Uri.parse(uri)) }, enabled = !state.busy) { Text("Sicherung öffnen") }
+                val uri = item.targetUri?.takeIf { item.outcome == OfflineBackupHistory.Outcome.VERIFIED }
+                val time = backupTime(item.timeMillis).takeLast(5) + " Uhr"
+                if (uri != null) {
+                    BackupRow(time, if (automatic) Icons.Default.Sync else Icons.Default.TouchApp,
+                        detail = listOfNotNull(label, item.bytes?.let { backupSize(it) },
+                            item.fileCount?.let { if (it == 1L) "1 Datei" else "$it Dateien" },
+                            item.rowCount?.let { if (it == 1L) "1 Datensatz" else "$it Datensätze" }).joinToString(" · "),
+                        positive = item.kind == OfflineBackupHistory.Kind.FULL, enabled = enabled
+                    ) { restore(android.net.Uri.parse(uri)) }
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val failed = item.outcome == OfflineBackupHistory.Outcome.FAILED
+                        Icon(if (failed) Icons.Default.ErrorOutline else Icons.Default.Info, null,
+                            tint = if (failed) CrimsonRed else SlateGray, modifier = Modifier.size(21.dp))
+                        Column {
+                            Text("$time · $result", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+                            Text(listOfNotNull(label, item.failure?.let(::backupFailureText)).joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium, color = SlateGray)
+                        }
                     }
                 }
             }
         }
     }
-    var summary by remember { mutableStateOf(false) }
-    TextButton(onClick = { summary = !summary }) { Text("Letzte Ergebnisse") }
-    if (summary) BackupHistorySummary(state)
+    if (events.size > 5) TextButton(onClick = { showAll = !showAll }) {
+        Text(if (showAll) "Weniger anzeigen" else "Alle Einträge anzeigen (${events.size})")
+    }
+    BackupHeading("Weitere Möglichkeiten")
+    BackupGroup {
+        BackupRow("Sicherungsdatei auswählen", Icons.Default.FolderOpen, Modifier.testTag("offline_backup_restore_inspect"),
+            enabled = enabled, action = selectFile)
+        HorizontalDivider(color = BorderColor)
+        BackupRow("Ältere ZIP-Sicherung öffnen", Icons.Default.Layers, enabled = enabled, action = openLegacy)
+    }
+    if (events.isNotEmpty()) {
+        var summary by remember { mutableStateOf(false) }
+        TextButton(onClick = { summary = !summary }) { Text("Letzte Ergebnisse") }
+        if (summary) BackupHistorySummary(state)
+    }
 }

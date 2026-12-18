@@ -176,7 +176,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
     var parents by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     fun go(next: BackupPage) {
         if (next == page) return
-        if (page == BackupPage.CLOUD_HISTORY && !busy) inspectStatus = null
+        if (page in setOf(BackupPage.HISTORY, BackupPage.CLOUD_HISTORY) && !busy) inspectStatus = null
         val index = parents.indexOf(next.name)
         val historyTab = page in setOf(BackupPage.HISTORY, BackupPage.CLOUD_HISTORY) &&
             next in setOf(BackupPage.HISTORY, BackupPage.CLOUD_HISTORY)
@@ -226,11 +226,16 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
         }
         Text(if (inspected != null) "Vorschau" else page.label, color = DarkNavy, style = MaterialTheme.typography.headlineSmall,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (inspected == null && page in setOf(BackupPage.HISTORY, BackupPage.CLOUD_HISTORY)) {
+            inspectStatus?.let { Text(it, Modifier.testTag("offline_restore_status")) }
+            if (inspectJob?.isActive == true) TextButton(onClick = { inspectJob?.cancel() },
+                modifier = Modifier.testTag("offline_restore_cancel")) { Text("Prüfung abbrechen") }
+        }
         if (inspected == null) when (page) {
             BackupPage.HOME -> {
                 EncryptedBackupControls(backupState, blocked, onFolder = { pickFolder() }, onPassword = { setupPassword = true },
                     onSave = { inspectStatus = null; controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
-                    onRestore = { go(BackupPage.RESTORE) }) {
+                    onRestore = { go(BackupPage.HISTORY) }) {
                     BackupHero("Auf diesem Gerät", R.drawable.backup_data, inventory?.let {
                         "${it.receipts} Belege · ${it.originals ?: "–"} Originaldateien\n${it.documents} Dokumente · ${it.transactions} Buchungen"
                     } ?: if (inventoryError) "Daten nicht verfügbar" else "Daten werden geladen …",
@@ -259,8 +264,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     }, tint = EmeraldGreen, positive = driveConnected && !cloud.failed && !cloudProblem && cloud.success > 0) { go(BackupPage.DRIVE) }
                 }
                 BackupGroup {
-                    BackupRow("Sicherungsverlauf", Icons.Default.History, Modifier.testTag("backup_history")) { go(BackupPage.HISTORY) }
-                    HorizontalDivider(color = BorderColor)
                     BackupRow("Daten und Einstellungen", Icons.Default.Tune, Modifier.testTag("backup_settings")) { go(BackupPage.SETTINGS) }
                 }
             }
@@ -299,19 +302,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 BackgroundBackupSettings()
                 BackupNotificationPermission()
             }
-            BackupPage.RESTORE -> {
-                BackupHero("Wo liegt deine Sicherung?", R.drawable.backup_restore)
-                BackupGroup {
-                    BackupRow("Auf diesem Gerät", Icons.Default.FolderOpen, Modifier.testTag("offline_backup_restore_inspect"),
-                        "Datei aus einem Ordner auswählen", enabled) { inspectPicker.launch(arrayOf("application/octet-stream")) }
-                }
-                BackupGroup {
-                    BackupRow("Google Drive", Icons.Default.CloudDownload, detail = if (driveConnected) "Cloud-Sicherung auswählen" else "Mit Google Drive verbinden",
-                        enabled = enabled, tint = EmeraldGreen) { if (driveConnected) listArchives() else go(BackupPage.DRIVE) }
-                }
-                BackupBadge("Du brauchst dein Wiederherstellungspasswort.")
-                TextButton(onClick = { go(BackupPage.LEGACY) }, enabled = enabled) { Text("Ältere ZIP-Sicherung öffnen") }
-            }
             BackupPage.LEGACY -> BackupPanel("V1-ZIP", Icons.Default.Layers) {
                 Text("V1-ZIP ist unverschlüsselt und enthält keine Zugangsschlüssel. Nur an einem geschützten Ort speichern.", color = SlateGray)
                 OutlinedButton(onClick = {
@@ -344,8 +334,10 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 listOfNotNull(exportStatus, status).forEach { Text(it, Modifier.testTag("offline_backup_status")) }
             }
             BackupPage.HISTORY -> {
-                HistoryTabs(false) { if (driveConnected) listArchives() else go(BackupPage.CLOUD_HISTORY) }
-                BackupHistoryPage(backupState) { uri -> if (enabled) restoreUri = uri }
+                HistoryTabs(false, enabled) { if (driveConnected) listArchives() else go(BackupPage.CLOUD_HISTORY) }
+                BackupHistoryPage(backupState, enabled, restore = { restoreUri = it },
+                    selectFile = { inspectPicker.launch(arrayOf("application/octet-stream")) },
+                    openLegacy = { go(BackupPage.LEGACY) })
             }
             BackupPage.INTEGRITY -> {
                 InventoryPanel(inventory, backupState, localMigration?.unresolved?.size ?: 0)
@@ -450,7 +442,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                 localRecoveryStatus?.let { Text(it, color = SlateGray) }
             })
             BackupPage.CLOUD_HISTORY -> {
-                HistoryTabs(true) { go(BackupPage.HISTORY) }
+                HistoryTabs(true, enabled) { go(BackupPage.HISTORY) }
                 if (driveConnected) driveArchives?.maxByOrNull { it.createdMillis ?: 0L }?.let { latest ->
                     BackupHero("Letzte Sicherung", R.drawable.backup_history,
                         listOfNotNull(latest.createdMillis?.let(::backupMoment), backupSize(latest.bytes)).joinToString(" · "), true)
@@ -490,11 +482,6 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                     }
                 }
             }
-        }
-        if (inspected == null && page in setOf(BackupPage.RESTORE, BackupPage.HISTORY, BackupPage.CLOUD_HISTORY)) {
-            inspectStatus?.let { Text(it, Modifier.testTag("offline_restore_status")) }
-            if (inspectJob?.isActive == true) TextButton(onClick = { inspectJob?.cancel() },
-                modifier = Modifier.testTag("offline_restore_cancel")) { Text("Prüfung abbrechen") }
         }
     }
     if (cloudPassword) RecoveryPasswordDialog(false, { cloudPassword = false }) { password, confirmation ->

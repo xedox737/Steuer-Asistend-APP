@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import com.example.MainActivity
+import com.example.data.OfflineBackupHistory
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.*
 import org.junit.Rule
@@ -170,6 +171,46 @@ class MoreMenuComposeTest {
         systemBack()
         assertEquals("Internal pages must not add duplicate main backstack entries", AppScreen.DASHBOARD, vm.currentScreen.value)
     }
+    @Test fun backupHistoryOnlyOpensVerifiedArchivesAndRequiresPassword() {
+        fun id() = java.util.UUID.randomUUID().toString()
+        openMore()
+        click("Backup & Cloud")
+        val controller = vm.offlineBackupControllerForUi()
+        ui.waitUntil(15000) { controller.state.value.loaded && !controller.state.value.busy }
+        val history = OfflineBackupHistory(vm.getApplication())
+        val now = java.time.LocalDate.now().atTime(3, 20).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val success = OfflineBackupHistory.Event(id(), OfflineBackupHistory.Kind.FULL, OfflineBackupHistory.Outcome.VERIFIED,
+            now, 587000, null, OfflineBackupHistory.Origin.AUTOMATIC, id(), "content://synthetic/document/full", 2, 10)
+        history.record(success.copy(operationId = id(), timeMillis = now - 86400000))
+        history.record(OfflineBackupHistory.Event(id(), OfflineBackupHistory.Kind.FULL, OfflineBackupHistory.Outcome.FAILED,
+            now - 7200000, failure = OfflineBackupHistory.Failure.STORAGE, origin = OfflineBackupHistory.Origin.MANUAL))
+        history.record(success)
+        assertEquals(3, history.load().recent.size)
+        val reload = requireNotNull(controller.reload())
+        ui.waitUntil(15000) { reload.isCompleted }
+        assertEquals(3, controller.state.value.history?.recent?.size)
+        ui.onNodeWithTag("backup_restore").performScrollTo().assertIsEnabled().performClick()
+        ui.onNodeWithText("Lokal").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(400)
+        onView(isRoot()).captureRoboImage("build/reports/backup-screens/14-Wiederherstellen.png")
+        ui.onNodeWithText("Fehlgeschlagen", substring = true).assertHasNoClickAction()
+        ui.onNodeWithText("Heute").assertIsDisplayed()
+        ui.onNodeWithText("Gestern").assertExists()
+        ui.onAllNodesWithText("03:20 Uhr")[0].performClick()
+        // Bound the text-input dialog in Robolectric as in OfflineBackupPickerComposeTest.
+        ui.mainClock.advanceTimeByFrame()
+        ui.runOnUiThread {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            assertTrue(dialog.isShowing)
+            val density = ui.activity.resources.displayMetrics.density
+            dialog.window!!.setLayout((360 * density).toInt(), (700 * density).toInt())
+        }
+        ui.onNodeWithTag("offline_restore_password").assertExists()
+        ui.onNodeWithTag("offline_restore_replace_confirm").assertDoesNotExist()
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.onNodeWithText("Heute").assertIsDisplayed()
+    }
+
     @Test fun backupDashboardKeepsLocalAndCloudSeparateAndReturnsToPreviousPage() {
         openMore()
         click("Backup & Cloud")
@@ -198,18 +239,26 @@ class MoreMenuComposeTest {
         shot("16-ZIP")
         tap("backup_back")
         tap("backup_back")
-        tap("backup_history")
-        ui.onNodeWithText("Sicherungsverlauf").assertIsDisplayed()
+        ui.onNodeWithTag("backup_history").assertDoesNotExist()
+        ui.onNodeWithText("Sicherungsverlauf").assertDoesNotExist()
+        tap("backup_restore")
+        ui.onNodeWithText("Sicherung wiederherstellen").assertIsDisplayed()
+        ui.onNodeWithText("Lokal").assertIsDisplayed()
+        ui.onNodeWithText("Sicherungsdatei auswählen").assertIsDisplayed()
         shot("03-Historie")
+        ui.onNodeWithText("Ältere ZIP-Sicherung öffnen").performScrollTo().performClick()
+        ui.onNodeWithTag("offline_backup_import").assertExists()
+        tap("backup_back")
+        ui.onNodeWithText("Google Drive").performScrollTo().performClick()
+        ui.onNodeWithText("Verfügbare Sicherungen").assertIsDisplayed()
+        ui.onNodeWithText("Lokal").performClick()
+        ui.onNodeWithTag("offline_backup_restore_inspect").assertExists()
         systemBack()
         tap("backup_settings")
         tap("backup_details")
         ui.onNodeWithText("Prüfergebnis").performScrollTo().assertIsDisplayed()
         shot("04-Integritaet")
         tap("backup_back")
-        tap("backup_back")
-        tap("backup_restore")
-        shot("14-Wiederherstellen")
         tap("backup_back")
         tap("backup_local")
         shot("05-Zeitplan")
