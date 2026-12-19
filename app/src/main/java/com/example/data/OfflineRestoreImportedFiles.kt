@@ -33,13 +33,13 @@ internal object OfflineRestoreImportedFiles {
                 val verified = OfflineRestoreDatabaseVerifier.verify(context, entry)
                 val plan = requireNotNull(verified.files.index.filePlan)
                 val expected = marker(entry)
-                val required = plan.items.fold(OfflineBackupResourceBudget.RESERVE_BYTES) { sum, item ->
+                val required = plan.installed.fold(OfflineBackupResourceBudget.RESERVE_BYTES) { sum, item ->
                     require(item.payload.size <= Long.MAX_VALUE - sum); sum + item.payload.size
                 }
                 require(context.filesDir.usableSpace >= required && context.cacheDir.usableSpace >= required)
                 // Check every existing directory before creating or changing any marker.
                 plan.ownedDirectories.forEach { root -> inspect(root, plan, expected, allowEmptyUnmarked = true) }
-                val state = File(context.noBackupFilesDir, "offline-backup-state")
+                val state = restoreStateDirectory(context)
                 require(state.isDirectory && state.absoluteFile == state.canonicalFile)
                 for (root in plan.ownedDirectories.sortedBy { it.path }) {
                     currentCoroutineContext().ensureActive(); require(OfflineRestoreJournal(context).load() == entry)
@@ -90,7 +90,7 @@ internal object OfflineRestoreImportedFiles {
                 val plan = requireNotNull(rollback.files.index.filePlan)
                 // Repeat the complete authenticated manifest and isolated Room probe before any live file change.
                 OfflineBackupRoomProbe.prepare(context, prepared.contents, prepared.generation).use { probe ->
-                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false) == plan)
+                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false, reusedPaths = plan.reusedPaths) == plan)
                     plan.items.forEach { item ->
                         val part = prepared.contents.parts.getValue(item.version.entry)
                         require(part.file != null && part.bytes == item.payload.size && part.sha256 == item.payload.sha256)
@@ -98,8 +98,8 @@ internal object OfflineRestoreImportedFiles {
                 }
                 require(OfflineRestoreJournal(context).load() == entry)
                 claim(context, token, entry, syncDirectory, rename)
-                val state = File(context.noBackupFilesDir, "offline-backup-state")
-                for (item in plan.items) {
+                val state = restoreStateDirectory(context)
+                for (item in plan.installed) {
                     currentCoroutineContext().ensureActive(); require(OfflineRestoreJournal(context).load() == entry)
                     val destination = item.destination; val child = requireNotNull(destination.parentFile)
                     val root = requireNotNull(child.parentFile)
@@ -169,7 +169,8 @@ internal object OfflineRestoreImportedFiles {
                 val existing = plan.ownedDirectories.map { root ->
                     requireNotNull(inspect(root, plan, expected, allowEmptyUnmarked = false)).also { require(it.marker != null) }
                 }
-                require(existing.flatMap { it.files }.toSet() == plan.items.map { it.destination }.toSet())
+                require(existing.flatMap { it.files }.toSet() == plan.installed.map { it.destination }.toSet())
+                plan.items.filter { it.reused != null }.forEach { requireFile(it.destination, it.payload) }
                 require(OfflineRestoreJournal(context).load() == entry)
                 plan
             } }
@@ -194,7 +195,8 @@ internal object OfflineRestoreImportedFiles {
                 val existing = plan.ownedDirectories.sortedBy { it.path }.map { root ->
                     requireNotNull(inspect(root, plan, expected, allowEmptyUnmarked = false, allowVerifiedUnmarked = true))
                 }
-                require(existing.flatMap { it.files }.toSet() == plan.items.map { it.destination }.toSet())
+                require(existing.flatMap { it.files }.toSet() == plan.installed.map { it.destination }.toSet())
+                plan.items.filter { it.reused != null }.forEach { requireFile(it.destination, it.payload) }
                 for (item in existing) {
                     currentCoroutineContext().ensureActive(); require(OfflineRestoreJournal(context).load() == entry)
                     item.marker?.let { file ->

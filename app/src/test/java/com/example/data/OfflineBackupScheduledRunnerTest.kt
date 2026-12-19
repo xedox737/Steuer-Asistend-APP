@@ -73,6 +73,28 @@ class OfflineBackupScheduledRunnerTest {
     private fun runner(hooks: Hooks) = OfflineBackupScheduledRunner(context, hooks) { clock }
     private val occurrence get() = requireNotNull(initial.next).id
 
+    @Test fun changedDataRequiresFreshCaptureBeforePublishing() = kotlinx.coroutines.test.runTest {
+        val gate = OfflineBackupCoordinator()
+        var attempts = 0
+        val snapshot = captureScheduledSnapshot {
+            val capture = gate.beginCapture()
+            if (++attempts == 1) gate.writing { Unit }
+            gate.completeCapture(capture)
+            attempts
+        }
+        assertEquals(2, snapshot)
+        attempts = 0
+        gate.beginWrite().use {
+            val error = runCatching { captureScheduledSnapshot { attempts++; gate.beginCapture() } }.exceptionOrNull()
+            assertTrue(error is BackupCaptureBusy)
+        }
+        assertEquals(3, attempts)
+        attempts = 0
+        val failure = runCatching { captureScheduledSnapshot { attempts++; throw OfflineBackupTargetUnavailable("revoked") } }
+        assertTrue(failure.exceptionOrNull() is OfflineBackupTargetUnavailable)
+        assertEquals(1, attempts)
+    }
+
     @Test fun runningExportKeepsClaimedSettingsAndDoesNotRunTwice() = runBlocking<Unit> {
         val hooks = Hooks().apply { changeConfig = true }
         assertEquals(OfflineBackupScheduledRunner.Result.COMPLETED, runner(hooks).run(initial.generation, occurrence))
@@ -93,6 +115,7 @@ class OfflineBackupScheduledRunnerTest {
         val hooks = Hooks().apply { prepareError = IllegalStateException("synthetic") }
         assertEquals(OfflineBackupScheduledRunner.Result.FAILED, runner(hooks).run(initial.generation, occurrence))
         assertEquals(OfflineBackupHistory.Outcome.FAILED, history.load().lastAttempt?.outcome)
+        assertEquals(OfflineBackupHistory.Failure.PREPARATION, history.load().lastAttempt?.failure)
         assertNull(history.load().lastFullSuccess); assertNull(schedule.load()?.active)
         assertNotEquals(occurrence, schedule.load()?.next?.id); assertEquals(1, hooks.warnings); assertEquals(0, hooks.publications)
     }

@@ -78,6 +78,47 @@ class OfflineRestoreFilePlanTest {
         assertFalse(plan.items[0].destination.exists())
     }
 
+    @Test fun unreferencedReceiptAndManagedCopyKeepSeparateDestinations() = runBlocking<Unit> {
+        val paths = listOf("files/managed_documents/${UUID.randomUUID()}.jpg", "files/receipt_page_1797284492870_0.jpg")
+        val payload = manifest().payloads.first()
+        val archive = manifest().copy(aliases = emptyMap(), payloads = listOf(payload), versions = paths.map {
+            OfflineBackupManifest.Version(it, it, OfflineBackupFileInventory.Kind.ORIGINAL, payload.entry)
+        })
+        val plan = OfflineRestoreFilePlan.prepare(context, id, archive)
+        val staging = UUID.randomUUID().toString()
+        OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
+            val saved = OfflineRestoreFilePlanStore.capture(context, token, staging, plan)
+            val read = OfflineRestoreFilePlanStore.verify(context, id, staging, saved.bytes, saved.sha256)
+            assertEquals(plan, read)
+            assertEquals(2, read.items.map { it.destination }.distinct().size)
+            assertTrue(read.aliases.isEmpty())
+            saved.file.appendText(" ")
+            val error = assertThrows(OfflineBackupValidationException::class.java) { runBlocking {
+                OfflineRestoreFilePlanStore.verify(context, id, staging, saved.bytes, saved.sha256)
+            } }
+            assertTrue(error.message.orEmpty().contains("Größe"))
+            assertFalse(error.message.orEmpty().contains("gesperrt"))
+        }
+    }
+
+    @Test fun systemAliasForPrivateBaseIsAcceptedButRedirectedStateIsRejected() = runBlocking<Unit> {
+        val alias = File(root, "os-alias")
+        Files.createSymbolicLink(alias.toPath(), context.noBackupFilesDir.toPath())
+        val wrapped = object : ContextWrapper(context) { override fun getNoBackupFilesDir() = alias }
+        val plan = OfflineRestoreFilePlan.prepare(wrapped, id, manifest())
+        OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
+            val saved = OfflineRestoreFilePlanStore.capture(wrapped, token, UUID.randomUUID().toString(), plan)
+            assertEquals(plan, OfflineRestoreFilePlanStore.verify(context, id, saved.stagingId, saved.bytes, saved.sha256))
+            OfflineRestoreFilePlanStore.discardUnjournalled(wrapped, token, saved)
+        }
+        val state = File(alias, "offline-backup-state")
+        check(state.delete())
+        Files.createSymbolicLink(state.toPath(), context.cacheDir.toPath())
+        assertThrows(OfflineBackupValidationException::class.java) { restoreStateDirectory(wrapped) }
+        Files.delete(state.toPath())
+        Files.delete(alias.toPath())
+    }
+
     @Test fun durablePlanSurvivesCreatedDestinationsAndRejectsChanges() = runBlocking<Unit> {
         val stagingId = UUID.randomUUID().toString()
         val plan = OfflineRestoreFilePlan.prepare(context, id, manifest())

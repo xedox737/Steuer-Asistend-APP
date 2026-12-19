@@ -13,6 +13,16 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+// Only retry before creating a destination file. Each attempt captures a fresh,
+// fully checked snapshot and cancellation during the backoff remains effective.
+internal suspend fun <T> captureScheduledSnapshot(capture: suspend () -> T): T {
+    for (waitMillis in listOf(1000L, 3000L)) {
+        try { return capture() }
+        catch (_: BackupCaptureBusy) { kotlinx.coroutines.delay(waitMillis) }
+    }
+    return capture()
+}
+
 /** One verified pipeline for manual/scheduled archives; holds its generation through publication. */
 internal class OfflineBackupArchiveEngine(private val context: Context, private val database: AppDatabase) {
     enum class Stage { WRITING, VERIFYING, FINALIZING }
@@ -67,6 +77,19 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
             if (!delivered) pending?.close()
         }
     }
+    /** A remote-only publication must never advance local history or retention. */
+    suspend fun publishCloud(target: Target, scheduled: Boolean,
+        progress: (Stage) -> Unit = {}): Published = withContext(Dispatchers.IO) {
+        target.preflight()
+        OfflineBackupKeyManager(context).withCurrentGeneration { generation ->
+            val trigger = if (scheduled) OfflineBackupCredentialSection.Trigger.SCHEDULED
+                else OfflineBackupCredentialSection.Trigger.MANUAL
+            prepareHeld(generation, OfflineBackupCredentialSection.Consent(), trigger, {}, target).use {
+                target.publish(it, generation, progress)
+            }
+        }
+    }
+
     suspend fun publish(destination: Target,
         trigger: OfflineBackupCredentialSection.Trigger = OfflineBackupCredentialSection.Trigger.MANUAL,
         snapshotProgress: (OfflineBackupSnapshot.Progress) -> Unit = {},
@@ -125,6 +148,8 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
                     }
                     else event(OfflineBackupHistory.Outcome.FAILED, failure = when (error) {
                         is OfflineBackupTargetUnavailable, is SecurityException -> OfflineBackupHistory.Failure.UNAVAILABLE
+                        is BackupCapacityFailure -> OfflineBackupHistory.Failure.CAPACITY
+                        is BackupCaptureBusy -> OfflineBackupHistory.Failure.BUSY
                         is java.io.IOException -> OfflineBackupHistory.Failure.STORAGE
                         is OfflineBackupValidationException -> OfflineBackupHistory.Failure.VALIDATION
                         else -> OfflineBackupHistory.Failure.UNKNOWN
@@ -142,8 +167,12 @@ internal class OfflineBackupArchiveEngine(private val context: Context, private 
         progress: (OfflineBackupSnapshot.Progress) -> Unit, destination: Target? = null, rescue: Boolean = false): Prepared {
         var pending: Prepared? = null; var handedOver = false
         try {
-            val result = OfflineBackupSnapshot.capture(context, database, rescue = rescue, credentials = if (rescue) null else
-                OfflineBackupSnapshot.CredentialCapture(generation, consent, trigger), progress = progress).use { snapshot ->
+            suspend fun capture() = OfflineBackupSnapshot.capture(context, database, rescue = rescue,
+                credentials = if (rescue) null else OfflineBackupSnapshot.CredentialCapture(generation, consent, trigger),
+                progress = progress)
+            val fixed = if (trigger == OfflineBackupCredentialSection.Trigger.SCHEDULED)
+                captureScheduledSnapshot { capture() } else capture()
+            val result = fixed.use { snapshot ->
                 val parent = File(context.filesDir, "offline-backup-staging")
                 val resources = OfflineBackupResourceBudget.checkPrepared(parent, snapshot)
                 destination?.preflight(resources.targetArchiveBytes)

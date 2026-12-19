@@ -30,7 +30,7 @@ internal class OfflineRestoreJournal(private val context: Context) {
             if (filePlanBytes != null) require(filePlanBytes in 1..MAX_PLAN_BYTES && requireNotNull(filePlanSha256).matches(Regex("[0-9a-f]{64}")))
         }
     }
-    private val directory = File(context.noBackupFilesDir, "offline-backup-state")
+    private val directory = restoreStateDirectory(context)
     private val file = File(directory, "restore-journal.json")
 
     fun load(): Entry? = synchronized(lock) { guarded { read() } }

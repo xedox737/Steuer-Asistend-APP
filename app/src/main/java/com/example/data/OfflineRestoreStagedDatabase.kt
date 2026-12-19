@@ -24,7 +24,7 @@ internal object OfflineRestoreStagedDatabase {
                 token.suspending {
                     val plan = OfflineRestoreImportedFiles.verifyInstalled(context, token, entry)
                     val probe = OfflineBackupRoomProbe.prepare(context, archive.contents, archive.generation).also { owned = it }
-                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false) == plan)
+                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false, reusedPaths = plan.reusedPaths) == plan)
                     val replacements = linkedMapOf<String, String>()
                     probe.manifest.aliases.entries.forEachIndexed { index, (alias, payloadEntry) ->
                         val source = requireNotNull(archive.contents.parts.getValue(payloadEntry).file).canonicalPath

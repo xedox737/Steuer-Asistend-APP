@@ -51,6 +51,7 @@ class OfflineBackupPickerEmulatorTest : EmulatorTestSupport() {
             }
         }
         ui.waitForIdle()
+        ui.onNodeWithTag("backup_settings").performScrollTo().performClick()
         ui.onNodeWithTag("offline_backup_legacy_options").performScrollTo().performClick()
     }
 

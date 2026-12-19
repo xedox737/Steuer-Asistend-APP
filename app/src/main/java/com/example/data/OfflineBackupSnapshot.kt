@@ -27,8 +27,27 @@ internal class OfflineBackupSnapshot private constructor(
     val summary: Summary,
     val archiveInfo: OfflineBackupArchiveInfo,
     val originalCount: Int,
-    val unreferencedOriginals: List<String>
+    val unreferencedOriginals: List<String>,
+    val cleanupCandidates: List<UnusedImage>,
+    private val boundary: OfflineBackupCoordinator.Capture
 ) : AutoCloseable {
+    data class UnusedImage(val path: String, val sha256: String, val bytes: Long, val source: File)
+
+    // Require a fresh strict snapshot after confirmation. A changed owner, changed bytes
+    // or a concurrent writer invalidates the selection before any unlink.
+    suspend fun removeConfirmedImage(context: Context, selected: UnusedImage) {
+        if (selected !in cleanupCandidates) throw OfflineBackupValidationException("Bild geändert oder wieder zugeordnet. Bitte erneut prüfen.")
+        OfflineBackupCoordinator.shared.beginCleanup(boundary).use {
+            val file = cleanupCandidates.single { it == selected }.source
+            if (file != file.canonicalFile) throw OfflineBackupValidationException("Ungültiger Bildpfad.")
+            val proof = OfflineBackupResolver(context).observe(file.absolutePath, "Scan")
+            currentCoroutineContext().ensureActive()
+            if (proof.sha256 != selected.sha256 || proof.bytes != selected.bytes ||
+                file != file.canonicalFile || !file.isFile || !file.delete())
+                throw OfflineBackupValidationException("Bild konnte nicht sicher entfernt werden.")
+        }
+    }
+
     enum class Stage { METADATA_CAPTURED, ORIGINALS_FIXED, SNAPSHOT_FIXED }
     data class Progress(val stage: Stage, val completed: Int, val total: Int)
     data class Summary(val rowCounts: Map<String, Long>, val files: Int, val payloads: Int, val bytes: Long, val incomplete: Boolean = false)
@@ -84,6 +103,13 @@ internal class OfflineBackupSnapshot private constructor(
     }
 
     companion object {
+        private const val UUID_NAME = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+        private const val PAGE_NAME = "receipt_page_[0-9]+_[0-9]+"
+        // Restore keeps the filename but assigns each version its own numbered directory.
+        private val scanImage = Regex(
+            "files/($PAGE_NAME|managed_documents/$UUID_NAME|" +
+                "offline-originals/offline-restore-$UUID_NAME/file-(0|[1-9][0-9]{0,3})/($PAGE_NAME|$UUID_NAME))[.]jpg"
+        )
         private const val MAX_METADATA = 64L * 1024 * 1024
         private const val MAX_PAYLOAD = 2L * 1024 * 1024 * 1024 - MAX_METADATA
         private const val MAX_FILES = 10_000
@@ -210,6 +236,7 @@ internal class OfflineBackupSnapshot private constructor(
                         version(id, owned?.portablePath, owned?.kind ?: OfflineBackupFileInventory.Kind.ORIGINAL, payload)
                         aliases[reference.key] = payload.entry
                     }
+                    val protectedEntries = aliases.values.toSet()
                     val unreferenced = available.filter { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL && it.portablePath !in versions }
                     available.forEach { entry ->
                         if (entry.portablePath !in versions) {
@@ -272,7 +299,13 @@ internal class OfflineBackupSnapshot private constructor(
                     OfflineBackupCoordinator.shared.completeCapture(capture)
                     val result = OfflineBackupSnapshot(directory, listOf(manifestFile, metadataFile) + listOfNotNull(credentialFile) + payloads.values,
                         Summary(metadata.rowCounts, versions.size, payloads.size, metadata.bytes + manifestBytes + credentialBytes + payloadBytes, rescue), archiveInfo,
-                        versions.values.count { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL }, unreferenced.map { it.portablePath })
+                        versions.values.count { it.kind == OfflineBackupFileInventory.Kind.ORIGINAL }, unreferenced.map { it.portablePath },
+                        if (rescue) emptyList() else unreferenced.mapNotNull { item ->
+                            val path = item.portablePath
+                            val payload = versions.getValue(path).payload
+                            if (payload.entry in protectedEntries || !scanImage.matches(path)) null
+                            else UnusedImage(path, payload.sha256, payload.bytes, item.source)
+                        }, capture)
                     progress(Progress(Stage.SNAPSHOT_FIXED, versions.size, versions.size))
                     complete = true
                     result

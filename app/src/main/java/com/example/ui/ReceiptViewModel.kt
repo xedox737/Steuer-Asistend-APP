@@ -1516,11 +1516,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    internal suspend fun saveReceiptPdf(target: android.net.Uri, id: Int, internalId: String) =
+        com.example.data.UserDocumentExport(getApplication(), database).writePdf(target, id, internalId)
+
     internal suspend fun exportOriginalDocuments(target: android.net.Uri, receiptIds: Set<Int>?, includeDocuments: Boolean): Int =
         com.example.data.UserDocumentExport(getApplication(), database).write(target, receiptIds, includeDocuments)
 
     internal fun offlineBackupServiceForUi() = com.example.data.OfflineBackupService(getApplication(), database)
 
+    internal val restoreNotice = MutableStateFlow<RestoreNotice?>(null)
     private val offlineBackupController by lazy {
         OfflineBackupController(getApplication(), database, viewModelScope,
             refreshAfterRestore = { refreshPreferencesAfterRestore() }).also { it.reload() }
@@ -1529,15 +1533,19 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     internal fun offlineBackupControllerForUi() = offlineBackupController
 
     /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
-    internal suspend fun offlineBackupDriveTarget(): com.example.data.OfflineBackupArchiveEngine.Target? {
+    internal suspend fun offlineBackupDriveTarget(expectedAccount: String): com.example.data.OfflineBackupArchiveEngine.Target? {
         val session = driveSession.get()
-        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
-        if (!_isDriveConnected.value) return null
-        ensureDriveSession(session)
-        val token = getValidToken(email)
-        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
-        ensureDriveSession(session)
-        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+        val email = _googleAccountEmail.value ?: return null
+        if (com.example.data.CloudArchivePlan.account(email) != expectedAccount) return null
+        val target = offlineBackupArchiveTransport() ?: return null
+        return object : com.example.data.OfflineBackupArchiveEngine.Target by target {
+            override suspend fun publish(source: com.example.data.OfflineBackupArchiveEngine.Prepared,
+                generation: com.example.data.OfflineBackupKeyEnvelope.Generation,
+                progress: (com.example.data.OfflineBackupArchiveEngine.Stage) -> Unit): com.example.data.OfflineBackupArchiveEngine.Published {
+                ensureDriveSession(session)
+                return target.publish(source, generation, progress)
+            }
+        }
     }
 
     internal suspend fun offlineBackupDriveArchives(): List<com.example.api.DriveBackupArchiveTransport.RemoteArchive> {
@@ -1553,15 +1561,16 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         return target.downloadForRestore(archive, destination)
     }
 
-    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? {
+    // History and restore start on Main. GoogleAuthUtil.getToken requires a worker thread.
+    private suspend fun offlineBackupArchiveTransport(): com.example.api.DriveBackupArchiveTransport? = withContext(Dispatchers.IO) {
         val session = driveSession.get()
-        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return null
-        if (!_isDriveConnected.value) return null
+        val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return@withContext null
+        if (!_isDriveConnected.value) return@withContext null
         ensureDriveSession(session)
         val token = getValidToken(email)
-        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return null
+        val folder = GoogleDriveClient.findAppDataFolder(token) ?: return@withContext null
         ensureDriveSession(session)
-        return com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
+        com.example.api.DriveBackupArchiveTransport(getApplication(), token, folder.id)
     }
 
     internal suspend fun refreshPreferencesAfterRestore() {
@@ -4773,43 +4782,8 @@ data class AiSearchUiState(
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             _scanState.value = ScanUiState.Loading
             try {
-                // Determine all bitmaps to persist
-                val allBitmaps = mutableListOf<Bitmap>()
-                bitmap?.let { allBitmaps.add(it) }
-                bitmaps?.let { allBitmaps.addAll(it) }
-
-                // Save to local files in filesDir
-                val savedPaths = if (allBitmaps.isNotEmpty()) {
-                    val paths = mutableListOf<String>()
-                    val context = getApplication<Application>()
-                    allBitmaps.forEachIndexed { index, b ->
-                        try {
-                            val file = java.io.File(context.filesDir, "receipt_page_${System.currentTimeMillis()}_$index.jpg")
-                            file.outputStream().use { out ->
-                                // Scale down if bitmap resolution is excessively large (e.g. > 1600px)
-                                val maxDim = 1600
-                                val scaledBitmap = if (b.width > maxDim || b.height > maxDim) {
-                                    val scale = maxDim.toFloat() / Math.max(b.width, b.height)
-                                    Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)
-                                } else {
-                                    b
-                                }
-                                // Compress as JPEG at 82% quality for high readability under 300KB
-                                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                                if (scaledBitmap != b) {
-                                    scaledBitmap.recycle()
-                                }
-                            }
-                            paths.add(file.absolutePath)
-                        } catch (e: Exception) {
-                            DiagnosticLog.e("ReceiptViewModel", "Error saving bitmap")
-                        }
-                    }
-                    com.example.data.ReceiptOriginalChain.encodePaths(paths)
-                } else {
-                    ""
-                }
-
+                // The picker already owns the byte-exact originals. Crops and rendered PDF
+                // pages are analysis inputs only, including when a user retries analysis.
                 val learnedContext = getUserLearnedRulesPromptContext()
                 val providerState = _aiProviderState.value
                 val result = when (providerState.provider) {
@@ -4848,7 +4822,7 @@ data class AiSearchUiState(
                     }
                 }
                 if (result != null) {
-                    _scanState.value = ScanUiState.Success(result, savedPaths)
+                    _scanState.value = ScanUiState.Success(result)
                 } else {
                     _scanState.value = ScanUiState.Error("Fehler bei der Belegs-Extraktion. Bitte versuche es erneut.")
                 }
@@ -5535,8 +5509,14 @@ data class AiSearchUiState(
             val email = _googleAccountEmail.value
             val isDriveActive = _isDriveConnected.value && !email.isNullOrBlank()
             val result = if (!isDriveActive) {
-                repository.deleteById(receipt.id)
-                com.example.data.PermanentDeleteResult.Success
+                try {
+                    repository.permanentlyDeleteLocal(database, receipt)
+                    com.example.data.PermanentDeleteResult.Success
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    com.example.data.PermanentDeleteResult.Error("Beleg konnte nicht gelöscht werden. Bitte Papierkorb erneut öffnen.")
+                }
             } else {
                 try {
                     val token = getValidToken(email!!)
@@ -5546,7 +5526,9 @@ data class AiSearchUiState(
                         is com.example.data.DriveInitializationResult.SuccessLoadedExisting -> initResult.config
                         is com.example.data.DriveInitializationResult.Failure -> null
                     }
-                    drivePersistenceRepository.permanentlyDeleteReceipt(token, config, receipt)
+                    drivePersistenceRepository.permanentlyDeleteReceipt(token, config, receipt) {
+                        repository.permanentlyDeleteLocal(database, receipt)
+                    }
                 } catch (e: Exception) {
                     DiagnosticLog.e("ReceiptViewModel", "Error permanently deleting receipt with sync")
                     com.example.data.PermanentDeleteResult.Error("Permanentes Löschen fehlgeschlagen: ${e.message}")

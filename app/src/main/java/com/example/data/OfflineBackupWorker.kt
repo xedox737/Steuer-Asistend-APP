@@ -29,12 +29,31 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+
+// A scheduled WorkManager job can still finish within its ordinary execution window
+// when Android refuses promotion. Never restart a job that may have published a file.
+internal suspend fun promoteScheduledBackup(promote: suspend () -> Unit) {
+    try {
+        promote()
+    } catch (error: IllegalStateException) {
+        if (error is CancellationException || Build.VERSION.SDK_INT < 31 ||
+            error !is android.app.ForegroundServiceStartNotAllowedException) throw error
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+    }
+}
 
 /** Scheduled full backup; all business work is gated by the durable schedule and restore journal. */
 internal class OfflineBackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     private var lastProgress = ""
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (inputData.getBoolean(CloudArchivePlan.WORK, false)) {
+            return@withContext CloudArchivePlan.runDue(applicationContext, requireNotNull(inputData.getString("account")), runAttemptCount) {
+                promoteScheduledBackup { setForeground(foregroundInfo("Archiv wird geprüft und übertragen …", -1)) }
+                AppDatabase.getDatabase(applicationContext, databaseScope)
+            }
+        }
         val generation = inputData.getString(OfflineBackupWorkScheduler.KEY_GENERATION)
         val occurrence = inputData.getString(OfflineBackupWorkScheduler.KEY_OCCURRENCE)
         if (!validId(generation) || !validId(occurrence)) return@withContext Result.failure()
@@ -42,7 +61,9 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
         val runner = OfflineBackupScheduledRunner(applicationContext, object : OfflineBackupScheduledRunner.Hooks {
             override suspend fun reconcile() = scheduler.reconcile()
             override suspend fun prepare(config: OfflineBackupScheduleStore.Config): OfflineBackupScheduledRunner.PreparedExport {
-                setForeground(foregroundInfo("Sicherung wird vorbereitet …", -1))
+                promoteScheduledBackup {
+                    setForeground(foregroundInfo("Sicherung wird vorbereitet …", -1))
+                }
                 val destination = OfflineBackupDestination(applicationContext, Uri.parse(requireNotNull(config.targetUri)))
                 // Checks persisted read/write grants and provider availability on every run.
                 destination.preflight()
@@ -102,18 +123,22 @@ internal class OfflineBackupWorker(context: Context, parameters: WorkerParameter
     private fun foregroundInfo(text: String, percent: Int): ForegroundInfo {
         channels()
         val notification = progressNotification(text, percent)
+        val notificationId = if (inputData.getBoolean(CloudArchivePlan.WORK, false)) 1210 else PROGRESS_ID
         // Android 14+ requires a declared dataSync type for backup/restore foreground work.
         // https://developer.android.com/about/versions/14/changes/fgs-types-required#data-sync
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(PROGRESS_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else ForegroundInfo(PROGRESS_ID, notification)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(notificationId, notification)
     }
 
     private fun progressNotification(text: String, percent: Int): Notification =
         NotificationCompat.Builder(applicationContext, PROGRESS_CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle("Lokale Vollsicherung")
+            .setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(if (inputData.getBoolean(CloudArchivePlan.WORK, false)) "Google Drive" else "Lokale Vollsicherung")
             .setContentText(text).setContentIntent(openApp()).setOngoing(true).setOnlyAlertOnce(true)
             .setProgress(100, percent.coerceAtLeast(0), percent < 0)
-            .addAction(0, "Abbrechen", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)).build()
+            .apply {
+                if (!inputData.getBoolean(CloudArchivePlan.WORK, false))
+                    addAction(0, "Abbrechen", WorkManager.getInstance(applicationContext).createCancelPendingIntent(id))
+            }.build()
 
     private fun updateProgress(text: String, completed: Int, total: Int) {
         val percent = if (total > 0) ((completed.coerceIn(0, total).toLong() * 100) / total).toInt() else -1

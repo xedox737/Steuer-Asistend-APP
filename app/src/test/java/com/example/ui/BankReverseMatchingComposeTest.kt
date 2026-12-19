@@ -134,9 +134,9 @@ class BankReverseMatchingComposeTest {
             ui.onAllNodes(hasText(firstRanked.counterparty) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
         }
         val pickerList = ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
-        pickerList.performScrollToNode(hasText(firstRanked.counterparty))
+        pickerList.performScrollToIndex(0)
         ui.onNode(hasText(firstRanked.counterparty) and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        pickerList.performScrollToNode(hasText(lastRanked.counterparty))
+        pickerList.performScrollToIndex(expectedPicker.lastIndex)
         ui.onNode(hasText(lastRanked.counterparty) and hasAnyAncestor(isDialog())).assertIsDisplayed()
         assertEquals("Search/recomposition must not repeat reverse matching", 31, guardedTransactions.matchingIterations.get())
         ui.onNode(hasText("Schließen") and hasAnyAncestor(isDialog())).performClick()

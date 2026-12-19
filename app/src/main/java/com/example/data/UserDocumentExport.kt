@@ -93,12 +93,40 @@ internal class UserDocumentExport(private val context: Context, private val data
                 zip.closeEntry()
             }
             OfflineBackupCoordinator.shared.completeCapture(capture)
-            val resolver = context.contentResolver
-            val written = requireNotNull(resolver.openOutputStream(target, "wt")).use { out -> export.inputStream().use { digestCopy(it, out) } }
-            val saved = requireNotNull(resolver.openInputStream(target)).use { digestCopy(it, null) }
-            require(saved == written) { "Die gespeicherte Exportdatei ist unvollständig." }
+            publish(target, export)
             entries.size
         } finally { export.delete() }
+    }
+
+    suspend fun writePdf(target: Uri, id: Int, expectedId: String) = withContext(Dispatchers.IO) {
+        val capture = OfflineBackupCoordinator.shared.beginCapture()
+        val (receipt, docs) = database.withTransaction {
+            val row = requireNotNull(database.receiptDao().getReceiptById(id))
+            require(row.internalId == expectedId && row.deletionStatus in setOf("ACTIVE", "RESTORED"))
+            if (expectedId.isBlank()) row.copy(internalId = "local-row-$id") to emptyList()
+            else {
+                require(database.receiptDao().getRowsByInternalId(expectedId).size == 1)
+                row to database.managedDocumentDao().getAll().filter { it.receiptInternalId == expectedId }
+            }
+        }
+        val parts = DatevOriginalAttachmentPolicy.resolveAll(receipt, docs)
+        require(parts.isNotEmpty()) { "Original fehlt oder ist nicht eindeutig lesbar." }
+        val staging = File(context.filesDir, "offline-backup-staging")
+        require(staging.isDirectory || staging.mkdirs())
+        val export = File.createTempFile("receipt-pdf-", ".tmp", staging)
+        try {
+            export.outputStream().use { writeReceiptPdf(parts, it) }
+            require(export.length() > 0)
+            OfflineBackupCoordinator.shared.completeCapture(capture)
+            publish(target, export)
+        } finally { export.delete() }
+    }
+
+    private suspend fun publish(target: Uri, export: File) {
+        val resolver = context.contentResolver
+        val written = requireNotNull(resolver.openOutputStream(target, "wt")).use { out -> export.inputStream().use { digestCopy(it, out) } }
+        val saved = requireNotNull(resolver.openInputStream(target)).use { digestCopy(it, null) }
+        require(saved == written) { "Die gespeicherte Exportdatei ist unvollständig." }
     }
 
     private suspend fun digestCopy(input: InputStream, output: OutputStream?): Pair<Long, String> {

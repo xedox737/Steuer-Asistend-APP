@@ -5,17 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import com.example.ui.RestoreStatusScreen
+import com.example.ui.RestoreStatusDialog
+import com.example.ui.LocalFreezeDashboard
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -48,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val restoreGuardPending by OfflineBackupCoordinator.shared.restorePending.collectAsStateWithLifecycle()
         var recoveryFailed by remember { mutableStateOf(false) }
         var recoveryAttempt by remember { mutableStateOf(0) }
+        var backdrop by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
         if (restorePending || restoreGuardPending) {
           LaunchedEffect(recoveryAttempt) {
             recoveryFailed = false
@@ -57,17 +52,7 @@ class MainActivity : ComponentActivity() {
             } catch (error: CancellationException) { throw error }
             catch (_: Exception) { recoveryFailed = true }
           }
-          Surface(Modifier.fillMaxSize().testTag("offline_restore_startup_blocked")) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text("Wiederherstellung noch nicht abgeschlossen", style = MaterialTheme.typography.titleLarge)
-              if (recoveryFailed) {
-                Text("Der Bestand bleibt geschützt. Die Wiederherstellung konnte nicht abgeschlossen werden. Bitte versuche es erneut.")
-                Button(onClick = { recoveryAttempt++ }, modifier = Modifier.testTag("offline_restore_retry")) { Text("Erneut versuchen") }
-              } else {
-                Text("Der aktuelle Bestand bleibt geschützt. Die Wiederherstellung wird geprüft und abgeschlossen.")
-              }
-            }
-          }
+          RestoreStatusScreen(failed = recoveryFailed, backdrop = backdrop, retry = { recoveryAttempt++ })
         } else {
         LaunchedEffect(Unit) { OfflineBackupScheduleReceiver.reconcile(applicationContext) }
         val viewModel: ReceiptViewModel = viewModel()
@@ -122,7 +107,25 @@ class MainActivity : ComponentActivity() {
           viewModel.setScreen(previousScreen)
         }
 
-        ReceiptAppUi(viewModel = viewModel)
+        val host = LocalView.current
+        val notice by viewModel.restoreNotice.collectAsStateWithLifecycle()
+        CompositionLocalProvider(LocalFreezeDashboard provides {
+          backdrop = runCatching {
+            val scale = minOf(1f, 960f / maxOf(host.width, host.height))
+            android.graphics.Bitmap.createBitmap((host.width * scale).toInt(), (host.height * scale).toInt(),
+              android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+              host.draw(android.graphics.Canvas(bitmap).apply { scale(scale, scale) })
+            }
+          }.getOrNull()
+        }) {
+          ReceiptAppUi(viewModel = viewModel)
+        }
+        notice?.let { result ->
+          RestoreStatusDialog(result, close = {
+            backdrop = null
+            viewModel.restoreNotice.value = null
+          })
+        }
         }
       }
     }

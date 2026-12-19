@@ -20,7 +20,7 @@ internal object OfflineRestoreLivePreferences {
                 OfflineRestoreDatabaseVerifier.verify(context, entry)
                 val plan = OfflineRestoreImportedFiles.verifyInstalled(context, token, entry)
                 OfflineBackupRoomProbe.prepare(context, archive.contents, archive.generation).use { probe ->
-                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false) == plan)
+                    require(OfflineRestoreFilePlan.prepare(context, entry.operationId, probe.manifest, requireUnused = false, reusedPaths = plan.reusedPaths) == plan)
                     // An existing Drive connection must never start syncing restored data automatically.
                     val values = probe.preferences
                     values.getJSONObject("appSettingPrefs").put("auto_backup", JSONObject().put("type", "boolean").put("value", false))

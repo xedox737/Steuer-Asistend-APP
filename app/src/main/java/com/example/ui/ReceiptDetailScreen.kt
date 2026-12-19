@@ -52,6 +52,27 @@ import com.example.data.BankTransaction
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+@Composable
+private fun rememberReceiptPdfSave(receipt: Receipt, viewModel: ReceiptViewModel, report: (String) -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    var pending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        val selected = pending
+        pending = null
+        if (uri != null && selected == "${receipt.id}:${receipt.internalId}") scope.launch {
+            try {
+                viewModel.saveReceiptPdf(uri, receipt.id, receipt.internalId)
+                report("Beleg als PDF gespeichert.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { report("PDF konnte nicht gespeichert werden. Bitte Originale und Speicherort prüfen.") }
+        }
+    }
+    return {
+        pending = "${receipt.id}:${receipt.internalId}"
+        save.launch(com.example.data.UserDocumentExport.receiptPath(receipt, 0, 1, "pdf").substringAfterLast('/'))
+    }
+}
+
 /** The only receipt detail entry point. Editor and additional data live on this page. */
 @Composable
 fun ReceiptDetailDialog(receipt: Receipt, viewModel: ReceiptViewModel, onDismiss: () -> Unit) {
@@ -77,21 +98,9 @@ fun ReceiptDetailDialog(receipt: Receipt, viewModel: ReceiptViewModel, onDismiss
     var delete by remember { mutableStateOf(false) }
     var deletionRequested by remember { mutableStateOf(false) }
     var pendingRepair by remember { mutableStateOf<Pair<File, FileValidationResult>?>(null) }
-    var exportPath by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val source = exportPath
-        if (uri != null && source != null) scope.launch {
-            message = withContext(Dispatchers.IO) {
-                runCatching {
-                    File(source).inputStream().use { input ->
-                        requireNotNull(context.contentResolver.openOutputStream(uri)).use { input.copyTo(it) }
-                    }
-                }.fold({ "Beleg gespeichert." }, { "Speichern fehlgeschlagen: ${it.localizedMessage}" })
-            }
-        }
-    }
+    val savePdf = rememberReceiptPdfSave(current, viewModel) { message = it }
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -158,7 +167,7 @@ fun ReceiptDetailDialog(receipt: Receipt, viewModel: ReceiptViewModel, onDismiss
                 }.onFailure { message = "Teilen nicht möglich: ${it.localizedMessage}" }
             },
             onFullScreen = { fullScreen = true },
-            onDownload = { exportPath = path; save.launch(path?.let { File(it).name } ?: "Beleg") },
+            onDownload = savePdf,
             onReplace = { replace.launch(arrayOf("image/*", "application/pdf")) },
             onDelete = { delete = true },
             onUnlink = { link, transaction -> viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) },
@@ -210,24 +219,12 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
     var delete by remember { mutableStateOf(false) }
     var deletionRequested by remember { mutableStateOf(false) }
     var pendingRepair by remember { mutableStateOf<Pair<File, FileValidationResult>?>(null) }
-    var exportPath by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     BackHandler(enabled = !editing) { onBack() }
 
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val source = exportPath
-        if (uri != null && source != null) scope.launch {
-            message = withContext(Dispatchers.IO) {
-                runCatching {
-                    File(source).inputStream().use { input ->
-                        requireNotNull(context.contentResolver.openOutputStream(uri)).use { input.copyTo(it) }
-                    }
-                }.fold({ "Beleg gespeichert." }, { "Speichern fehlgeschlagen: ${it.localizedMessage}" })
-            }
-        }
-    }
+    val savePdf = rememberReceiptPdfSave(current, viewModel) { message = it }
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -286,7 +283,7 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
             }.onFailure { message = "Teilen nicht möglich: ${it.localizedMessage}" }
         },
         onFullScreen = { fullScreen = true },
-        onDownload = { exportPath = path; save.launch(path?.let { File(it).name } ?: "Beleg") },
+        onDownload = savePdf,
         onReplace = { replace.launch(arrayOf("image/*", "application/pdf")) },
         onDelete = { delete = true },
         onUnlink = { link, transaction -> viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) },
@@ -515,7 +512,7 @@ internal fun ReceiptDetailLayout(
                     TextButton(onClick = { onFileChange(fileIndex + 1) }, enabled = fileIndex < fileCount - 1) { Text("Weiter") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReceiptDetailAction("Herunterladen", Icons.Default.Download, Modifier.weight(1f), enabled = bitmap != null, onClick = onDownload)
+                    ReceiptDetailAction("Als PDF speichern", Icons.Default.PictureAsPdf, Modifier.weight(1f), enabled = bitmap != null, onClick = onDownload)
                     ReceiptDetailAction("Beleg ersetzen", Icons.Default.Refresh, Modifier.weight(1f), onClick = onReplace)
                 }
                 message?.let { Text(it, fontSize = 12.sp) }

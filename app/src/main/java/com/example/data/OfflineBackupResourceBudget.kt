@@ -109,7 +109,7 @@ internal object OfflineBackupResourceBudget {
     internal fun checkRestore(context: Context, archive: OfflineBackupRestoreInspector.Prepared,
         rollback: OfflineRestoreRollbackBundle.Prepared, plan: OfflineRestoreFilePlan.Plan): Long {
         val needed = estimateRestore(archive.contents.parts.getValue("metadata.json").bytes,
-            rollback.database.size, plan.items.map { it.payload.size }, rollback.ownedFiles.versions.map { it.bytes })
+            rollback.database.size, plan.installed.map { it.payload.size }, rollback.ownedFiles.versions.map { it.bytes })
         // Charging the whole estimate to each directory also handles distinct filesystems
         // conservatively, without assuming that Android's private directories share a mount.
         val directories = listOf(context.filesDir, context.cacheDir, context.noBackupFilesDir,

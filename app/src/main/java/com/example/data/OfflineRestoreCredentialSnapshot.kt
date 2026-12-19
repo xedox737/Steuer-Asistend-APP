@@ -52,7 +52,7 @@ internal object OfflineRestoreCredentialSnapshot {
                         writer.endObject().endObject()
                     }
                     val bytes = buffer.toByteArray(); require(bytes.size in 1..MAX_BYTES)
-                    val directory = File(context.noBackupFilesDir, "offline-backup-state")
+                    val directory = restoreStateDirectory(context)
                     if (!directory.isDirectory && !directory.mkdirs()) invalid()
                     val available = directory.usableSpace; val required = bytes.size + OfflineBackupResourceBudget.RESERVE_BYTES
                     if (available < required) throw OfflineBackupValidationException("Zu wenig privater Speicher für den Schlüssel-Rückfallstand: benötigt $required Byte, verfügbar $available Byte.")
@@ -80,7 +80,7 @@ internal object OfflineRestoreCredentialSnapshot {
     suspend fun verify(context: Context, id: String, expectedBytes: Long, expectedSha256: String): Checked = withContext(Dispatchers.IO) {
         try {
             require(UUID.fromString(id).toString() == id && expectedBytes in 1..MAX_BYTES.toLong() && hashPattern.matches(expectedSha256))
-            val file = File(context.noBackupFilesDir, "offline-backup-state/rollback-$id.credentials.json")
+            val file = File(restoreStateDirectory(context), "rollback-$id.credentials.json")
             require(file.absoluteFile == file.canonicalFile && file.isFile && file.length() == expectedBytes)
             val output = ByteArrayOutputStream()
             FileInputStream(file).use { input -> val chunk = ByteArray(1024); while (true) {

@@ -29,6 +29,8 @@ import java.util.WeakHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
+internal class BackupCaptureBusy(message: String) : OfflineBackupValidationException(message)
+
 /**
  * Optimistic capture boundary. Not yet used by the exporter: preference, file and logical
  * operation writers must also be connected before this can prove a complete snapshot.
@@ -219,7 +221,7 @@ internal class OfflineBackupCoordinator {
         if (mutableRestorePending.value) throw OfflineBackupValidationException("Die Wiederherstellung ist noch nicht abgeschlossen. Sicherungen bleiben gesperrt.")
         if (maintenance != null) throw OfflineBackupValidationException("Während der Wiederherstellung ist keine Sicherung möglich.")
         blockedReason?.let { throw OfflineBackupValidationException(it) }
-        if (activeWriters != 0L) throw OfflineBackupValidationException("Daten werden gerade geändert. Bitte die Sicherung später erneut starten.")
+        if (activeWriters != 0L) throw BackupCaptureBusy("Daten werden gerade geändert. Bitte die Sicherung später erneut starten.")
         Capture(this, generation)
     }
 
@@ -228,9 +230,15 @@ internal class OfflineBackupCoordinator {
         if (mutableRestorePending.value) throw OfflineBackupValidationException("Die Wiederherstellung ist noch nicht abgeschlossen. Sicherungen bleiben gesperrt.")
         if (maintenance != null) throw OfflineBackupValidationException("Während der Wiederherstellung ist keine Sicherung möglich.")
         blockedReason?.let { throw OfflineBackupValidationException(it) }
-        if (capture.owner !== this || activeWriters != 0L || capture.generation != generation) {
-            throw OfflineBackupValidationException("Daten wurden während der Erfassung geändert. Die Sicherung wurde abgebrochen.")
+        if (capture.owner !== this) throw OfflineBackupValidationException("Ungültige Sicherungserfassung.")
+        if (activeWriters != 0L || capture.generation != generation) {
+            throw BackupCaptureBusy("Daten wurden während der Erfassung geändert. Die Sicherung wurde abgebrochen.")
         }
+    }
+
+    internal fun beginCleanup(capture: Capture): Maintenance = synchronized(monitor) {
+        completeCapture(capture)
+        beginMaintenance()
     }
 
     // Room 2.7.0 Builder.openHelperFactory retains its Framework default delegate.

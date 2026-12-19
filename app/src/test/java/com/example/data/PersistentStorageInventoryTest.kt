@@ -29,6 +29,8 @@ class PersistentStorageInventoryTest {
     @Test fun persistentFileRootsAndDataStoreOwnersRequireExplicitClassification() {
         val classifiedRoots = setOf("filesDir/managed_documents", "filesDir/property-images", "filesDir/offline-originals",
             "filesDir/restored_receipts", "filesDir/receipt_documents", "filesDir/receipt_page_", "filesDir/offline-backup-staging",
+            // Device-only Drive schedule and status per account. Restore must never enable uploads.
+            "noBackupFilesDir/cloud-",
             "noBackupFilesDir/drive-pending-writes", "noBackupFilesDir/offline-backup-keys", "noBackupFilesDir/offline-backup-state")
         // No current producer opens this legacy directory; existing referenced bytes remain backup data.
         val retiredProducerRoots = setOf("filesDir/restored_receipts")

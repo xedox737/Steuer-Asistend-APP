@@ -968,13 +968,16 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
     ) {
         if (page != null) {
-            item { TextButton(onClick = { page = null }) {
+            if (page != "backup") item { TextButton(onClick = { page = null }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
                 Text("Zurück zu Mehr")
             } }
             if (page == "backup") {
-                item { OfflineBackupCard(viewModel) }
-                item { GoogleDriveSyncCard(viewModel) }
+                item {
+                    val scope = rememberCoroutineScope()
+                    OfflineBackupCard(viewModel, onExit = { page = null },
+                        onPageChanged = { scope.launch { pageListState.scrollToItem(0) } })
+                }
             }
             if (page == "rules") {
                 item { Ui2Section("Regeln") {

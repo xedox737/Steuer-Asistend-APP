@@ -41,7 +41,7 @@ internal object OfflineRestoreOwnedFilesRollback {
                             require(!destination.exists() || destination.isFile)
                         }
                     }
-                    val parent = File(context.noBackupFilesDir, "offline-backup-state")
+                    val parent = restoreStateDirectory(context)
                     val directory = File(parent, "rollback-files-work-${UUID.randomUUID()}")
                     require(directory.absoluteFile == directory.canonicalFile && directory.mkdir())
                     work = directory

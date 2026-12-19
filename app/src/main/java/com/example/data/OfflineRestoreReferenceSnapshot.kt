@@ -39,7 +39,7 @@ internal object OfflineRestoreReferenceSnapshot {
                 require(UUID.fromString(id).toString() == id && ownedFiles.id == id)
                 token.suspending {
                     val cancellation = currentCoroutineContext()
-                    val parent = File(context.noBackupFilesDir, "offline-backup-state")
+                    val parent = restoreStateDirectory(context)
                     val expectedOwned = File(parent, "rollback-$id.files")
                     require(expectedOwned.canonicalFile == ownedFiles.directory.canonicalFile && expectedOwned.isDirectory)
                     val ownManifest = File(expectedOwned, "manifest.json")

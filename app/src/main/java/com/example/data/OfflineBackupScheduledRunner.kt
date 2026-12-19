@@ -65,8 +65,9 @@ internal class OfflineBackupScheduledRunner(private val context: Context, privat
                     withContext(NonCancellable) {
                         val failure = when (error) {
                             is OfflineBackupTargetUnavailable, is SecurityException -> OfflineBackupHistory.Failure.UNAVAILABLE
+                            is BackupCapacityFailure -> OfflineBackupHistory.Failure.CAPACITY
                             is OfflineBackupValidationException -> OfflineBackupHistory.Failure.VALIDATION
-                            else -> OfflineBackupHistory.Failure.UNKNOWN
+                            else -> if (retryReconciliation) OfflineBackupHistory.Failure.SCHEDULE else OfflineBackupHistory.Failure.PREPARATION
                         }
                         recordPreparationFailure(occurrenceId, OfflineBackupHistory.Outcome.FAILED, failure)
                     }

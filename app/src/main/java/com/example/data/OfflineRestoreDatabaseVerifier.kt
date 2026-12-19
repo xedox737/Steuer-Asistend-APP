@@ -35,7 +35,7 @@ internal object OfflineRestoreDatabaseVerifier {
             val files = OfflineRestoreFileManifestVerifier.verify(context, journal)
             val preferences = OfflineRestorePreferenceVerifier.verify(context, journal)
             val index = files.index; require(preferences.index == index)
-            val parent = File(context.noBackupFilesDir, "offline-backup-state")
+            val parent = restoreStateDirectory(context)
             require(index.databaseBytes > 0 && index.databaseBytes <= (Long.MAX_VALUE - WORKSPACE) / 2)
             val needed = index.databaseBytes * 2 + WORKSPACE; val available = parent.usableSpace
             if (available < needed) invalid("Zu wenig privater Speicher für die Rückfallprüfung: benötigt $needed Byte, verfügbar $available Byte.")

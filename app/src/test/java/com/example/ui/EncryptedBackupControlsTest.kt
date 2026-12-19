@@ -1,10 +1,10 @@
 package com.example.ui
 
+
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +25,33 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
 class EncryptedBackupControlsTest {
+    @Test fun localAndDriveShareTheClockAndKeepSeparateOptions() {
+        var drive by mutableStateOf(false)
+        state = state.copy(generationId = "test", folderReady = true, folderLabel = "Immosicherung")
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                BackupScheduleControls(state, false, if (drive) com.example.data.CloudArchivePlan.State() else null) { _, _, _ ->
+                    error("Dismissing a schedule must not save it")
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Lokaler Zeitplan").assertIsDisplayed()
+        ui.onNodeWithText("Erinnerung einstellen").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("Lokaler-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.runOnIdle { drive = true }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Drive-Zeitplan").assertIsDisplayed()
+        ui.onNodeWithText("Erinnerung einstellen").assertDoesNotExist()
+        ui.onNodeWithText("Wöchentlich").performClick()
+        ui.onNodeWithText("Montag").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("Drive-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+    }
+
     @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
     private var state by mutableStateOf(OfflineBackupController.State(loaded = true))
@@ -34,11 +61,14 @@ class EncryptedBackupControlsTest {
     private var cancelCalls = 0
 
     private fun show() = ui.setContent {
-        MaterialTheme {
+        com.example.ui.theme.MyApplicationTheme {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 EncryptedBackupControls(state, onFolder = { folderCalls++ },
-                    onConfigure = { password, confirmation, change -> configured = Triple(password, confirmation, change) },
+                    onPassword = {},
                     onSave = { saveCalls++ }, onCancel = { cancelCalls++ }, onReload = {})
+                BackupPreferences(state, false, { folderCalls++ }) { password, confirmation, change ->
+                    configured = Triple(password, confirmation, change)
+                }
             }
         }
     }
@@ -59,10 +89,14 @@ class EncryptedBackupControlsTest {
 
     @Test fun setupRequiresMatchingPasswordAndTransfersOnlyConfirmedInput() {
         show()
-        node("export").assertIsNotEnabled()
+        node("export").assertDoesNotExist()
+        ui.onNodeWithTag("backup_setup").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(1, folderCalls) }
         node("include_credentials").assertDoesNotExist()
         openPasswordDialog()
         ui.onNodeWithText("Ohne dieses Passwort ist eine Wiederherstellung nicht möglich. Bitte außerhalb der App sicher aufbewahren.").assertExists()
+        ui.waitForIdle()
+        ui.runOnUiThread { captureBackupDialog("10-Passwort") }
         node("password").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         node("password_confirmation").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         node("password").performTextInput("a long recovery password")
@@ -83,7 +117,7 @@ class EncryptedBackupControlsTest {
     @Test fun configuredControlsRouteActionsAndCredentialOptIn() {
         state = state.copy(generationId = "generation", folderReady = true, folderLabel = "Sicherungen")
         show()
-        node("folder").performClick()
+        node("folder").performScrollTo().performClick()
         node("include_credentials").assertDoesNotExist()
         node("export").performScrollTo().performClick()
         ui.runOnIdle { assertEquals(1, folderCalls); assertEquals(1, saveCalls) }
@@ -96,6 +130,14 @@ class EncryptedBackupControlsTest {
             assertTrue(requireNotNull(configured).third)
             configured!!.first.fill('\u0000'); configured!!.second.fill('\u0000')
         }
+    }
+
+    @Test fun restoreFailureIdentifiesOperationWithoutExposingTechnicalDetails() {
+        state = state.copy(operationFailed = true, failedOperation = OfflineBackupController.Operation.RESTORING,
+            status = "private/archive/path")
+        show()
+        ui.onNodeWithText("Wiederherstellung nicht abgeschlossen").assertExists()
+        ui.onNodeWithText("private/archive/path").assertDoesNotExist()
     }
 
     @Test fun busyStateBlocksChangesAndOffersCancellation() {
@@ -133,15 +175,108 @@ class EncryptedBackupControlsTest {
         val restore = OfflineBackupHistory.Event(id(), OfflineBackupHistory.Kind.RESTORE, OfflineBackupHistory.Outcome.ROLLED_BACK, 1_700_000_002_000)
         state = state.copy(history = OfflineBackupHistory.History(listOf(success, failed, restore), failed, success, null, restore),
             lastSuccessTargetLabel = "Sicherung.immopilot")
-        show()
-        node("history_success").assertTextContains("Letzte geprüfte Vollsicherung", substring = true)
+        ui.setContent { com.example.ui.theme.MyApplicationTheme { Column { BackupHistorySummary(state) } } }
+        node("history_success").assertTextContains("Letzte erfolgreiche Vollsicherung", substring = true)
         node("history_attempt").assertTextContains("fehlgeschlagen: Speicher- oder Schreibfehler", substring = true)
         node("history_restore").assertTextContains("zurückgesetzt", substring = true)
         ui.onNodeWithText("Ziel: Sicherung.immopilot", substring = true).assertExists()
-        ui.runOnIdle { state = state.copy(lastSuccessTargetLabel = null) }
+        ui.runOnIdle {
+            val busy = failed.copy(origin = OfflineBackupHistory.Origin.AUTOMATIC, failure = OfflineBackupHistory.Failure.BUSY)
+            state = state.copy(lastSuccessTargetLabel = null, history = state.history!!.copy(lastAttempt = busy))
+        }
+        node("history_attempt").assertTextContains("Automatische Vollsicherung", substring = true)
+        node("history_attempt").assertTextContains("Daten geändert", substring = true)
         ui.onNodeWithText("Ziel: Zielname nicht verfügbar", substring = true).assertExists()
         ui.runOnIdle { state = state.copy(history = null, historyProblem = "Verlauf nicht verfügbar") }
         node("history_error").assertTextEquals("Verlauf nicht verfügbar")
         node("history_success").assertDoesNotExist()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w320dp-h720dp-320dpi")
+class NarrowBackupScheduleTest {
+    @Test fun scheduleEntryAndCadenceAreSavedTogether() {
+        var saved: com.example.data.OfflineBackupSchedule.Rule? = null
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test",
+                    folderReady = true, folderLabel = "Immosicherung"), false) { _, rule, _ ->
+                    saved = rule
+                    kotlinx.coroutines.Job()
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.onNodeWithText("Täglich").assertIsSelected()
+        ui.onNodeWithText("Monatlich").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Am 1. jedes Monats").assertExists()
+        ui.onNodeWithText("Wöchentlich").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Wochentag").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Freitag").performClick()
+        ui.onNodeWithContentDescription("Uhrzeit eingeben").assertIsDisplayed().performClick()
+        ui.onNodeWithTag("schedule_time").performTextReplacement("24:00")
+        ui.onNodeWithText("Zeitplan speichern").assertIsNotEnabled()
+        ui.onNodeWithTag("schedule_time").performTextReplacement("02:40")
+        ui.onNodeWithContentDescription("Uhr anzeigen").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Zeitplan speichern").performClick()
+        ui.runOnIdle {
+            assertEquals(java.time.LocalTime.of(2, 40), saved?.time)
+            assertEquals(java.time.DayOfWeek.FRIDAY, saved?.day)
+            assertEquals(com.example.data.OfflineBackupSchedule.Cadence.WEEKLY, saved?.cadence)
+        }
+    }
+
+    @get:Rule(order = 0) val isolation = IsolatedAndroidApplicationRule()
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun delayedCloudStartAndAndroidSettingsAtNarrowWidth() {
+        assertNull(startDelayLabel(1L, 59000L))
+        assertTrue(backgroundHint(true, true, true)!!.contains("Hintergrundaktivität"))
+        assertTrue(backgroundHint(false, true, true)!!.contains("Energiesparmodus"))
+        assertTrue(backgroundHint(false, false, true)!!.contains("Akkuoptimierung"))
+        assertNull(backgroundHint(false, false, false))
+        val due = 1700000000000L
+        val cloud = com.example.data.CloudArchivePlan.State(
+            rule = com.example.data.OfflineBackupSchedule.Rule(com.example.data.OfflineBackupSchedule.Cadence.DAILY,
+                java.time.LocalTime.of(17, 15), null, java.time.ZoneId.systemDefault()),
+            due = due + 86400000L, lastDue = due, lastStart = due + 247 * 60000L)
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test"), false, cloud) { _, _, _ -> null }
+                }
+            }
+        }
+        ui.onNodeWithText("Start um 4 Std. 7 Min. verzögert").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Android-Einstellungen öffnen").performScrollTo().performClick()
+        val intent = org.robolectric.Shadows.shadowOf(ui.activity.application).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
+        assertEquals("package:" + ui.activity.packageName, intent.dataString)
+    }
+
+    @Test
+    fun scheduleAtLargeFontAndNarrowWidth() {
+        ui.setContent {
+            com.example.ui.theme.MyApplicationTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.4f)) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        BackupScheduleControls(OfflineBackupController.State(loaded = true, generationId = "test", folderReady = true, folderLabel = "Testordner"),
+                            blocked = false) { _, _, _ -> null }
+                    }
+                }
+            }
+        }
+        ui.onNode(isToggleable()).performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Zeitplan speichern").assertIsDisplayed()
+        ui.onNodeWithText("Abbrechen").assertIsDisplayed()
+        ui.onNodeWithText("Lokaler Zeitplan").assertIsDisplayed()
+        ui.onNodeWithText("Erinnerung einstellen").assertIsDisplayed()
+        ui.runOnUiThread { captureBackupDialog("11-Zeitplan") }
+        ui.onNodeWithText("Abbrechen").performClick()
+        ui.onNode(isToggleable()).assertIsOff()
     }
 }

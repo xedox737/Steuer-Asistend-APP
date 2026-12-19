@@ -28,7 +28,7 @@ internal object OfflineRestorePreferenceSnapshot {
                 require(UUID.fromString(id).toString() == id)
                 val cancellation = currentCoroutineContext()
                 token.writing {
-                    val directory = File(context.noBackupFilesDir, "offline-backup-state")
+                    val directory = restoreStateDirectory(context)
                     if (!directory.isDirectory && !directory.mkdirs()) invalid("Der private Rückfallbereich ist nicht verfügbar.")
                     val available = directory.usableSpace
                     val reserve = OfflineBackupResourceBudget.RESERVE_BYTES

@@ -168,11 +168,11 @@ class OfflineBackupControllerTest {
         assertEquals(success.backupId, verified.archiveId); assertEquals(success.bytes, verified.bytes)
         assertEquals(success.summary.files.toLong(), verified.fileCount)
         assertEquals(OfflineBackupHistory.Origin.MANUAL, verified.origin)
-        assertTrue(controller.state.value.status.orEmpty().contains("vollständig geprüft"))
+        assertTrue(controller.state.value.status.orEmpty().contains("Sicherung erfolgreich"))
         val previousBytes = backend.documents.getValue(success.uri).copyOf()
         backend.writeFails = true; await(controller.save())
         assertEquals(success, controller.state.value.lastPublished)
-        assertFalse(controller.state.value.status.orEmpty().contains("vollständig geprüft"))
+        assertFalse(controller.state.value.status.orEmpty().contains("Sicherung erfolgreich"))
         assertArrayEquals(previousBytes, backend.documents.getValue(success.uri))
         assertEquals("prior valid archive", backend.documents.getValue(backend.prior).toString(Charsets.UTF_8))
         assertFalse(controller.state.value.busy)
@@ -196,6 +196,25 @@ class OfflineBackupControllerTest {
         assertNull(OfflineBackupHistory(context).load().lastFullSuccess)
     }
 
+    @Test fun cloudArchiveUsesVerifiedEngineWithoutLocalFolderOrLocalSuccess() = runBlocking<Unit> {
+        configure()
+        val key = com.example.data.CloudArchivePlan.account("test@example.invalid")
+        val plan = com.example.data.CloudArchivePlan
+        assertFalse(controller.state.value.folderReady)
+        folders.granted += tree
+        await(controller.saveCloud(key) { OfflineBackupDestination(context, tree, backend) })
+        val result = requireNotNull(controller.state.value.lastDrivePublished)
+        assertTrue(result.bytes > 0)
+        assertEquals(result.bytes, plan.load(context, key).bytes)
+        assertNull(OfflineBackupSettings(context).load().targetUri)
+        assertNull(OfflineBackupHistory(context).load().lastFullSuccess)
+        await(controller.saveCloud(key) { null })
+        assertTrue(plan.load(context, key).failed)
+        assertEquals(result.bytes, plan.load(context, key).bytes)
+        assertEquals(0L, plan.load(context, plan.account("other@example.invalid")).success)
+        assertNull(OfflineBackupHistory(context).load().lastFullSuccess)
+    }
+
     @Test fun cancellingDriveCopyPreservesAlreadyVerifiedLocalBackup() = runBlocking<Unit> {
         configure()
         await(controller.selectFolder(tree))
@@ -216,7 +235,7 @@ class OfflineBackupControllerTest {
         val local = try {
             withTimeout(30_000) { uploadStarted.await() }
             val duringUpload = controller.state.value
-            assertTrue(duringUpload.status.orEmpty().contains("geprüft"))
+            assertTrue(duringUpload.status.orEmpty().contains("Sicherung erfolgreich"))
             requireNotNull(duringUpload.lastPublished)
         } finally {
             controller.cancel()
@@ -224,7 +243,7 @@ class OfflineBackupControllerTest {
         }
         val afterCancel = controller.state.value
         assertEquals(local, afterCancel.lastPublished)
-        assertTrue(afterCancel.status.orEmpty().contains("geprüft"))
+        assertTrue(afterCancel.status.orEmpty().contains("Sicherung erfolgreich"))
         assertTrue(afterCancel.driveStatus.orEmpty().contains("abgebrochen", ignoreCase = true))
         assertNull(afterCancel.lastDrivePublished)
         assertEquals(local.backupId, OfflineBackupHistory(context).load().lastFullSuccess?.archiveId)
