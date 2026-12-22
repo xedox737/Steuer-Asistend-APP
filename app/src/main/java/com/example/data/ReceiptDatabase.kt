@@ -178,6 +178,12 @@ interface ReceiptDao {
     @Query("SELECT * FROM receipts WHERE deletionStatus = 'ACTIVE' OR deletionStatus IS NULL OR deletionStatus = ''")
     suspend fun getAllReceiptsList(): List<Receipt>
 
+    // Two rows distinguish a unique active match from an ambiguous legacy ID.
+    @Query("""SELECT * FROM receipts WHERE internalId = :internalId
+        AND (deletionStatus = 'ACTIVE' OR deletionStatus IS NULL OR deletionStatus = '')
+        LIMIT 2""")
+    suspend fun getActiveCandidates(internalId: String): List<Receipt>
+
     @Query("SELECT * FROM receipts WHERE deletionStatus IN ('DELETED', 'DELETE_PENDING') ORDER BY datum DESC, uhrzeit DESC")
     fun getDeletedReceipts(): Flow<List<Receipt>>
 
@@ -265,6 +271,9 @@ interface LoanDao {
 
     @Query("SELECT * FROM loans ORDER BY aktiv DESC, id ASC")
     suspend fun getAllLoans(): List<Loan>
+
+    @Query("SELECT * FROM loans WHERE id = :id")
+    suspend fun getLoanById(id: Int): Loan?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLoan(loan: Loan): Long

@@ -53,6 +53,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
 import com.example.data.DriveAuthorizationRequired
+import com.example.data.validDriveWebToken
 import com.example.data.DriveConnectionFailure
 import com.example.data.FirestoreService
 
@@ -116,8 +117,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val database = AppDatabase.getDatabase(application, viewModelScope)
     private val renovationStore = com.example.data.RenovationReviewStore(application)
     val renovationReview = renovationStore.snapshot
-    private val _renovationError = MutableStateFlow<String?>(null)
-    val renovationError = _renovationError.asStateFlow()
+    private val renovations = RenovationController(database, renovationStore, viewModelScope, ::getWohneinheitenForProperty) {
+        File(getApplication<Application>().cacheDir, "reports")
+    }
+    val renovationError = renovations.error
     private val _receiptCreationPropertyId = MutableStateFlow<String?>(null)
     val receiptCreationPropertyId = _receiptCreationPropertyId.asStateFlow()
     init { viewModelScope.launch { renovationStore.refresh() } }
@@ -609,64 +612,16 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             com.example.data.RenovationReviewCalculator.calculate(property, currentReceipts, review, documents) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    fun clearRenovationError() { _renovationError.value = null }
+    fun clearRenovationError() = renovations.clearRenovationError()
 
-    fun saveRenovationMeasure(measure: com.example.data.RenovationMeasure, onSaved: () -> Unit = {}) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
-            try {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val property = requireNotNull(database.propertyDao().getPropertyByPropertyId(measure.propertyId)) { "Bitte eine gültige Immobilie wählen." }
-                    require(measure.unitId.isBlank() || getWohneinheitenForProperty(property).any { it.unitId == measure.unitId }) { "Die Einheit gehört nicht zur gewählten Immobilie." }
-                    val documents = database.managedDocumentDao().getAll().associateBy { it.documentId }
-                    val existingRefs = renovationReview.value.measures.firstOrNull { it.id == measure.id }?.evidence.orEmpty()
-                    require(measure.evidence.all { it in existingRefs || documents[it.documentId]?.propertyId == property.propertyId }) { "Ein Nachweis fehlt oder gehört zu einem anderen Objekt." }
-                    renovationStore.saveMeasure(measure)
-                }
-                _renovationError.value = null
-                onSaved()
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { _renovationError.value = e.message ?: "Die Maßnahme konnte nicht gespeichert werden." }
-        }
-    }
+    fun saveRenovationMeasure(measure: com.example.data.RenovationMeasure, onSaved: () -> Unit = {}) =
+        renovations.saveRenovationMeasure(measure, onSaved)
 
-    fun saveRenovationRelation(relation: com.example.data.RenovationReceiptRelation, onSaved: () -> Unit = {}) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
-            try {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val receipt = database.receiptDao().getAllReceiptsList().singleOrNull { it.internalId == relation.receiptInternalId }
-                    require(receipt?.propertyId == relation.propertyId) { "Beleg und Immobilie passen nicht zusammen. Bitte die Zuordnung erneut prüfen." }
-                    val measure = renovationReview.value.measures.firstOrNull { it.id == relation.renovationMeasureId }
-                    require(measure?.unitId.isNullOrBlank() || measure?.unitId == receipt?.unitId) { "Beleg und Maßnahme gehören zu unterschiedlichen Einheiten." }
-                    require(relation.confirmedNetAmount == null || relation.confirmedNetAmount <= kotlin.math.abs(receipt!!.bruttobetrag) + 0.01) { "Der Nettobetrag darf den Bruttobetrag nicht übersteigen." }
-                    renovationStore.saveRelation(relation)
-                }
-                _renovationError.value = null
-                onSaved()
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { _renovationError.value = e.message ?: "Die Belegzuordnung konnte nicht gespeichert werden." }
-        }
-    }
+    fun saveRenovationRelation(relation: com.example.data.RenovationReceiptRelation, onSaved: () -> Unit = {}) =
+        renovations.saveRenovationRelation(relation, onSaved)
 
-    fun exportRenovationReport(propertyId: String, onCreated: (File) -> Unit) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
-            try {
-                val file = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    renovationStore.refresh()
-                    val property = requireNotNull(database.propertyDao().getPropertyByPropertyId(propertyId)) { "Die Immobilie ist nicht verfügbar." }
-                    val summary = com.example.data.RenovationReviewCalculator.calculate(property,
-                        database.receiptDao().getAllReceiptsList(), renovationReview.value, database.managedDocumentDao().getAll())
-                    val lines = com.example.util.RenovationAdvisorReport.lines(summary,
-                        getWohneinheitenForProperty(property).associate { it.unitId to it.name }, database.managedDocumentDao().getAll())
-                    val folder = File(getApplication<Application>().cacheDir, "reports").apply { mkdirs() }
-                    File(folder, "Sanierungspruefung-${java.util.UUID.randomUUID()}.pdf").apply {
-                        writeBytes(com.example.util.PdfExporter.createRenovationReviewPdf(lines))
-                    }
-                }
-                onCreated(file)
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { _renovationError.value = e.message ?: "Der Bericht konnte nicht erstellt werden." }
-        }
-    }
+    fun exportRenovationReport(propertyId: String, onCreated: (File) -> Unit) =
+        renovations.exportRenovationReport(propertyId, onCreated)
 
     fun startReceiptForProperty(propertyId: String) {
         setScreen(AppScreen.ADD_RECEIPT)
@@ -2027,14 +1982,13 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private fun getValidToken(email: String): String {
         val session = driveSession.get()
         if (email != _googleAccountEmail.value) throw CancellationException("Drive account changed")
-        val manualToken = sharedPrefs.getString("access_token", null)
-        if (!manualToken.isNullOrEmpty()) {
-            val expiresAt = sharedPrefs.getLong("access_token_expires_at", Long.MAX_VALUE)
-            if (System.currentTimeMillis() >= expiresAt) {
-                val failure = DriveAuthorizationRequired()
-                handleDriveFailure(failure, session)
-                throw failure
-            }
+        val manualToken = try {
+            sharedPrefs.validDriveWebToken()
+        } catch (failure: DriveAuthorizationRequired) {
+            handleDriveFailure(failure, session)
+            throw failure
+        }
+        if (manualToken != null) {
             ensureDriveSession(session)
             return manualToken
         }
@@ -3178,7 +3132,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun confirmBankLoanAssignment(transactionId: String, loanId: Int, paymentType: String? = null) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             val transaction = database.bankDao().getTransaction(transactionId) ?: return@launch
-            val loan = database.loanDao().getAllLoans().firstOrNull { it.id == loanId } ?: return@launch
+            val loan = database.loanDao().getLoanById(loanId) ?: return@launch
             val account = database.bankDao().getAccount(transaction.accountId)
             val rules = database.bankLearningRuleDao().getAllRules()
             val history = database.bankDao().getAllTransactions()
@@ -4743,7 +4697,7 @@ data class AiSearchUiState(
             nk to other
         }
         if (document.documentType == com.example.data.ManagedDocumentType.DARLEHENSVERTRAG.name) {
-            val existing = document.loanId?.let { id -> database.loanDao().getAllLoans().firstOrNull { it.id == id } }
+            val existing = document.loanId?.let { id -> database.loanDao().getLoanById(id) }
             val loan = (existing ?: com.example.data.Loan(propertyId = document.propertyId)).copy(
                 bank = values["bank"] ?: existing?.bank.orEmpty(),
                 darlehensbetrag = number("darlehensbetrag") ?: existing?.darlehensbetrag ?: 0.0,

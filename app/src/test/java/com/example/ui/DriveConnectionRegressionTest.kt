@@ -252,6 +252,20 @@ class DriveConnectionRegressionTest {
         assertEquals(deadline, prefs.getLong("access_token_expires_at", -1))
         assertEquals(0, AuthShadow.calls.get()); assertAccountRetained(restarted)
     }
+    @Test fun restoredWebTokenWithoutDeadlineRequiresAuthorizationBeforeDriveAccess() {
+        prefs.edit().putString("connected_email", "synthetic@example.invalid")
+            .putBoolean("user_disconnected", false)
+            .putString("access_token", "synthetic-legacy")
+            .remove("access_token_expires_at").commit()
+        val vm = model()
+        awaitFailure(vm)
+        assertFalse(vm.isDriveConnected.value)
+        assertEquals(0, calls.get())
+        assertEquals(0, AuthShadow.calls.get())
+        assertEquals("synthetic@example.invalid", prefs.getString("connected_email", null))
+        assertTrue(prefs.getBoolean("drive_reauthorization_required", false))
+    }
+
     @Test fun expiredWebTokenRequiresAuthorizationBeforeAnyDriveAccess() {
         val vm = model(); vm.connectDrive("synthetic@example.invalid", "synthetic-expired", 0); awaitFailure(vm)
         assertFalse(vm.isDriveConnected.value); assertEquals(0, calls.get())

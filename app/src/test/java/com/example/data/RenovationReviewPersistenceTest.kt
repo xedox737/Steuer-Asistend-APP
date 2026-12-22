@@ -29,6 +29,31 @@ class RenovationReviewPersistenceTest {
     @After fun close() { db.close(); PersistentPreferenceInventory.stores.forEach { context.getSharedPreferences(it.name, 0).edit().clear().commit() } }
     private suspend fun populate() { store.saveMeasure(measure); store.saveRelation(relation) }
 
+    @Test fun controllerRejectsWrongScopeAndAmbiguousIdsWithoutReplacingExistingLink() = runTest {
+        store.saveMeasure(measure)
+        val receipt = Receipt(1, "Firma", "2026-01-01", "", 119.0, "", "", "", "",
+            internalId = relation.receiptInternalId, propertyId = "a", unitId = "a-unit")
+        var saved = 0
+        suspend fun assign() = kotlinx.coroutines.coroutineScope {
+            com.example.ui.RenovationController(db, store, this, { emptyList() }, { error("No export") })
+                .also { it.saveRenovationRelation(relation) { saved++ } }
+        }
+        db.receiptDao().insertReceipt(receipt.copy(propertyId = "other"))
+        assertNotNull(assign().error.value)
+        db.receiptDao().insertReceipt(receipt.copy(unitId = "other"))
+        assertNotNull(assign().error.value)
+        assertEquals(0, saved)
+        assertTrue(store.snapshot.value.relations.isEmpty())
+        db.receiptDao().insertReceipt(receipt)
+        assertNull(assign().error.value)
+        assertEquals(1, saved)
+        val before = store.snapshot.value.relations.single()
+        db.receiptDao().insertReceipt(receipt.copy(id = 2))
+        assertNotNull(assign().error.value)
+        assertEquals(1, saved)
+        assertEquals(before, store.snapshot.value.relations.single())
+    }
+
     @Test fun reloadPreservesIdNoteTaxStatusAdvisorMarkAndDocumentReference() = runTest {
         populate(); val reloaded = RenovationReviewStore(context); reloaded.refresh()
         val result = reloaded.snapshot.value
