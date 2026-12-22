@@ -131,9 +131,8 @@ internal object CloudArchivePlan {
             phase = Phase.SIGN_IN
             val email = requireNotNull(prefs.getString("connected_email", null))
             check(account(email) == key)
-            val token = prefs.getString("access_token", null)?.takeIf(String::isNotBlank)?.also {
-                check(System.currentTimeMillis() < prefs.getLong("access_token_expires_at", 0))
-            } ?: GoogleAuthUtil.getToken(context, email, "oauth2:https://www.googleapis.com/auth/drive.file")
+            val token = prefs.validDriveWebToken()
+                ?: GoogleAuthUtil.getToken(context, email, "oauth2:https://www.googleapis.com/auth/drive.file")
             check(connected())
             phase = Phase.FOLDER
             val folder = requireNotNull(GoogleDriveClient.findAppDataFolder(token))

@@ -53,6 +53,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
 import com.example.data.DriveAuthorizationRequired
+import com.example.data.validDriveWebToken
 import com.example.data.DriveConnectionFailure
 import com.example.data.FirestoreService
 
@@ -2027,14 +2028,13 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private fun getValidToken(email: String): String {
         val session = driveSession.get()
         if (email != _googleAccountEmail.value) throw CancellationException("Drive account changed")
-        val manualToken = sharedPrefs.getString("access_token", null)
-        if (!manualToken.isNullOrEmpty()) {
-            val expiresAt = sharedPrefs.getLong("access_token_expires_at", Long.MAX_VALUE)
-            if (System.currentTimeMillis() >= expiresAt) {
-                val failure = DriveAuthorizationRequired()
-                handleDriveFailure(failure, session)
-                throw failure
-            }
+        val manualToken = try {
+            sharedPrefs.validDriveWebToken()
+        } catch (failure: DriveAuthorizationRequired) {
+            handleDriveFailure(failure, session)
+            throw failure
+        }
+        if (manualToken != null) {
             ensureDriveSession(session)
             return manualToken
         }
