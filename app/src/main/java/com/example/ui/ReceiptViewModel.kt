@@ -634,7 +634,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             try {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val receipt = database.receiptDao().getAllReceiptsList().singleOrNull { it.internalId == relation.receiptInternalId }
+                    val receipt = database.receiptDao().getActiveCandidates(relation.receiptInternalId).singleOrNull()
                     require(receipt?.propertyId == relation.propertyId) { "Beleg und Immobilie passen nicht zusammen. Bitte die Zuordnung erneut prüfen." }
                     val measure = renovationReview.value.measures.firstOrNull { it.id == relation.renovationMeasureId }
                     require(measure?.unitId.isNullOrBlank() || measure?.unitId == receipt?.unitId) { "Beleg und Maßnahme gehören zu unterschiedlichen Einheiten." }
@@ -3178,7 +3178,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun confirmBankLoanAssignment(transactionId: String, loanId: Int, paymentType: String? = null) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             val transaction = database.bankDao().getTransaction(transactionId) ?: return@launch
-            val loan = database.loanDao().getAllLoans().firstOrNull { it.id == loanId } ?: return@launch
+            val loan = database.loanDao().getLoanById(loanId) ?: return@launch
             val account = database.bankDao().getAccount(transaction.accountId)
             val rules = database.bankLearningRuleDao().getAllRules()
             val history = database.bankDao().getAllTransactions()
@@ -4743,7 +4743,7 @@ data class AiSearchUiState(
             nk to other
         }
         if (document.documentType == com.example.data.ManagedDocumentType.DARLEHENSVERTRAG.name) {
-            val existing = document.loanId?.let { id -> database.loanDao().getAllLoans().firstOrNull { it.id == id } }
+            val existing = document.loanId?.let { id -> database.loanDao().getLoanById(id) }
             val loan = (existing ?: com.example.data.Loan(propertyId = document.propertyId)).copy(
                 bank = values["bank"] ?: existing?.bank.orEmpty(),
                 darlehensbetrag = number("darlehensbetrag") ?: existing?.darlehensbetrag ?: 0.0,
