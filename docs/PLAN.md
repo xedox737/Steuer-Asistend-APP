@@ -43,7 +43,10 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READINESS_ARCHITECTURE.md`.
 
 ## Offene Fragen
-- Schritt 1 ist offen: In der Cloud-Umgebung sind die Android-Pakete (dl.google.com, maven.google.com) gesperrt, die Prüfungen konnten nicht laufen.
+- Schritt 1 ist offen (Stand 24.12.2026): `dl.google.com` ist jetzt erreichbar. In der Cloud-Umgebung fehlen noch Gradle 9.3.1 (vorhanden: 8.14.3), Java 17 und das Android-SDK (Plattform `android-36.1`, Build-Tools, Platform-Tools). Java 21 ist vorhanden. Darf das installiert werden? Bis dahin sind `testDebugUnitTest`, `lintDebug`, `assembleDebug` und `assembleDebugAndroidTest` dort nicht gelaufen.
+  - Bereits geprüft auf `fc3400f`: `git diff --check` und 72 Python-Tests unter `.github/scripts/tests` bestanden. App-Code identisch mit `main` (`cc25402`).
+  - Ersatznachweis für `main` `cc25402`: GitHub-Lauf „Android CI“ 51181337001 grün (1898 Unit-Tests ohne Fehler und ohne Auslassung, Lint, Debug-APK, 79 Emulatortests). Für `umbau` selbst gibt es keinen CI-Lauf.
+  - Emulatortests gehen in der Cloud-Umgebung nicht (kein `/dev/kvm`), nur über GitHub Actions.
 
 ## Protokoll
 - 24.12.2026, Schritt 2: Screen-Übersicht in `docs/CODE_MAP.md`. Nur Dokumentation, `git diff --check`; keine Build-Prüfung.
