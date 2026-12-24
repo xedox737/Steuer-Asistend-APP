@@ -233,7 +233,7 @@ fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
         }
         // Noch nicht neu gestaltete Detailseiten behalten ihre bisherige Höchstbreite.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+            Box(Modifier.widthIn(max = if (section == PropertySection.UNITS) androidx.compose.ui.unit.Dp.Unspecified else 900.dp).fillMaxSize()) {
                 PropertyDetailHost(
                     viewModel, opened, section,
                     bankAssignments, bankLinks, bankTransactions,

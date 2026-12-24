@@ -45,7 +45,7 @@ internal fun propertyOccupancyLabel(units: List<WohneinheitStatus>): String {
     val count = if (units.size == 1) "1 Einheit" else "${units.size} Einheiten"
     val vacant = units.count { it.status == "Leerstand" }
     val renovating = units.count { it.status == "Renovierung" }
-    val other = units.count { it.status != "Vermietet" } - vacant - renovating
+    val other = units.count { !unitIsLet(it.status) } - vacant - renovating
     val open = listOfNotNull(
         "$vacant frei".takeIf { vacant > 0 },
         "$renovating in Renovierung".takeIf { renovating > 0 },

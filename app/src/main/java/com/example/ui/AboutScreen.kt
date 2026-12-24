@@ -8,13 +8,9 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 
 /** „Über ImmoPilot“ nach Vorlage: App-Angaben, Hinweise und Wege zu Einstellungen und Datensicherung. */
@@ -25,9 +21,9 @@ internal fun AboutImmoPilotScreen(onBack: () -> Unit, onOpenSettings: () -> Unit
         Ui2Card {
             Ui2ListRow("ImmoPilot App", subtitle = "Immobilien. Finanzen. Steuern.", icon = Icons.Outlined.Home)
             Ui2RowDivider()
-            AboutFact("Version", BuildConfig.VERSION_NAME)
+            Ui2FactRow("Version", BuildConfig.VERSION_NAME)
             Ui2RowDivider()
-            AboutFact("Datenhaltung", "Lokal-first · Cloud optional")
+            Ui2FactRow("Datenhaltung", "Lokal-first · Cloud optional")
         }
         Ui2Card {
             Ui2ListRow("Wichtiger Hinweis", icon = Icons.Outlined.Info, tone = Ui2Tone.Warning,
@@ -49,17 +45,5 @@ internal fun AboutImmoPilotScreen(onBack: () -> Unit, onOpenSettings: () -> Unit
     }
     Ui2Page("Über ImmoPilot", "App-Informationen und wichtige Hinweise", onBack, "about") { twoColumns ->
         if (twoColumns) Ui2Columns(app, more) else { app(); more() }
-    }
-}
-
-/** Passt der Wert bei großer Schrift nicht daneben, rutscht er als Ganzes in die nächste Zeile. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AboutFact(label: String, value: String) {
-    FlowRow(Modifier.fillMaxWidth().heightIn(min = 30.dp), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.Center) {
-        Text(label, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -169,7 +169,7 @@ class PrimaryNavigationComposeTest {
         ui.onNodeWithTag("property_card_$propertyId").performScrollTo().performClick()
         ui.onNode(hasText("Einheiten") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithText("WE 1", substring = false).performScrollTo().performClick()
-        ui.onNodeWithText("Wohneinheit im Überblick").assertIsDisplayed()
+        ui.onNodeWithTag("unit_detail_list").assertIsDisplayed()
     }
     private fun clickMore(label: String) {
         ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_$label"))
@@ -269,7 +269,7 @@ class PrimaryNavigationComposeTest {
     @Test fun localUnitBackStillReturnsToUnitsThenProperty() {
         openPropertyUnit()
         back()
-        ui.onNodeWithText("Mietverhältnisse, Zahlungen und Nebenkosten im Überblick").assertExists()
+        ui.onNodeWithTag("property_units_overview").assertExists()
         ui.onNodeWithContentDescription("Zurück").performClick()
         ui.onNodeWithText("Notizen & Aufgaben").assertExists()
         back(); assertRoot(AppScreen.PROPERTIES)

@@ -80,7 +80,7 @@ class PropertyPersistenceEmulatorTest : EmulatorTestSupport() {
         openUnits(saved.propertyId)
         scrollToPersistedUnit()
         ui.onNodeWithText("Testwohnung Persistenz").performClick()
-        ui.onNodeWithText("Wohneinheit im Überblick").assertIsDisplayed()
+        ui.onNodeWithTag("unit_detail_list").assertIsDisplayed()
         capture("property-after-fresh-activity")
     }
 

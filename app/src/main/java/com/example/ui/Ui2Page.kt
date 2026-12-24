@@ -46,19 +46,25 @@ internal fun Ui2Page(
                 .padding(start = margin, end = margin, bottom = Ui2.screenPadding),
             verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
-                IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag("${tag}_back")) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = MaterialTheme.colorScheme.onBackground)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Ui2PageHeader(title, subtitle, onBack, "${tag}_back")
             content(twoColumns)
+        }
+    }
+}
+
+/** Kopf einer Unterseite: Zurück-Pfeil, Titel und Untertitel. */
+@Composable
+internal fun Ui2PageHeader(title: String, subtitle: String, onBack: () -> Unit, backTag: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
+        IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag(backTag)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = MaterialTheme.colorScheme.onBackground)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

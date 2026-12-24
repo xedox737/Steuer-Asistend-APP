@@ -13,13 +13,13 @@ class NavigationBackstackEmulatorTest : EmulatorTestSupport() {
         val property = seedProperty()
         openUnits(property.propertyId)
         openUnitDetail()
-        ui.onNodeWithText("Wohneinheit im Überblick").assertIsDisplayed()
+        ui.onNodeWithTag("unit_detail_list").assertIsDisplayed()
         capture("unit-detail")
 
         systemBack()
         assertUnitsInsteadOfDashboard()
         openUnitDetail()
-        ui.onNodeWithText("Wohneinheit im Überblick").assertIsDisplayed()
+        ui.onNodeWithTag("unit_detail_list").assertIsDisplayed()
         ui.onNodeWithContentDescription("Zurück").performClick()
         assertUnitsInsteadOfDashboard()
         capture("unit-list-after-back")
@@ -28,7 +28,7 @@ class NavigationBackstackEmulatorTest : EmulatorTestSupport() {
         systemBack()
         ui.onNodeWithText("Notizen & Aufgaben").assertExists()
         assertEquals(AppScreen.PROPERTIES, vm.currentScreen.value)
-        ui.onNodeWithText("Wohneinheit im Überblick").assertDoesNotExist()
+        ui.onNodeWithTag("unit_detail_list").assertDoesNotExist()
     }
 
     private fun openUnitDetail() {
@@ -38,7 +38,7 @@ class NavigationBackstackEmulatorTest : EmulatorTestSupport() {
 
     private fun assertUnitsInsteadOfDashboard() {
         ui.onNodeWithTag("property_units_overview").assertIsDisplayed()
-        ui.onNodeWithText("Wohneinheit im Überblick").assertDoesNotExist()
+        ui.onNodeWithTag("unit_detail_list").assertDoesNotExist()
         ui.onNodeWithText("Willkommen bei ImmoPilot").assertDoesNotExist()
         ui.onNodeWithTag("nav_item_properties").assertIsSelected()
         assertEquals(AppScreen.PROPERTIES, vm.currentScreen.value)

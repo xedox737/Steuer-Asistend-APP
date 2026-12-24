@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -163,6 +164,28 @@ private fun Ui2RowContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing?.invoke()
+    }
+}
+
+/** Angabe mit Bezeichnung links und Wert rechts. Passt der Wert bei großer Schrift nicht daneben, rutscht er als Ganzes in die nächste Zeile. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Ui2FactRow(label: String, value: String) {
+    FlowRow(Modifier.fillMaxWidth().heightIn(min = 30.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center) {
+        Text(label, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Kleine Statusmarke, z. B. „Bezahlt“. */
+@Composable
+internal fun Ui2Badge(text: String, tone: Ui2Tone, modifier: Modifier = Modifier) {
+    val colors = tone.colors
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = colors.container) {
+        Text(text, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium,
+            color = colors.content)
     }
 }
 
