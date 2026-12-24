@@ -131,7 +131,7 @@ class PrimaryNavigationComposeTest {
                 ui.onNode(hasTestTag("receipts_list") or hasTestTag("receipts_grid")).assertIsDisplayed()
                 ui.onNodeWithTag("receipt_item_980").assertTextContains("Primär-Beleg")
             }
-            AppScreen.ADD_RECEIPT -> ui.onNodeWithText("Beleg erfassen (KI & Manuell)").assertExists()
+            AppScreen.ADD_RECEIPT -> ui.onNodeWithText("Beleg erfassen").assertExists()
             AppScreen.PROPERTIES -> ui.onNodeWithTag("properties_overview").assertIsDisplayed()
             AppScreen.MORE -> ui.onNodeWithTag("more_group_Finanzen").assertIsDisplayed()
             else -> error("Kein Hauptziel")

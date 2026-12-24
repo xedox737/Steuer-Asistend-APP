@@ -5,8 +5,6 @@ import com.example.util.DateFormatUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import com.example.util.DiagnosticLog
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -26,7 +24,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
@@ -41,8 +38,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
@@ -64,29 +59,19 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Assessment
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.rememberPermissionState
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.shouldShowRationale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -99,7 +84,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -118,21 +102,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Calculate
 
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
@@ -140,7 +120,6 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Close
@@ -151,7 +130,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.google.android.gms.common.api.ApiException
 
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -201,8 +179,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -214,10 +190,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -233,8 +207,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import com.example.api.ExtractedReceipt
-import com.example.api.ReceiptAnalysisProvider
 import com.example.data.Receipt
 import com.example.data.PropertyMetadata
 import com.example.ui.theme.ImmoPalette
@@ -298,7 +270,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             Box(
                 // Diese Bereiche begrenzen ihre Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
                 modifier = Modifier
-                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.MORE, AppScreen.PROPERTIES)) Dp.Unspecified else 900.dp)
+                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.MORE, AppScreen.PROPERTIES)) Dp.Unspecified else 900.dp)
                     .fillMaxSize()
             ) {
             // Recreate only screen-local navigation/dialog state on a primary click.
@@ -2010,7 +1982,7 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         fontSize = 14.sp,
                         color = DarkNavy
                     )
-                    
+
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
@@ -2492,10 +2464,10 @@ sealed class PreviewState {
 @Composable
 fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
     var fullScreenImage by remember { mutableStateOf<Bitmap?>(null) }
-    
+
     val downloadStatusMap by viewModel.documentDownloadStatus.collectAsStateWithLifecycle()
     val status = downloadStatusMap[receipt.id]
-    
+
     var pendingRepairFile by remember { mutableStateOf<File?>(null) }
     var pendingValidation by remember { mutableStateOf<FileValidationResult?>(null) }
     var repairErrorMsg by remember { mutableStateOf<String?>(null) }
@@ -2613,7 +2585,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
 
     val state = status?.state ?: DocumentState.CHECKING
     val currentLocalPath = status?.localPath ?: receipt.imageUrl
-    
+
     val paths = remember(currentLocalPath) {
         if (currentLocalPath.isNotEmpty()) com.example.data.ReceiptOriginalChain.paths(currentLocalPath) else emptyList()
     }
@@ -2633,7 +2605,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                 color = SlateGray,
                 modifier = Modifier.align(Alignment.Start)
             )
-            
+
             when (state) {
                 DocumentState.CHECKING -> {
                     Card(
@@ -2734,7 +2706,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                         ) {
                             items(paths) { path ->
                                 var previewState by remember(path) { mutableStateOf<PreviewState>(PreviewState.Loading) }
-                                
+
                                 LaunchedEffect(path) {
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                         try {
@@ -2770,7 +2742,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                             file.inputStream().use {
                                                 val header = run { val buffer = ByteArray(16); var offset = 0; while (offset < buffer.size) { val count = it.read(buffer, offset, buffer.size - offset); if (count < 0) break; offset += count }; buffer.copyOf(offset) }
                                                 val hex = header.joinToString(" ") { b -> "%02X".format(b) }
-                                                
+
                                                 if (header.size >= 4 && header.copyOfRange(0, 4).contentEquals(byteArrayOf(0x25, 0x50, 0x44, 0x46))) {
                                                     detectedFormat = "PDF (%PDF-)"
                                                     isPdf = true
@@ -2828,7 +2800,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                     val options = BitmapFactory.Options()
                                                     options.inJustDecodeBounds = true
                                                     BitmapFactory.decodeFile(path, options)
-                                                    
+
                                                     val reqWidth = 1200
                                                     val reqHeight = 1600
                                                     var inSampleSize = 1
@@ -2839,10 +2811,10 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                             inSampleSize *= 2
                                                         }
                                                     }
-                                                    
+
                                                     options.inJustDecodeBounds = false
                                                     options.inSampleSize = inSampleSize
-                                                    
+
                                                     val bmp = BitmapFactory.decodeFile(path, options)
                                                     if (bmp != null) {
                                                         previewState = PreviewState.Success(bmp)
@@ -2961,9 +2933,9 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 if (repairErrorMsg != null) {
                                                     Text(repairErrorMsg!!, fontSize = 12.sp, color = CrimsonRed, textAlign = TextAlign.Center)
                                                 }
-                                                
+
                                                 Button(
-                                                    onClick = { 
+                                                    onClick = {
                                                         repairFilePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
                                                     },
                                                     colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
@@ -2976,7 +2948,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 }
 
                                                 OutlinedButton(
-                                                    onClick = { 
+                                                    onClick = {
                                                         triggerRepairScan()
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -2988,7 +2960,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 }
 
                                                 OutlinedButton(
-                                                    onClick = { 
+                                                    onClick = {
                                                         viewModel.diagnoseAndFixAllReceipts()
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -2998,12 +2970,12 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                     Text("In Drive nach Original suchen", fontSize = 12.sp)
                                                 }
-                                                
+
                                                 var showDetails by remember { mutableStateOf(false) }
                                                 TextButton(onClick = { showDetails = !showDetails }) {
                                                     Text(if (showDetails) "Technische Details ausblenden" else "Technische Details einblenden", fontSize = 12.sp, color = SlateGray)
                                                 }
-                                                
+
                                                 if (showDetails) {
                                                     Column(
                                                         modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(4.dp)).padding(8.dp),
@@ -3060,9 +3032,9 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                     fontSize = 10.sp,
                     color = Color.Gray
                 )
-                
+
                 Spacer(modifier = Modifier.height(10.dp))
-                
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.95f)
@@ -3086,9 +3058,9 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        
+
                         Spacer(modifier = Modifier.height(6.dp))
-                        
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -3096,7 +3068,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             Text("Buchungsposten:", fontSize = 9.sp, color = SlateGray)
                             Text("Konto ${receipt.kontoNr}", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = SlateGray)
                         }
-                        
+
                         Text(
                             text = if (receipt.beschreibung.isNotEmpty()) receipt.beschreibung else receipt.unterkategorie,
                             fontSize = 9.sp,
@@ -3104,7 +3076,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        
+
                         Spacer(modifier = Modifier.height(4.dp))
                         Canvas(modifier = Modifier.fillMaxWidth().height(1.dp)) {
                             drawLine(
@@ -3116,7 +3088,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -3231,7 +3203,7 @@ private fun getFileName(context: Context, uri: Uri): String {
     return result ?: "beleg_dokument"
 }
 
-private fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
+internal fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
     val bitmaps = mutableListOf<Bitmap>()
     val mimeType = context.contentResolver.getType(uri)
     if (mimeType == "application/pdf" || uri.toString().endsWith(".pdf", ignoreCase = true)) {
@@ -3247,11 +3219,11 @@ private fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
                     val width = minOf(page.width, 1024)
                     val height = (width.toFloat() / page.width * page.height).toInt()
                     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    
+
                     // Fill background white before rendering PDF (since page can have transparent background)
                     val canvas = android.graphics.Canvas(bitmap)
                     canvas.drawColor(android.graphics.Color.WHITE)
-                    
+
                     page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     bitmaps.add(bitmap)
                     page.close()
@@ -3534,1254 +3506,6 @@ fun AiAnalysisLoadingContent(
                         fontWeight = FontWeight.SemiBold,
                         color = EmeraldGreen
                     )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AddReceiptScreen(viewModel: ReceiptViewModel) {
-    val dateFields = rememberDateFieldValidation()
-    val scanState by viewModel.scanState.collectAsStateWithLifecycle()
-    val pendingBankTransactionId by viewModel.pendingBankTransactionId.collectAsStateWithLifecycle()
-    val aiProviderState by viewModel.aiProviderState.collectAsStateWithLifecycle()
-
-    BackHandler(enabled = !pendingBankTransactionId.isNullOrBlank()) {
-        viewModel.returnFromBankReceiptCreation()
-    }
-    val aiProviderLabel = if (aiProviderState.provider == ReceiptAnalysisProvider.OPENAI) "OpenAI" else "Gemini"
-
-    var selectedFiles by remember { mutableStateOf<List<SelectedFile>>(emptyList()) }
-    var previewingFile by remember { mutableStateOf<SelectedFile?>(null) }
-    var croppingFile by remember { mutableStateOf<SelectedFile?>(null) }
-    var originalImportInProgress by remember { mutableStateOf(false) }
-    var originalImportError by remember { mutableStateOf<String?>(null) }
-    val originalImportScope = rememberCoroutineScope()
-
-    val context = LocalContext.current
-    val activity = context as? Activity
-
-    fun importOriginals(uris: List<Uri>) {
-        if (originalImportInProgress) return
-        originalImportInProgress = true
-        originalImportError = null
-        originalImportScope.launch {
-            val failures = mutableListOf<String>()
-            val imported = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    try {
-                        val original = com.example.data.ReceiptOriginalStorage(context).importOriginal(uri)
-                        val localUri = Uri.fromFile(com.example.data.LocalOriginalPath.resolve(context, original.localUri))
-                        SelectedFile(uri = localUri, name = original.originalFilename,
-                            isPdf = original.mimeType == "application/pdf",
-                            bitmaps = loadBitmapsFromUri(context, localUri), original = original)
-                    } catch (e: Exception) {
-                        failures += e.message ?: "Das ausgewählte Original konnte nicht gesichert werden."
-                        null
-                    }
-                }
-            }
-            selectedFiles = selectedFiles + imported
-            originalImportInProgress = false
-            originalImportError = failures.takeIf { it.isNotEmpty() }?.joinToString("\n")
-        }
-    }
-
-    // Google ML Kit Document Scanner Launcher
-    val mlKitScannerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val scanningResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            if (scanningResult != null) {
-                val pages = scanningResult.pages
-                if (!pages.isNullOrEmpty()) {
-                    importOriginals(pages.map { it.imageUri })
-                }
-            }
-        }
-    }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            importOriginals(uris)
-        }
-    }
-
-    originalImportError?.let { message ->
-        AlertDialog(
-            onDismissRequest = {}, title = { Text("Original nicht gesichert") },
-            text = { Text(message + "\nDer Beleg wird erst nach deiner Entscheidung gespeichert.") },
-            confirmButton = { TextButton(onClick = {
-                filePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
-            }) { Text("Erneut auswählen") } },
-            dismissButton = { TextButton(onClick = { originalImportError = null }) {
-                Text("Ohne die fehlenden Dateien fortfahren")
-            } }
-        )
-    }
-
-    val triggerMlKitScanner: () -> Unit = {
-        val options = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true)
-            .setPageLimit(10)
-            .setResultFormats(
-                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
-                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
-            )
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
-
-        val scanner = GmsDocumentScanning.getClient(options)
-        if (activity != null) {
-            scanner.getStartScanIntent(activity)
-                .addOnSuccessListener { intentSender ->
-                    mlKitScannerLauncher.launch(
-                        IntentSenderRequest.Builder(intentSender).build()
-                    )
-                }
-                .addOnFailureListener { e ->
-                    DiagnosticLog.e("MLKitScanner", "ML Kit Scanner launch error")
-                    filePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
-                }
-        } else {
-            filePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
-        }
-    }
-
-    if (previewingFile != null) {
-        val file = previewingFile!!
-        Dialog(
-            onDismissRequest = { previewingFile = null }
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = file.name,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { previewingFile = null }) {
-                            Icon(Icons.Default.Close, contentDescription = "Schließen", tint = SlateGray)
-                        }
-                    }
-
-                    // Document status card
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                            .padding(20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (file.isPdf) Icons.Default.Description else Icons.Default.Receipt,
-                                contentDescription = if (file.isPdf) "PDF" else "Dokument",
-                                tint = if (file.isPdf) CrimsonRed else EmeraldGreen,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = file.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = DarkNavy
-                            )
-                            Text(
-                                text = if (file.isPdf) "PDF-Dokument bereit für KI-Analyse" else "${file.bitmaps.size} Seite(n) für KI-Analyse bereit",
-                                fontSize = 11.sp,
-                                color = SlateGray
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!file.isPdf && file.bitmaps.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = {
-                                    croppingFile = file
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, EmeraldGreen)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(16.dp))
-                                    Text("Zuschneiden & Optimieren", fontSize = 11.sp, color = DarkNavy)
-                                }
-                            }
-                        } else {
-                            Text(
-                                text = if (file.isPdf) "PDF-Dokument" else "${file.bitmaps.size} Seite(n) gescannt",
-                                fontSize = 11.sp,
-                                color = SlateGray
-                            )
-                        }
-                        Button(
-                            onClick = { previewingFile = null },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Schließen", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (croppingFile != null) {
-        val file = croppingFile!!
-        val initialBitmap = file.bitmaps.firstOrNull()
-        if (initialBitmap != null) {
-            DocumentCropDialog(
-                initialBitmap = initialBitmap,
-                onDismiss = { croppingFile = null },
-                onCropped = { croppedBitmap ->
-                    croppingFile = null
-                    previewingFile = null
-                    // Keep the crop for an explicitly requested analysis.
-                    val updatedFiles = selectedFiles.map {
-                        if (it.uri == file.uri) {
-                            it.copy(bitmaps = listOf(croppedBitmap))
-                        } else it
-                    }
-                    selectedFiles = updatedFiles
-                }
-            )
-        } else {
-            croppingFile = null
-        }
-    }
-
-    // Form Fields for Manual review / Edit after extraction
-    var editAussteller by remember { mutableStateOf("") }
-    var editDatum by remember { mutableStateOf("") }
-    var editUhrzeit by remember { mutableStateOf("") }
-    var editBruttobetrag by remember { mutableStateOf("") }
-    var editHauptkategorie by remember { mutableStateOf("Renovierungs- / Reparaturkosten & Investitionen") }
-    var editUnterkategorie by remember { mutableStateOf("Baukosten") }
-    var editKontoNr by remember { mutableStateOf("4830") }
-    var editBeschreibung by remember { mutableStateOf("") }
-    var editIsEigenleistung by remember { mutableStateOf(false) }
-    var editWohneinheit by remember { mutableStateOf("Gesamtobjekt / Allgemein") }
-    var editMieter by remember { mutableStateOf("") }
-    var editZahlungsart by remember { mutableStateOf("Unbekannt") }
-    var editPositionen by remember { mutableStateOf<List<com.example.data.ReceiptItem>>(emptyList()) }
-    var positionWriteError by remember { mutableStateOf<String?>(null) }
-    var wohneinheitExpanded by remember { mutableStateOf(false) }
-    var receiptAmountError by remember { mutableStateOf(false) }
-    var receiptDateError by remember { mutableStateOf(false) }
-
-    val availableProperties by viewModel.properties.collectAsStateWithLifecycle()
-    val selectedPropertyId by viewModel.selectedPropertyId.collectAsStateWithLifecycle()
-    val creationPropertyId by viewModel.receiptCreationPropertyId.collectAsStateWithLifecycle()
-    val renovationSummaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
-    var editPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(creationPropertyId ?: selectedPropertyId) }
-    var editUnitId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val activeProperties = availableProperties.filter { it.status != "Archiviert" }
-    val metadata = activeProperties.firstOrNull { it.propertyId == editPropertyId }
-    val unitsList = remember(metadata) { metadata?.let(viewModel::getWohneinheitenForProperty).orEmpty() }
-    val unitSelection = ReceiptUnitResolver.resolve(editWohneinheit, editUnitId, unitsList, editUnitId)
-    val captureSummary = renovationSummaries[editPropertyId]
-
-    val mainCategories = listOf(
-        "Anschaffungskosten",
-        "Betriebs- / Nebenkosten",
-        "Finanzierung, Kredite & Versicherungen",
-        "Miete, Nebenkosten & Kaution",
-        "Renovierungs- / Reparaturkosten & Investitionen",
-        "Sonstige Ausgaben",
-        "Sonstige Einnahmen"
-    )
-
-    val subCategoriesMap = mapOf(
-        "Anschaffungskosten" to listOf(
-            "Abbruchkosten", "Architekt", "Baukosten", "Erschließungskosten",
-            "Grundbuchgebühren", "Grunderwerbsteuer", "Gutachter", "Kaufpreis Garagen",
-            "Kaufpreis Objekt", "Kaufpreis Sonstiges", "Kaufpreis Stellplatz",
-            "Maklerprovision", "Notarkosten", "Vermesser"
-        ),
-        "Betriebs- / Nebenkosten" to listOf(
-            "Abwasser", "Allgemeinstrom", "Antenne/Kabelanschluss", "Aufzug sowie Aufzugswartung",
-            "Betriebskosten", "Einmalige Ungezieferbekämpfung", "Entwässerung und Niederschlagswasser",
-            "Fassadenreinigung", "Frischwasser", "Fußwegreinigung", "Gartenpflege", "Gebäudereinigung",
-            "Gebäudeversicherung", "Grundsteuer", "Hausgeld und WEG Nebenkosten", "Hausverwaltungskosten",
-            "Hauswart/Hausmeister", "Heiz- und Warmwasserkosten", "Heizkosten", "Kosten für Brennstoffe",
-            "Legionellenuntersuchung", "Müllbeseitigung", "Nutzerwechselgebühren",
-            "Regelmäßige Dachrinnenreinigung & Fassadenreinigung", "Regelmäßige Ungezieferbekämpfung",
-            "Reinigung Öltank", "Reinigungskosten", "Sach- und Haftpflichtversicherung",
-            "Schornsteinreinigung", "Sonstige Betriebskosten", "Sonstige Versicherungen",
-            "Straßenreinigung", "Thermenwartung", "Wachdienst / Pförtner", "Warmwasserkosten",
-            "Wartung Rauchmelder & Feuerlöscher", "Wartung der Heizungsanlage / Thermen", "Winterdienst"
-        ),
-        "Finanzierung, Kredite & Versicherungen" to listOf(
-            "Erbpachtzins", "Geldbeschaffungskosten", "Kontoführungsgebühren",
-            "Kreditauszahlung", "Kreditrate", "Kredittilgung", "Kreditzinsen",
-            "Rechtsschutzversicherung", "Sondertilgung", "Vorfälligkeitsentschädigung"
-        ),
-        "Miete, Nebenkosten & Kaution" to listOf(
-            "Einzahlung Kaution", "Garage & Stellplätze", "Kaltmiete", "Kaution",
-            "Mietzuschlag", "Pauschalmiete", "Rückzahlung Kaution", "Stellplatz, Garage, Keller",
-            "Warmmiete"
-        ),
-        "Renovierungs- / Reparaturkosten & Investitionen" to listOf(
-            "Ausstattung", "Außenanlagen", "Bad", "Balkon & Terasse", "Dach & Fassade",
-            "Elektrik & Beleuchtung", "Fenster, Tür & Boden", "Heizung & Therme", "Innenbereich",
-            "Instandhaltungsrücklage", "Sanitär", "Schadensbeseitigung", "Sonstige Einrichtungen",
-            "Streichen, Tapezieren", "Wärme- & Schalldämmung"
-        ),
-        "Sonstige Ausgaben" to listOf(
-            "Anwaltskosten", "Einkommensteuer", "Entsorgung Hausrat", "Fahrtkosten",
-            "Gebühren", "Gerichtskosten", "Inserate", "Kapitalertragssteuer",
-            "Kostenaufwand für leerstehende Räumlichkeiten", "Privateinlage", "Privatentnahme",
-            "Rechtsberatungskosten", "Sonstige", "Sonstiges", "Sperrmüllentsorgung",
-            "Steuerberatungskosten", "Umsatzsteuer bei Gewerbe", "Umsatzsteuer-Vorauszahlung",
-            "Vermesser", "Vermietung", "Verwaltungskosten des Vermieters", "Verwaltungskosten für Sozialwohnungen"
-        ),
-        "Sonstige Einnahmen" to listOf(
-            "Einnahmen aus Münzwaschgeräten", "Einrichtungen der Wäschepflege", "Guthabenzins",
-            "Gutschrift aus Betriebskostenabrechnung", "Nachzahlung aus Betriebskostenabrechnung"
-        )
-    )
-
-    // Dynamic Account suggesting
-    fun getSuggestedKonto(haupt: String, unter: String): String {
-        return when (haupt) {
-            "Anschaffungskosten" -> "0050"
-            "Finanzierung, Kredite & Versicherungen" -> {
-                when (unter) {
-                    "Geldbeschaffungskosten" -> "2120"
-                    "Kreditzinsen" -> "2110"
-                    "Kontoführungsgebühren" -> "4970"
-                    else -> "2120"
-                }
-            }
-            "Renovierungs- / Reparaturkosten & Investitionen" -> "4830"
-            "Sonstige Ausgaben" -> {
-                if (unter == "Fahrtkosten") "4670" else "4970"
-            }
-            "Betriebs- / Nebenkosten" -> "4970"
-            "Miete, Nebenkosten & Kaution" -> "4970"
-            "Sonstige Einnahmen" -> "4970"
-            else -> "4830"
-        }
-    }
-
-    // Auto-populate when Gemini analysis completes successfully
-    LaunchedEffect(scanState) {
-        val state = scanState
-        if (state is ScanUiState.Success) {
-            val extracted = state.receipt
-            editAussteller = extracted.aussteller
-            editDatum = extracted.datum
-            editUhrzeit = extracted.uhrzeit
-            editBruttobetrag = GermanNumberInput.formatForInput(extracted.bruttobetrag)
-            editHauptkategorie = extracted.hauptkategorie
-            editUnterkategorie = extracted.unterkategorie
-            editKontoNr = extracted.kontoNr
-            editBeschreibung = extracted.beschreibung
-            editIsEigenleistung = extracted.isEigenleistungSanierung
-            editZahlungsart = extracted.zahlungsart
-            if (extracted.mieter.isNotEmpty()) {
-                editMieter = extracted.mieter
-            }
-            if (extracted.wohneinheit.isNotEmpty() && editUnitId.isBlank()) {
-                val proposed = unitsList.singleOrNull { it.name.equals(extracted.wohneinheit, true) || it.label.equals(extracted.wohneinheit, true) }
-                editWohneinheit = proposed?.name ?: "Gesamtobjekt / Allgemein"
-                editUnitId = proposed?.unitId.orEmpty()
-            }
-            editPositionen = extracted.positionen
-        }
-    }
-
-    if (scanState is ScanUiState.Loading) {
-        Dialog(
-            onDismissRequest = {},
-            properties = androidx.compose.ui.window.DialogProperties(
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false,
-                usePlatformDefaultWidth = false
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                AiAnalysisLoadingContent(
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    } else if (scanState is ScanUiState.Error) {
-        AlertDialog(
-            onDismissRequest = { viewModel.resetScanState() },
-            title = { Text("Analysefehler") },
-            text = { Text((scanState as ScanUiState.Error).message) },
-            confirmButton = {
-                TextButton(onClick = { viewModel.resetScanState() }) {
-                    Text("OK")
-                }
-            }
-        )
-    }
-
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            "Beleg erfassen (KI & Manuell)",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black,
-            color = DarkNavy
-        )
-
-        ReceiptObjectContextPicker(activeProperties, editPropertyId, unitsList, editUnitId,
-            onProperty = { id ->
-                if (id != editPropertyId) { editPropertyId = id; editUnitId = ""; editWohneinheit = "Gesamtobjekt / Allgemein" }
-            }, onUnit = { id -> editUnitId = id; editWohneinheit = unitsList.firstOrNull { it.unitId == id }?.name ?: "Gesamtobjekt / Allgemein" })
-
-        // Dropdown menu flags
-        var mainCategoryExpanded by remember { mutableStateOf(false) }
-        var subCategoryExpanded by remember { mutableStateOf(false) }
-
-        // SECTION 1: Document Upload & AI Control (Beleg-Scan & Upload Center)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = Ui2.shape,
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            border = BorderStroke(1.dp, BorderColor)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Header of the Upload Center
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(EmeraldGreen.copy(alpha = 0.15f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "KI",
-                            tint = EmeraldGreen,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            "Belege scannen oder importieren",
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy,
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            "Scannen oder hochladen – die KI füllt die Buchungsdaten für dich aus.",
-                            color = SlateGray,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-
-                // Interactive Buttons
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Primary Featured Action: Dokumenten-Scanner with Auto-Crop
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !originalImportInProgress) { triggerMlKitScanner() }
-                            .testTag("scan_camera_button"),
-                        color = Color.Unspecified,
-                        shape = RoundedCornerShape(12.dp),
-                        tonalElevation = 2.dp
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color(0xFF10B981), // Emerald 500
-                                            Color(0xFF059669)  // Emerald 600
-                                        )
-                                    )
-                                )
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .background(Color.White.copy(alpha = 0.22f), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "Beleg scannen",
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                fontSize = 12.5.sp
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .background(Color.White, CircleShape)
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
-                                                Text(
-                                                    text = "Automatischer Zuschnitt",
-                                                    fontSize = 7.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color(0xFF059669)
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = "Automatische Erkennung und Zuschnitt",
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .background(Color.White.copy(alpha = 0.18f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Secondary File Upload Action
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !originalImportInProgress) { filePickerLauncher.launch(arrayOf("image/*", "application/pdf")) }
-                            .testTag("scan_upload_button"),
-                        color = Color.White,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                        shadowElevation = 1.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(Color(0xFFF1F5F9), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.UploadFile,
-                                        contentDescription = null,
-                                        tint = DarkNavy,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = "Datei oder Bild hochladen",
-                                        fontWeight = FontWeight.Bold,
-                                        color = DarkNavy,
-                                        fontSize = 12.5.sp
-                                    )
-                                    Text(
-                                        text = "PDF, JPG oder PNG aus Galerie / Dateimanager",
-                                        color = Color(0xFF64748B),
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = Color(0xFF94A3B8),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Dotted Empty State or Document List
-                if (selectedFiles.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 130.dp)
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
-                            .drawBehind {
-                                drawRoundRect(
-                                    color = Color(0xFFCBD5E1),
-                                    style = Stroke(
-                                        width = 2.dp.toPx(),
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                                    ),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
-                                )
-                            }
-                            .clickable(enabled = !originalImportInProgress) { triggerMlKitScanner() }
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Receipt,
-                                contentDescription = null,
-                                tint = SlateGray.copy(alpha = 0.6f),
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                "Noch keine Belege bereitgestellt",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = DarkNavy
-                            )
-                            Text(
-                                "Scanne einen Beleg oder wähle eine Datei aus. Die Analyse startest du anschließend mit einem Tipp.",
-                                fontSize = 10.sp,
-                                color = SlateGray,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 14.sp
-                            )
-                        }
-                    }
-                } else {
-                    // Document selection queue header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Bereit zur Analyse · ${selectedFiles.size} Dokumente",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                        Box(
-                            modifier = Modifier
-                                .background(EmeraldGreen.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "$aiProviderLabel bereit",
-                                fontSize = 9.sp,
-                                color = EmeraldGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    ) {
-                        items(selectedFiles) { file ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9)),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .width(140.dp)
-                                    .height(115.dp)
-                                    .clickable { previewingFile = file }
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(8.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .background(Color.White, RoundedCornerShape(8.dp))
-                                                .padding(4.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = if (file.isPdf) Icons.Default.Description else Icons.Default.Receipt,
-                                                contentDescription = if (file.isPdf) "PDF" else "Dokument",
-                                                tint = if (file.isPdf) CrimsonRed else EmeraldGreen,
-                                                modifier = Modifier.size(36.dp)
-                                            )
-                                        }
-
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(
-                                                text = file.name,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = DarkNavy,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                                                textAlign = TextAlign.Center
-                                            )
-                                            Text(
-                                                text = if (file.isPdf) "PDF Dokument" else "${file.bitmaps.size} Seite(n)",
-                                                fontSize = 8.sp,
-                                                color = SlateGray
-                                            )
-                                        }
-                                    }
-
-                                    // Remove button
-                                    IconButton(
-                                        onClick = {
-                                            selectedFiles = selectedFiles.filter { it.uri != file.uri }
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(24.dp)
-                                            .padding(3.dp)
-                                            .background(Color.White, CircleShape)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Entfernen",
-                                            tint = CrimsonRed,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Prominent Trigger button for Gemini KI analysis
-                    Button(
-                        onClick = {
-                            val allBitmaps = selectedFiles.flatMap { it.bitmaps }
-                            if (allBitmaps.isNotEmpty()) {
-                                viewModel.analyzeReceipt(text = "", bitmaps = allBitmaps)
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("trigger_gemini_analysis_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                        shape = RoundedCornerShape(12.dp),
-                        enabled = scanState !is ScanUiState.Loading,
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Column(
-                                horizontalAlignment = Alignment.Start,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    "$aiProviderLabel-Analyse starten",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    "Beträge, Aussteller, Datum und Kategorie werden automatisch erkannt.",
-                                    fontSize = 9.sp,
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    lineHeight = 12.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Add scan tips checklist to make the UI feel premium & professional!
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFFF1F5F9).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = SlateGray,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Tipps für perfekte Erkennung: Leg Belege glatt hin, vermeide Schatten/Spiegelungen und fotografiere flach von oben.",
-                        fontSize = 9.5.sp,
-                        color = SlateGray,
-                        lineHeight = 13.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // SECTION 2: AI State Presentation (Loading / Success / Error / Idle)
-        when (scanState) {
-            is ScanUiState.Loading -> {
-                AiAnalysisLoadingContent(
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            is ScanUiState.Success -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = Ui2.shape,
-                    colors = CardDefaults.cardColors(containerColor = EmeraldGreen.copy(alpha = 0.08f)),
-                    border = BorderStroke(1.dp, EmeraldGreen)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = "Success",
-                                tint = EmeraldGreen,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text("Extraktion erfolgreich!", fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                        }
-                        Text(
-                            "Die extrahierten Daten wurden unten eingetragen. Bitte überprüfe die Werte vor dem Einbuchen.",
-                            color = DarkNavy,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-            is ScanUiState.Error -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CrimsonRed.copy(alpha = 0.08f)),
-                    border = BorderStroke(1.dp, CrimsonRed)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = "Error",
-                                tint = CrimsonRed,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text("KI-Analyse fehlgeschlagen", fontWeight = FontWeight.Bold, color = CrimsonRed)
-                        }
-                        Text(
-                            (scanState as ScanUiState.Error).message,
-                            color = CrimsonRed,
-                            fontSize = 11.sp
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val allBitmaps = selectedFiles.flatMap { it.bitmaps }
-                            if (allBitmaps.isNotEmpty()) {
-                                Button(
-                                    onClick = {
-                                        viewModel.analyzeReceipt(text = "", bitmaps = allBitmaps)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text("Erneut analysieren", fontSize = 11.sp, color = Color.White)
-                                    }
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { viewModel.resetScanState() },
-                                border = BorderStroke(1.dp, SlateGray),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text("Schließen", fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            is ScanUiState.Idle -> {
-                // No specific state card needed, since form is always shown below
-            }
-        }
-
-        // SECTION 3: Receipt Entry Form (Always visible)
-        Text("Buchungsdaten für Beleg", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 16.sp)
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = editAussteller,
-                onValueChange = { editAussteller = it },
-                label = { Text("Aussteller / Zahlungspartner") },
-                modifier = Modifier.fillMaxWidth().testTag("edit_aussteller"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
-            )
-
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppDateField(value = editDatum, onValueChange = { editDatum = it; receiptDateError = false }, isError = receiptDateError, supportingText = { if (receiptDateError) Text("Bitte ein gültiges Datum eingeben.") }, label = "Datum", modifier = Modifier.fillMaxWidth().testTag("edit_datum"), required = true, onValidityChange = { dateFields.update("editDatum", it) })
-                OutlinedTextField(
-                    value = editUhrzeit,
-                    onValueChange = { editUhrzeit = it },
-                    label = { Text("Uhrzeit (HH:MM)") },
-                    modifier = Modifier.fillMaxWidth().testTag("edit_uhrzeit"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
-                )
-            }
-
-            OutlinedTextField(
-                value = editBruttobetrag,
-                onValueChange = { editBruttobetrag = it; receiptAmountError = false },
-                isError = receiptAmountError,
-                supportingText = { if (receiptAmountError) Text("Bitte einen gültigen Betrag eingeben.") },
-                label = { Text("Bruttobetrag (€)") },
-                modifier = Modifier.fillMaxWidth().testTag("edit_betrag"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
-            )
-
-            // EXPOSED DROPDOWN: Hauptkategorie
-            ExposedDropdownMenuBox(
-                expanded = mainCategoryExpanded,
-                onExpandedChange = { mainCategoryExpanded = !mainCategoryExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = editHauptkategorie,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Hauptkategorie") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = mainCategoryExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_hauptkategorie"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
-                )
-                ExposedDropdownMenu(
-                    expanded = mainCategoryExpanded,
-                    onDismissRequest = { mainCategoryExpanded = false },
-                    modifier = Modifier.background(Color.White)
-                ) {
-                    mainCategories.forEach { category ->
-                        DropdownMenuItem(
-                            text = { Text(category) },
-                            onClick = {
-                                editHauptkategorie = category
-                                editUnterkategorie = subCategoriesMap[category]?.firstOrNull() ?: ""
-                                editKontoNr = getSuggestedKonto(category, editUnterkategorie)
-                                mainCategoryExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // EXPOSED DROPDOWN: Unterkategorie
-            val currentSubs = subCategoriesMap[editHauptkategorie] ?: emptyList()
-            ExposedDropdownMenuBox(
-                expanded = subCategoryExpanded,
-                onExpandedChange = { subCategoryExpanded = !subCategoryExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = editUnterkategorie,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Unterkategorie") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategoryExpanded) },
-                    modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_unterkategorie"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
-                )
-                ExposedDropdownMenu(
-                    expanded = subCategoryExpanded,
-                    onDismissRequest = { subCategoryExpanded = false },
-                    modifier = Modifier.background(Color.White)
-                ) {
-                    currentSubs.forEach { sub ->
-                        DropdownMenuItem(
-                            text = { Text(sub) },
-                            onClick = {
-                                editUnterkategorie = sub
-                                editKontoNr = getSuggestedKonto(editHauptkategorie, sub)
-                                subCategoryExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = editKontoNr,
-                onValueChange = { editKontoNr = it },
-                label = { Text("DATEV Konto-Nr (Instandhaltung, Zinsen, etc.)") },
-                modifier = Modifier.fillMaxWidth().testTag("edit_konto"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
-            )
-
-            OutlinedTextField(
-                value = editBeschreibung,
-                onValueChange = { editBeschreibung = it },
-                label = { Text("Beschreibung (Zweck)") },
-                modifier = Modifier.fillMaxWidth().testTag("edit_beschreibung"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
-            )
-
-            OutlinedTextField(
-                value = editMieter,
-                onValueChange = { editMieter = it },
-                label = { Text("Mieter / Zahler (optional)") },
-                modifier = Modifier.fillMaxWidth().testTag("edit_receipt_mieter"),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
-                )
-            )
-
-            Ui2Section("Sanierungs- & 15%-Prüfung") {
-                Text(if (captureSummary?.basis?.monitorStartDate?.isNotBlank() == true)
-                    "Prüfzeitraum: ${receiptDisplayDate(captureSummary.basis.monitorStartDate)} – ${receiptDisplayDate(captureSummary.basis.monitorEndDate)}"
-                    else "Prüfzeitraum fehlt. Bitte Anschaffungsdaten im gewählten Objekt ergänzen.")
-                captureSummary?.let { Text("Quelle: ${it.startSource}", style = MaterialTheme.typography.bodySmall) }
-                Text("Maßnahme und 15%-Vormerkung kannst du nach dem Speichern im Beleg zuordnen.", style = MaterialTheme.typography.bodySmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = editIsEigenleistung, onCheckedChange = { editIsEigenleistung = it }, modifier = Modifier.testTag("edit_eigenleistung_checkbox"))
-                    Column(Modifier.weight(1f)) {
-                        Text("Eigenleistung (optional)", fontWeight = FontWeight.Bold)
-                        Text("Arbeitsleistung ohne Handwerkerrechnung; keine automatische Aufnahme in die 15%-Prüfung.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Text(com.example.data.RenovationReviewCalculator.NO_TAX_DECISION, style = MaterialTheme.typography.bodySmall)
-            }
-
-            OutlinedTextField(
-                value = editZahlungsart,
-                onValueChange = { editZahlungsart = it },
-                label = { Text("Zahlungsart") },
-                supportingText = { Text("Bar, Girocard/EC, Kreditkarte, Überweisung, Lastschrift, PayPal oder Unbekannt") },
-                modifier = Modifier.fillMaxWidth().testTag("scan_payment_method")
-            )
-
-            // Positionen Editor Section
-            positionWriteError?.let { Text(it, color = CrimsonRed) }
-            ReceiptPositionenEditor(
-                positionen = editPositionen,
-                onPositionenChanged = { editPositionen = it }
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        // Reset Form / Reset selection
-                        editAussteller = ""
-                        editDatum = ""
-                        editUhrzeit = ""
-                        editBruttobetrag = ""
-                        editHauptkategorie = "Renovierungs- / Reparaturkosten & Investitionen"
-                        editUnterkategorie = "Baukosten"
-                        editKontoNr = "4830"
-                        editBeschreibung = ""
-                        editIsEigenleistung = false
-                        editWohneinheit = "Gesamtobjekt / Allgemein"
-                        editMieter = ""
-                        editPositionen = emptyList()
-                        selectedFiles = emptyList()
-                        if (!pendingBankTransactionId.isNullOrBlank()) {
-                            viewModel.returnFromBankReceiptCreation()
-                        } else {
-                            viewModel.setScreen(AppScreen.DASHBOARD)
-                        }
-                    },
-                    modifier = Modifier.weight(1.5f).heightIn(min = 48.dp),
-                    border = BorderStroke(1.dp, SlateGray)
-                ) {
-                    Text("Zurück / Reset", color = SlateGray, fontSize = 12.sp)
-                }
-                Button(
-                    onClick = {
-                        val amount = ReceiptInputValidation.amount(editBruttobetrag)
-                        if (!dateFields.isValid) { receiptDateError = true; return@Button }
-                        val date = ReceiptInputValidation.date(editDatum)
-                        receiptAmountError = amount == null
-                        receiptDateError = date == null
-                        if (receiptAmountError || receiptDateError) return@Button
-                        val positionsJson = com.example.data.ReceiptItemConverter.serialize(editPositionen).getOrElse {
-                            positionWriteError = com.example.data.ReceiptItemConverter.WRITE_ERROR
-                            return@Button
-                        }
-                        viewModel.saveReceipt(
-                            aussteller = editAussteller,
-                            datum = editDatum,
-                            uhrzeit = editUhrzeit,
-                            bruttobetrag = amount!!,
-                            hauptkategorie = editHauptkategorie,
-                            unterkategorie = editUnterkategorie,
-                            kontoNr = editKontoNr,
-                            beschreibung = editBeschreibung,
-                            isEigenleistung = editIsEigenleistung,
-                            imageUrl = com.example.data.ReceiptOriginalChain.encodePaths(selectedFiles.mapNotNull { it.original?.localUri }),
-                            originals = selectedFiles.mapNotNull { it.original },
-                            wohneinheit = editWohneinheit,
-                            mieter = editMieter,
-                            zahlungsart = editZahlungsart,
-                            positionenJson = positionsJson,
-                            propertyId = editPropertyId,
-                            selectedUnitId = editUnitId
-                        )
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_extracted_receipt_button"),
-                    enabled = metadata != null && (editUnitId.isBlank() || unitsList.any { it.unitId == editUnitId }) && !originalImportInProgress && originalImportError == null && scanState !is ScanUiState.Loading,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
-                ) {
-                    Text("Einbuchen", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -5301,35 +4025,35 @@ private fun createMockReceiptBitmap(type: String): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     val paint = android.graphics.Paint()
-    
+
     // Background: Warm off-white paper texture
     paint.color = android.graphics.Color.parseColor("#FAF6F0")
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-    
+
     // Receipt inner border
     paint.color = android.graphics.Color.parseColor("#D1D5DB")
     paint.style = android.graphics.Paint.Style.STROKE
     paint.strokeWidth = 3f
     canvas.drawRect(20f, 20f, (width - 20).toFloat(), (height - 20).toFloat(), paint)
-    
+
     paint.style = android.graphics.Paint.Style.FILL
     paint.color = android.graphics.Color.BLACK
     paint.isAntiAlias = true
-    
+
     // Header title
     paint.textSize = 38f
     paint.isFakeBoldText = true
     canvas.drawText("MUSTER-QUITTUNG / BELEG", 100f, 100f, paint)
-    
+
     paint.textSize = 24f
     paint.isFakeBoldText = false
     val currentDateStr = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.GERMANY).format(java.util.Date())
     canvas.drawText("Datum: $currentDateStr", 100f, 160f, paint)
     canvas.drawText("Uhrzeit: 14:32 Uhr", 100f, 200f, paint)
-    
+
     paint.textSize = 28f
     paint.isFakeBoldText = true
-    
+
     when (type) {
         "material" -> {
             canvas.drawText("OBI Baumarkt Hamburg-Nord", 100f, 280f, paint)
@@ -5394,14 +4118,14 @@ private fun createMockReceiptBitmap(type: String): Bitmap {
             canvas.drawText("Beschreibung: Notarkosten Grundstueckskauf", 100f, 820f, paint)
         }
     }
-    
+
     // Bottom watermark to look scanned
     paint.color = android.graphics.Color.parseColor("#9CA3AF")
     paint.textSize = 18f
     paint.isFakeBoldText = false
     canvas.drawText("Simulierter Belegscann v3.1 (AI Studio)", 100f, 1020f, paint)
     canvas.drawText("Fuer Steuererklaerung Anlage V optimiert", 100f, 1050f, paint)
-    
+
     return bitmap
 }
 
@@ -5426,7 +4150,7 @@ fun CameraActiveView(
     var imageCapture: ImageCapture? by remember { mutableStateOf(null) }
     var isCapturing by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
-    
+
     // List of all captured pages as an immutable list in state
     var capturedBitmaps by remember { mutableStateOf(listOf<Bitmap>()) }
 
@@ -5437,7 +4161,7 @@ fun CameraActiveView(
     var currentCapturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var cameraBindingFailed by remember { mutableStateOf(false) }
-    
+
     // Advanced features state
     var isLowLight by remember { mutableStateOf(false) }
     var isTooTilted by remember { mutableStateOf(false) }
@@ -5448,7 +4172,7 @@ fun CameraActiveView(
     DisposableEffect(Unit) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        
+
         var lastX = 0f
         var lastY = 0f
         var lastZ = 0f
@@ -5462,29 +4186,29 @@ fun CameraActiveView(
                 val x = event.values[0]
                 val y = event.values[1]
                 val z = event.values[2]
-                
+
                 tiltX = x
                 tiltY = y
-                
+
                 // Tilt check relative to flat plane
                 val tiltDeviation = Math.sqrt((x * x + y * y).toDouble())
                 isTooTilted = tiltDeviation > 2.0
-                
+
                 // Stability calculation
                 val delta = Math.abs(x - lastX) + Math.abs(y - lastY) + Math.abs(z - lastZ)
                 lastX = x
                 lastY = y
                 lastZ = z
-                
+
                 val dt = now - lastUpdate
                 lastUpdate = now
-                
+
                 if (delta < 0.25) {
                     stableTimeMs += dt
                 } else {
                     stableTimeMs = 0L
                 }
-                
+
                 isStable = stableTimeMs > 1000L
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -5594,7 +4318,7 @@ fun CameraActiveView(
         if (currentCapturedBitmap != null) {
             // Preview Taken Image Mode
             val bitmap = currentCapturedBitmap!!
-            
+
             var sharpnessCheckStatus by remember { mutableStateOf(0) } // 0 = checking, 1 = sharp, 2 = blurry
             LaunchedEffect(bitmap) {
                 sharpnessCheckStatus = 0
@@ -5646,7 +4370,7 @@ fun CameraActiveView(
                             .fillMaxSize()
                             .clip(RoundedCornerShape(8.dp))
                     )
-                    
+
                     // Sharpness Indicator Overlay
                     Box(
                         modifier = Modifier
@@ -5947,7 +4671,7 @@ fun CameraActiveView(
 
                     // OCR Guide & Focus Overlay
                     if (!activeSimulation && !cameraBindingFailed) {
-                        
+
                         // Warnings
                         if (isLowLight || isTooTilted || !isStable) {
                             Box(
@@ -5988,7 +4712,7 @@ fun CameraActiveView(
                                 drawLine(color, Offset(0f, size.height / 3), Offset(size.width, size.height / 3), strokeWidth)
                                 drawLine(color, Offset(0f, 2 * size.height / 3), Offset(size.width, 2 * size.height / 3), strokeWidth)
                             }
-                            
+
                             // Corner markers
                             val cornerSize = 40.dp
                             val stroke = 4.dp
@@ -6020,7 +4744,7 @@ fun CameraActiveView(
                                 val centerY = size.height / 2
                                 val outerRadius = 40.dp.toPx()
                                 val innerRadius = 8.dp.toPx()
-                                
+
                                 // Draw outer target circle
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.5f * focusAlpha),
@@ -6028,28 +4752,28 @@ fun CameraActiveView(
                                     center = Offset(centerX, centerY),
                                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
                                 )
-                                
+
                                 // Draw static center dot
                                 drawCircle(
                                     color = Color.White.copy(alpha = 0.3f),
                                     radius = innerRadius,
                                     center = Offset(centerX, centerY)
                                 )
-                                
+
                                 // Calculate dynamic bubble offset based on tilt
                                 val maxOffset = outerRadius - innerRadius
                                 val offsetX = (tiltX / 5f).coerceIn(-1f, 1f) * maxOffset
                                 val offsetY = (tiltY / 5f).coerceIn(-1f, 1f) * maxOffset
-                                
+
                                 val isAligned = !isTooTilted
-                                
+
                                 // Draw dynamic level bubble
                                 drawCircle(
                                     color = if (isAligned) EmeraldGreen else Color.Red,
                                     radius = innerRadius,
                                     center = Offset(centerX + offsetX, centerY + offsetY)
                                 )
-                                
+
                                 // Draw perfect crosshair lines when aligned
                                 if (isAligned) {
                                     val lineLength = 15.dp.toPx()
@@ -6121,7 +4845,7 @@ fun CameraActiveView(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    
+
                     if (!cameraBindingFailed) {
                         // Multi-page toggle pill
                         Box(
@@ -6168,7 +4892,7 @@ fun CameraActiveView(
                         }
                     }
                 }
-                
+
                 // Right: Auto-Trigger Badge
                 Box(
                     modifier = Modifier
@@ -6236,7 +4960,7 @@ fun CameraActiveView(
                                         .align(Alignment.TopEnd)
                                         .size(18.dp)
                                         .background(Color.Red, CircleShape)
-                                        .clickable { 
+                                        .clickable {
                                             capturedBitmaps = capturedBitmaps.filterIndexed { i, _ -> i != index }
                                         },
                                     contentAlignment = Alignment.Center
@@ -6438,9 +5162,9 @@ fun PropertyMetadataFormDialog(
                                 color = if (progressFraction == 1f) EmeraldGreen else AccentBlue
                             )
                         }
-                        
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         // Custom styled progress bar
                         Box(
                             modifier = Modifier
@@ -6464,9 +5188,9 @@ fun PropertyMetadataFormDialog(
                                     )
                             )
                         }
-                        
+
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         if (missingFields.isEmpty()) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -6765,7 +5489,7 @@ fun FirebaseLoginDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isRegisterMode) 
+                    text = if (isRegisterMode)
                         "Erstellen Sie ein kostenloses Konto, um Ihre Belege sicher in der Cloud zu speichern."
                         else "Melden Sie sich mit Ihrem persönlichen Account an.",
                     fontSize = 12.sp,
@@ -6806,8 +5530,8 @@ fun FirebaseLoginDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
-                        onClick = { 
-                            isRegisterMode = !isRegisterMode 
+                        onClick = {
+                            isRegisterMode = !isRegisterMode
                             errorMessage = null
                         },
                         enabled = !isLoading
@@ -7509,7 +6233,7 @@ fun KiPowerCenterDialog(
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text("Ergebnis Nebenkostenabrechnung (${statement.period})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkNavy)
                                             Text("Mieteranteil: ${statement.tenantShareAmount} € • Vorauszahlungen: ${statement.prepaymentsAmount} €", fontSize = 11.sp, color = SlateGray)
-                                            
+
                                             Surface(
                                                 color = if (statement.balanceAmount >= 0) EmeraldGreen.copy(alpha = 0.15f) else CrimsonRed.copy(alpha = 0.15f),
                                                 shape = RoundedCornerShape(6.dp)
@@ -9147,7 +7871,7 @@ fun DriveRestoreConfirmationDialog(
                         DetailRow("Erreichbare Hauptdokumente (PDF/Img)", if (verified) "${inv.mainDocCount} Dateien" else "Nicht prüfbar")
                         DetailRow("DATEV-Profil", if (inv.datevProfileFound) "Vorhanden" else "Fehlt")
                         DetailRow("KI-Lernregeln", if (inv.learnedRulesFound) "Vorhanden" else "Fehlt")
-                        
+
                         if (inv.unavailableOriginalCount > 0) {
                             Text("⚠️ Nicht erreichbare Originaldateien: ${inv.unavailableOriginalCount}", fontSize = 11.sp, color = CrimsonRed)
                         }
@@ -9891,7 +8615,7 @@ fun MetadataDuplicateReportDialog(
                     fontSize = 11.sp,
                     color = SlateGray
                 )
-                
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -9909,7 +8633,7 @@ fun MetadataDuplicateReportDialog(
                 }
 
                 val duplicatesOnly = report.groups.filter { it.files.size > 1 }
-                
+
                 if (duplicatesOnly.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -9924,7 +8648,7 @@ fun MetadataDuplicateReportDialog(
                     }
                 } else {
                     Text("Details zu gefundenen Dubletten:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    
+
                     duplicatesOnly.forEach { group ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -9947,16 +8671,16 @@ fun MetadataDuplicateReportDialog(
                                         Text("${group.files.size} Dateien", fontSize = 10.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                
+
                                 Text(
                                     "Referenzierte ID im Index: ${group.referencedFileIdInIndex ?: "Keine Referenz im Index"}",
                                     fontSize = 11.sp,
                                     color = if (group.referencedFileIdInIndex != null) EmeraldGreen else CrimsonRed,
                                     fontWeight = FontWeight.Medium
                                 )
-                                
+
                                 HorizontalDivider()
-                                
+
                                 group.files.forEach { file ->
                                     Column(
                                         modifier = Modifier
@@ -10040,7 +8764,7 @@ fun RecycleBinDialog(
     LaunchedEffect(Unit) {
         viewModel.loadPendingDuplicateCleanupOperations()
     }
-    
+
     when (val cleanupState = duplicateCleanupState) {
         is DuplicateCleanupUiState.MergeConfirmation -> AlertDialog(
             onDismissRequest = viewModel::dismissDuplicateCleanupState,
@@ -10443,7 +9167,7 @@ fun RecycleBinDialog(
                                                 }
                                             }
                                         }
-                                        
+
                                         if (receipt.syncStatus == "DELETE_PENDING") {
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
@@ -10461,7 +9185,7 @@ fun RecycleBinDialog(
                                             }
                                         }
                                     }
-                                    
+
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -10489,9 +9213,9 @@ fun RecycleBinDialog(
                                                 }
                                             }
                                         }
-                                        
+
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        
+
                                         TextButton(
                                             onClick = { receiptToPermanentlyDelete = receipt },
                                             modifier = Modifier.testTag("permanent_delete_receipt_button_${receipt.id}")

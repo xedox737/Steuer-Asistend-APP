@@ -3238,6 +3238,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Schließt nur die Fehlermeldung; die Verknüpfung zur Bankbuchung bleibt für den nächsten Versuch erhalten. */
+    fun dismissScanError() {
+        if (_scanState.value is ScanUiState.Error) _scanState.value = ScanUiState.Idle
+    }
+
     fun resetScanState() {
         _pendingBankTransactionId.value = null
         _scanState.value = ScanUiState.Idle

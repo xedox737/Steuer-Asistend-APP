@@ -132,8 +132,7 @@ class Phase6AConsistencyEmulatorTest : EmulatorTestSupport() {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("MW Testhandwerk"))
         ui.onNodeWithText("MW Testhandwerk").performClick()
         ui.onNodeWithText("Buchungsdetails").assertIsDisplayed()
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Buchung ignorieren"))
-        ui.onNodeWithText("Buchung ignorieren").performClick()
+        ui.onNodeWithText("Buchung ignorieren").performScrollTo().performClick()
         ui.waitUntil(10_000) { model.bankTransactions.value.single().classification == BankTransactionClassification.PRIVATE_IGNORED }
         systemBack()
         clickMore("Einnahmen & Ausgaben")

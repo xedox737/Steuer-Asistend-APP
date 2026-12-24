@@ -1,63 +1,42 @@
 package com.example.ui
 
-import com.example.util.DateFormatUtils
-
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallSplit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.data.BankAllocationPolicy
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BankManualSplitPosition
-import com.example.data.BankReconciliationStatus
 import com.example.data.BankRentAssignment
 import com.example.data.BankSplitPaymentType
 import com.example.data.BankTransaction
 import com.example.data.BankTransactionSplitPolicy
 import com.example.data.PropertyMetadata
 import com.example.data.Receipt
-import java.text.NumberFormat
-import java.util.Locale
+import com.example.util.DateFormatUtils
 import kotlinx.coroutines.launch
 
-private data class BankSplitDraft(
+internal data class BankSplitDraft(
     val amount: String = "",
     val paymentType: String = BankSplitPaymentType.RENT,
     val propertyId: String = "",
@@ -67,285 +46,296 @@ private data class BankSplitDraft(
     val receiptId: Int? = null
 )
 
+/** Eingegebene Teile überstehen eine Drehung des Geräts. */
+internal val bankSplitDraftsSaver: Saver<List<BankSplitDraft>, Any> = listSaver(
+    save = { drafts -> drafts.flatMap { listOf(it.amount, it.paymentType, it.propertyId, it.unitId, it.tenant, it.note, it.receiptId?.toString().orEmpty()) } },
+    restore = { saved -> saved.chunked(7).map { BankSplitDraft(it[0], it[1], it[2], it[3], it[4], it[5], it[6].toIntOrNull()) } }
+)
+
+private fun splitIcon(paymentType: String) = when (paymentType) {
+    BankSplitPaymentType.RENT, BankSplitPaymentType.DEPOSIT -> Icons.Outlined.Home
+    BankSplitPaymentType.UTILITIES_PREPAYMENT, BankSplitPaymentType.UTILITIES_SETTLEMENT -> Icons.Outlined.WaterDrop
+    BankSplitPaymentType.RECEIPT -> Icons.Outlined.Description
+    else -> Icons.Outlined.Payments
+}
+
+private fun propertyName(properties: List<PropertyMetadata>, propertyId: String): String? =
+    properties.firstOrNull { it.propertyId == propertyId }?.let { it.name.ifBlank { it.adresse } }
+
+private fun receiptText(receipt: Receipt): String =
+    "${DateFormatUtils.safeFormat(receipt.datum)} • ${receipt.aussteller} • ${NumberFormatter.format(receipt.bruttobetrag)}"
+
+/** „Buchung aufteilen“ nach Vorlage. Rechen- und Prüfregeln stehen in [BankTransactionSplitPolicy]. */
 @Composable
-fun BankTransactionSplitActions(
-    viewModel: ReceiptViewModel,
-    transaction: BankTransaction,
-    compactTrigger: Boolean = false,
-    showTrigger: Boolean = true,
-    showAssignments: Boolean = true
-) {
+internal fun BankTransactionSplitPage(viewModel: ReceiptViewModel, transaction: BankTransaction, onBack: () -> Unit) {
     val links by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
-    val assignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
+    val allAssignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()
-    val unitsByProperty = properties.associate { it.propertyId to viewModel.getWohneinheitenForProperty(it) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    val property by viewModel.propertyMetadata.collectAsStateWithLifecycle()
-    val transactionAssignments = assignments.filter { it.transactionId == transaction.transactionId }
-    var showDialog by remember(transaction.transactionId) { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<BankRentAssignment?>(null) }
-    var editAmount by remember { mutableStateOf("") }
+    val selectedProperty by viewModel.propertyMetadata.collectAsStateWithLifecycle()
+    val assignments = allAssignments.filter { it.transactionId == transaction.transactionId }
+    val defaultPropertyId = transaction.propertyId.ifBlank { selectedProperty?.propertyId.orEmpty() }
     val scope = rememberCoroutineScope()
-    val euro = remember { NumberFormat.getCurrencyInstance(Locale.GERMANY) }
 
-    if (showTrigger) {
-        if (compactTrigger) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(94.dp)
-                    .clickable { showDialog = true },
-                shape = Ui2.controlShape,
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Default.CallSplit,
-                        contentDescription = null,
-                        tint = Color(0xFF7C3AED)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Buchung aufteilen",
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DarkNavy,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        } else if (transaction.reconciliationStatus == BankReconciliationStatus.OPEN || transaction.reconciliationStatus == BankReconciliationStatus.PARTIAL) {
-            OutlinedButton(onClick = { showDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Buchung aufteilen") }
-        }
+    fun newPart(tenant: String = "") = BankSplitDraft(
+        paymentType = BankSplitPaymentType.all.first { BankSplitPaymentType.directionAllowed(it, transaction) },
+        propertyId = defaultPropertyId, unitId = transaction.unitId, tenant = tenant)
+    var drafts by rememberSaveable(transaction.transactionId, stateSaver = bankSplitDraftsSaver) {
+        mutableStateOf(listOf(newPart(if (transaction.isIncome) transaction.counterparty else "")))
     }
+    var openPart by rememberSaveable(transaction.transactionId) { mutableIntStateOf(0) }
+    var receiptPickerFor by rememberSaveable { mutableStateOf<Int?>(null) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
 
-    if (showAssignments && transactionAssignments.isNotEmpty()) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, BorderColor)
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Bestehende Aufteilung", fontWeight = FontWeight.SemiBold, color = DarkNavy)
-                transactionAssignments.forEach { assignment ->
-                    Text("${euro.format(assignment.allocatedAmount)} → ${BankSplitPaymentType.label(assignment.paymentType)}", color = DarkNavy)
-                    if (assignment.propertyId.isNotBlank()) Text("Immobilie: ${properties.firstOrNull { it.propertyId == assignment.propertyId }?.name ?: "Nicht mehr vorhandene Immobilie"} • ${unitsByProperty[assignment.propertyId]?.firstOrNull { it.unitId == assignment.unitId }?.label ?: "Einheit prüfen"}", color = SlateGray)
-                    if (assignment.tenantReference.isNotBlank()) Text("Mieter/Mietverhältnis: ${assignment.tenantReference}", color = SlateGray)
-                    if (assignment.note.isNotBlank()) Text("Notiz: ${assignment.note}", color = SlateGray)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { editing = assignment; editAmount = assignment.allocatedAmount.toString().replace('.', ',') }) { Text("Teilbetrag ändern") }
-                        TextButton(onClick = { scope.launch { viewModel.bankPhase2DServiceForUi().unlinkManualSplitAssignment(assignment.assignmentId) } }) { Text("Zuordnung lösen") }
-                    }
-                }
-                val txLinks = links.filter { it.transactionId == transaction.transactionId }
-                val allocated = BankTransactionSplitPolicy.allocatedAmount(transaction.transactionId, txLinks, transactionAssignments)
-                Text("Gesamt zugeordnet: ${euro.format(allocated)} • Rest: ${euro.format((transaction.absoluteAmount - allocated).coerceAtLeast(0.0))}", fontWeight = FontWeight.SemiBold)
+    val positions = drafts.map { part ->
+        BankManualSplitPosition(
+            transactionId = transaction.transactionId,
+            amount = NumberFieldInput.nonNegative(part.amount, positive = true).value ?: Double.NaN,
+            paymentType = part.paymentType,
+            propertyId = part.propertyId.trim(),
+            unitId = part.unitId.trim(),
+            tenantReference = part.tenant.trim(),
+            rentMonth = transaction.bookingDate.take(7),
+            note = part.note.trim(),
+            receiptId = part.receiptId
+        )
+    }
+    val preview = BankTransactionSplitPolicy.preview(transaction, links, assignments, positions)
+    val already = BankTransactionSplitPolicy.allocatedAmount(transaction.transactionId, links, assignments)
+    val entered = positions.sumOf { it.amount.takeIf(Double::isFinite) ?: 0.0 }
+    val rest = transaction.absoluteAmount - already - entered
+
+    BackHandler(onBack = onBack)
+    Ui2Page("Buchung aufteilen", "Zahlung auf mehrere Bestandteile verteilen", onBack, "bank_split") { twoColumns ->
+        val parts = @Composable {
+            SplitSummary(transaction.absoluteAmount, already + entered, rest)
+            drafts.forEachIndexed { index, part ->
+                SplitPart(
+                    index, part, transaction, properties,
+                    units = properties.firstOrNull { it.propertyId == part.propertyId }?.let(viewModel::getWohneinheitenForProperty).orEmpty(),
+                    receipt = receipts.firstOrNull { it.id == part.receiptId },
+                    expanded = openPart == index,
+                    onToggle = { openPart = if (openPart == index) -1 else index },
+                    onChange = { changed -> drafts = drafts.toMutableList().also { it[index] = changed } },
+                    onPickReceipt = { receiptPickerFor = index },
+                    onRemove = if (drafts.size > 1) ({ drafts = drafts.filterIndexed { i, _ -> i != index }; openPart = -1 }) else null
+                )
             }
         }
+        val actions = @Composable {
+            val add = Ui2Tone.Success.colors
+            Button({ drafts = drafts + newPart(); openPart = drafts.lastIndex }, Modifier.fillMaxWidth().heightIn(min = Ui2.buttonHeight).testTag("bank_split_add"),
+                shape = Ui2.controlShape, colors = ButtonDefaults.buttonColors(add.container, add.content)) {
+                Icon(Icons.Default.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                Text("Teil hinzufügen", style = MaterialTheme.typography.labelLarge)
+            }
+            Ui2Section("Zahlung") {
+                Ui2FactRow("Gegenpartei", transaction.counterparty.ifBlank { "–" })
+                Ui2FactRow("Buchungsdatum", DateFormatUtils.safeFormat(transaction.bookingDate))
+                Ui2FactRow("Verwendungszweck", transaction.purpose.ifBlank { "–" })
+                if (already > 0) Ui2FactRow("Bereits zugeordnet", NumberFormatter.format(already))
+            }
+            val linked = links.filter { it.transactionId == transaction.transactionId }.mapNotNull { link -> receipts.firstOrNull { it.id == link.receiptId } }
+            if (linked.isNotEmpty()) Ui2Section("Zugeordneter Beleg") { linked.forEach { Text(receiptText(it), style = MaterialTheme.typography.bodyMedium) } }
+            if (!preview.valid && drafts.any { it.amount.isNotBlank() }) Text(preview.message, Modifier.testTag("bank_split_error"), color = MaterialTheme.colorScheme.error)
+            Ui2PrimaryButton("Aufteilung speichern", { saveError = null; confirming = true },
+                Modifier.fillMaxWidth().testTag("bank_split_save"), preview.valid)
+        }
+        if (twoColumns) Ui2Columns({ parts() }, { actions() }) else { parts(); actions() }
     }
 
-    if (showDialog) {
-        BankTransactionSplitDialog(
-            transaction = transaction,
-            links = links.filter { it.transactionId == transaction.transactionId },
-            assignments = transactionAssignments,
-            receipts = receipts,
-            properties = properties,
-            unitsByProperty = unitsByProperty,
-            saveError = saveError,
-            defaultPropertyId = transaction.propertyId.ifBlank { property?.propertyId.orEmpty() },
-            onDismiss = { showDialog = false },
-            onConfirm = { positions ->
+    if (confirming) AlertDialog(
+        onDismissRequest = { if (!saving) confirming = false },
+        title = { Text("Aufteilung prüfen") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                drafts.forEachIndexed { index, part -> Ui2FactRow(BankSplitPaymentType.label(part.paymentType), NumberFormatter.format(positions[index].amount.takeIf(Double::isFinite) ?: 0.0)) }
+                Ui2RowDivider()
+                Ui2FactRow("Verbleibender Rest", NumberFormatter.format(preview.remainingAmount))
+                Ui2FactRow("Status danach", BankCompactUiPolicy.statusLabel(preview.statusAfter))
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Button({
+                saving = true
                 scope.launch {
-                    val result = viewModel.bankPhase2DServiceForUi().confirmManualSplit(positions, true)
-                    if (result.success) { showDialog = false; saveError = null } else saveError = result.message
+                    try {
+                        val result = viewModel.bankPhase2DServiceForUi().confirmManualSplit(positions, true)
+                        if (result.success) { confirming = false; onBack() } else saveError = result.message
+                    } finally { saving = false }
                 }
-            }
-        )
-    }
+            }, enabled = preview.valid && !saving) { Text("Aufteilung bestätigen") }
+        },
+        dismissButton = { TextButton({ confirming = false }, enabled = !saving) { Text("Zurück") } }
+    )
 
-    editing?.let { assignment ->
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            shape = Ui2.shape,
-            containerColor = Color.White,
-            titleContentColor = DarkNavy,
-            textContentColor = SlateGray,
-            title = { Text("Teilbetrag ändern", fontWeight = FontWeight.Bold) },
-            text = { OutlinedTextField(value = editAmount, onValueChange = { editAmount = it }, isError = NumberFieldInput.nonNegative(editAmount, positive = true).error != null, supportingText = { NumberFieldInput.nonNegative(editAmount, positive = true).error?.let { Text(it) } }, label = { Text("Betrag") }) },
-            confirmButton = {
-                Button(onClick = {
-                    val amount = NumberFieldInput.nonNegative(editAmount, positive = true).value
-                    if (amount != null) scope.launch {
-                        val result = viewModel.bankPhase2DServiceForUi().changeManualSplitAssignment(assignment.assignmentId, amount, true)
-                        if (result.success) editing = null
-                    }
-                }) { Text("Änderung bestätigen") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Abbrechen") } }
-        )
+    receiptPickerFor?.let { index ->
+        SplitReceiptPicker(receipts, properties, { receiptPickerFor = null }) { receipt ->
+            if (index in drafts.indices) drafts = drafts.toMutableList().also { it[index] = it[index].copy(receiptId = receipt.id, propertyId = receipt.propertyId) }
+            receiptPickerFor = null
+        }
     }
 }
 
 @Composable
-private fun BankTransactionSplitDialog(
+private fun SplitSummary(total: Double, allocated: Double, rest: Double) {
+    val colors = (if (rest < -0.005) Ui2Tone.Danger else Ui2Tone.Success).colors
+    Surface(Modifier.fillMaxWidth().testTag("bank_split_summary"), Ui2.controlShape, colors.container.copy(alpha = 0.55f), MaterialTheme.colorScheme.onSurface) {
+        Row(Modifier.padding(vertical = 12.dp, horizontal = 4.dp)) {
+            listOf("Gesamt" to total, "Verteilt" to allocated, "Rest" to rest).forEach { (label, value) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, style = MaterialTheme.typography.bodySmall)
+                    Text(NumberFormatter.format(value), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitPart(
+    index: Int,
+    part: BankSplitDraft,
     transaction: BankTransaction,
-    links: List<com.example.data.BankReceiptLink>,
-    assignments: List<BankRentAssignment>,
-    receipts: List<Receipt>,
     properties: List<PropertyMetadata>,
-    unitsByProperty: Map<String, List<WohneinheitStatus>>,
-    saveError: String?,
-    defaultPropertyId: String,
-    onDismiss: () -> Unit,
-    onConfirm: (List<BankManualSplitPosition>) -> Unit
+    units: List<WohneinheitStatus>,
+    receipt: Receipt?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onChange: (BankSplitDraft) -> Unit,
+    onPickReceipt: () -> Unit,
+    onRemove: (() -> Unit)?
 ) {
-    var drafts by remember(transaction.transactionId) {
-        mutableStateOf(listOf(BankSplitDraft(propertyId = defaultPropertyId, unitId = transaction.unitId, tenant = if (transaction.isIncome) transaction.counterparty else "")))
-    }
-    var previewMode by remember { mutableStateOf(false) }
-    var categoryMenu by remember { mutableStateOf<Int?>(null) }
-    var propertyMenu by remember { mutableStateOf<Int?>(null) }
-    var receiptQuery by remember { mutableStateOf("") }
-    var unitMenu by remember { mutableStateOf<Int?>(null) }
-    var receiptMenu by remember { mutableStateOf<Int?>(null) }
-    val euro = remember { NumberFormat.getCurrencyInstance(Locale.GERMANY) }
-
-    fun positions(): List<BankManualSplitPosition> = drafts.map { d ->
-        BankManualSplitPosition(
-            transactionId = transaction.transactionId,
-            amount = NumberFieldInput.nonNegative(d.amount, positive = true).value ?: Double.NaN,
-            paymentType = d.paymentType,
-            propertyId = d.propertyId.trim(),
-            unitId = d.unitId.trim(),
-            tenantReference = d.tenant.trim(),
-            rentMonth = transaction.bookingDate.take(7),
-            note = d.note.trim(),
-            receiptId = d.receiptId
+    val amount = NumberFieldInput.nonNegative(part.amount, positive = true)
+    val unit = units.firstOrNull { it.unitId == part.unitId }?.let { it.label.ifBlank { it.name } }
+    val target = listOfNotNull(propertyName(properties, part.propertyId), unit.takeIf { part.paymentType in BankSplitPaymentType.rentScoped })
+        .joinToString(" · ").ifBlank { "Noch keine Immobilie gewählt" }
+    Ui2Card(Modifier.testTag("bank_split_part_$index")) {
+        Ui2ListRow(BankSplitPaymentType.label(part.paymentType), Modifier.testTag("bank_split_toggle_$index"),
+            if (receipt != null) receiptText(receipt) else target, splitIcon(part.paymentType), Ui2Tone.Success, onClick = onToggle) {
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (expanded) "Teil einklappen" else "Teil bearbeiten")
+        }
+        OutlinedTextField(
+            part.amount, { onChange(part.copy(amount = it)) }, Modifier.fillMaxWidth().testTag("bank_split_amount_$index"),
+            label = { Text("Betrag") }, suffix = { Text("€") }, singleLine = true, shape = Ui2.controlShape,
+            isError = part.amount.isNotBlank() && amount.error != null,
+            supportingText = if (part.amount.isNotBlank()) amount.error?.let { { Text(it) } } else null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         )
+        if (expanded) {
+            SplitChoice("Kategorie: ${BankSplitPaymentType.label(part.paymentType)}",
+                BankSplitPaymentType.all.filter { BankSplitPaymentType.directionAllowed(it, transaction) }, BankSplitPaymentType::label) { type ->
+                onChange(part.copy(paymentType = type, receiptId = part.receiptId.takeIf { type == BankSplitPaymentType.RECEIPT }))
+            }
+            SplitChoice("Immobilie: ${propertyName(properties, part.propertyId) ?: "auswählen"}", properties, { it.name.ifBlank { it.adresse } }) {
+                onChange(part.copy(propertyId = it.propertyId, unitId = "", receiptId = null))
+            }
+            if (part.paymentType in BankSplitPaymentType.rentScoped) {
+                SplitChoice("Wohneinheit: ${unit ?: "auswählen"}", units, { it.label.ifBlank { it.name } }) { onChange(part.copy(unitId = it.unitId)) }
+                OutlinedTextField(part.tenant, { onChange(part.copy(tenant = it)) }, Modifier.fillMaxWidth(),
+                    label = { Text("Mieter / Mietverhältnis") }, shape = Ui2.controlShape)
+            }
+            if (part.paymentType == BankSplitPaymentType.RECEIPT) Ui2SecondaryButton(
+                "Beleg: ${receipt?.let(::receiptText) ?: "auswählen"}", onPickReceipt, Modifier.fillMaxWidth())
+            OutlinedTextField(part.note, { onChange(part.copy(note = it)) }, Modifier.fillMaxWidth(),
+                label = { Text("Notiz (optional)") }, shape = Ui2.controlShape)
+            onRemove?.let { TextButton(it, Modifier.testTag("bank_split_remove_$index")) { Text("Teil entfernen", color = MaterialTheme.colorScheme.error) } }
+        }
     }
-    val preview = BankTransactionSplitPolicy.preview(transaction, links, assignments, positions())
-    val already = BankTransactionSplitPolicy.allocatedAmount(transaction.transactionId, links, assignments)
+}
 
+@Composable
+private fun <T> SplitChoice(text: String, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        Ui2SecondaryButton(text, { open = true }, Modifier.fillMaxWidth())
+        DropdownMenu(open, { open = false }) {
+            options.forEach { option -> DropdownMenuItem({ Text(label(option)) }, { open = false; onSelect(option) }) }
+        }
+    }
+}
+
+@Composable
+private fun SplitReceiptPicker(receipts: List<Receipt>, properties: List<PropertyMetadata>, onClose: () -> Unit, onPick: (Receipt) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val matches = remember(receipts, properties, query) {
+        receipts.filter { receipt ->
+            query.isBlank() || listOf(receipt.aussteller, receipt.datum, receipt.beschreibung, receipt.bruttobetrag.toString(),
+                propertyName(properties, receipt.propertyId).orEmpty()).any { it.contains(query, true) }
+        }
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = Ui2.shape,
-        containerColor = Color.White,
-        titleContentColor = DarkNavy,
-        textContentColor = SlateGray,
-        title = { Text(if (previewMode) "Aufteilung prüfen" else "Buchung aufteilen", fontWeight = FontWeight.Bold) },
+        onDismissRequest = onClose,
+        title = { Text("Beleg auswählen") },
         text = {
-            LazyColumn(Modifier.heightIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    Text("Buchungsdatum: ${DateFormatUtils.safeFormat(transaction.bookingDate)}")
-                    Text("Gegenpartei: ${transaction.counterparty.ifBlank { "–" }}")
-                    Text("Verwendungszweck: ${transaction.purpose.ifBlank { "–" }}")
-                    Text("Originalbetrag: ${euro.format(transaction.absoluteAmount)}", fontWeight = FontWeight.Bold)
-                    Text("Bereits zugeordnet: ${euro.format(already)}")
-                    Text("Verbleibender Rest vor Aufteilung: ${euro.format((transaction.absoluteAmount - already).coerceAtLeast(0.0))}")
-                }
-                items(drafts.indices.toList()) { index ->
-                    val draft = drafts[index]
-                    Card(
-                        shape = Ui2.controlShape,
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, BorderColor)
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("Teilposition ${index + 1}", fontWeight = FontWeight.SemiBold)
-                            OutlinedTextField(value = draft.amount, onValueChange = { value -> drafts = drafts.toMutableList().also { it[index] = draft.copy(amount = value) } }, isError = NumberFieldInput.nonNegative(draft.amount, positive = true).error != null, supportingText = { NumberFieldInput.nonNegative(draft.amount, positive = true).error?.let { Text(it) } }, label = { Text("Betrag") }, enabled = !previewMode)
-                            OutlinedButton(onClick = { if (!previewMode) categoryMenu = index }, enabled = !previewMode) { Text("Kategorie: ${BankSplitPaymentType.label(draft.paymentType)}") }
-                            DropdownMenu(expanded = categoryMenu == index, onDismissRequest = { categoryMenu = null }) {
-                                BankSplitPaymentType.all.filter { BankSplitPaymentType.directionAllowed(it, transaction) }.forEach { type ->
-                                    DropdownMenuItem(text = { Text(BankSplitPaymentType.label(type)) }, onClick = {
-                                        drafts = drafts.toMutableList().also { it[index] = draft.copy(paymentType = type, receiptId = if (type == BankSplitPaymentType.RECEIPT) draft.receiptId else null) }
-                                        categoryMenu = null
-                                    })
-                                }
-                            }
-                            OutlinedButton(onClick = { propertyMenu = index }, enabled = !previewMode) {
-                                Text("Immobilie: ${properties.firstOrNull { it.propertyId == draft.propertyId }?.name ?: "auswählen"}")
-                            }
-                            DropdownMenu(expanded = propertyMenu == index, onDismissRequest = { propertyMenu = null }) {
-                                properties.forEach { target ->
-                                    DropdownMenuItem(text = { Text(target.name.ifBlank { target.adresse }) }, onClick = {
-                                        drafts = drafts.toMutableList().also { it[index] = draft.copy(propertyId = target.propertyId, unitId = "", receiptId = null) }
-                                        propertyMenu = null
-                                    })
-                                }
-                            }
-                            if (draft.paymentType in BankSplitPaymentType.rentScoped) {
-                                OutlinedButton(onClick = { if (!previewMode) unitMenu = index }, enabled = !previewMode) { Text("Wohneinheit: ${unitsByProperty[draft.propertyId]?.firstOrNull { it.unitId == draft.unitId }?.label ?: "auswählen"}") }
-                                DropdownMenu(expanded = unitMenu == index, onDismissRequest = { unitMenu = null }) {
-                                    unitsByProperty[draft.propertyId].orEmpty().forEach { unit -> DropdownMenuItem(text = { Text(unit.label.ifBlank { unit.name }) }, onClick = {
-                                        drafts = drafts.toMutableList().also { it[index] = draft.copy(unitId = unit.unitId) }
-                                        unitMenu = null
-                                    }) }
-                                }
-                                OutlinedTextField(value = draft.tenant, onValueChange = { value -> drafts = drafts.toMutableList().also { it[index] = draft.copy(tenant = value) } }, label = { Text("Mieter / Mietverhältnis") }, enabled = !previewMode)
-                            }
-                            if (draft.paymentType == BankSplitPaymentType.RECEIPT) {
-                                val selected = receipts.firstOrNull { it.id == draft.receiptId }
-                                OutlinedButton(onClick = { if (!previewMode) receiptMenu = index }, enabled = !previewMode) { Text("Beleg: ${selected?.let { "${DateFormatUtils.safeFormat(it.datum)} • ${it.aussteller} • ${euro.format(it.bruttobetrag)}" } ?: "auswählen"}") }
-
-                            }
-                            OutlinedTextField(value = draft.note, onValueChange = { value -> drafts = drafts.toMutableList().also { it[index] = draft.copy(note = value) } }, label = { Text("Notiz (optional)") }, enabled = !previewMode)
-                            if (!previewMode && drafts.size > 1) TextButton(onClick = { drafts = drafts.toMutableList().also { it.removeAt(index) } }) { Text("Position entfernen") }
-                        }
+            Column {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Belege suchen") }, shape = Ui2.controlShape)
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (matches.isEmpty()) item { Text("Keine passenden Belege.", Modifier.padding(top = 12.dp)) }
+                    items(matches, key = { it.id }) { receipt ->
+                        TextButton({ onPick(receipt) }) { Text("${receiptText(receipt)} • ${propertyName(properties, receipt.propertyId) ?: "Ohne Immobilie"}") }
                     }
-                }
-                if (!previewMode) item { OutlinedButton(onClick = { drafts = drafts + BankSplitDraft(propertyId = defaultPropertyId, unitId = transaction.unitId) }, modifier = Modifier.fillMaxWidth()) { Text("+ Position hinzufügen") } }
-                item {
-                    Text("Gesamtbetrag: ${euro.format(preview.originalAmount)}", fontWeight = FontWeight.SemiBold)
-                    Text("Neue Zuordnungen: ${euro.format(preview.newAllocations)}")
-                    Text("Verbleibender Rest: ${euro.format(preview.remainingAmount)}", fontWeight = FontWeight.Bold)
-                    Text("Status danach: ${preview.statusAfter}")
-                    saveError?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-                    if (!preview.valid) Text(preview.message, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
                 }
             }
         },
-        confirmButton = {
-            if (previewMode) Button(onClick = { onConfirm(positions()) }, enabled = preview.valid) { Text("Aufteilung bestätigen") }
-            else Button(onClick = { previewMode = true }, enabled = preview.valid) { Text("Aufteilung prüfen") }
-        },
-        dismissButton = {
-            if (previewMode) TextButton(onClick = { previewMode = false }) { Text("Zurück") }
-            else TextButton(onClick = onDismiss) { Text("Abbrechen") }
-        }
+        confirmButton = { TextButton(onClose) { Text("Schließen") } }
     )
-    receiptMenu?.let { index ->
-        AlertDialog(
-            onDismissRequest = { receiptMenu = null },
-            title = { Text("Beleg auswählen") },
-            text = {
-                Column {
-                    OutlinedTextField(receiptQuery, { receiptQuery = it }, label = { Text("Belege suchen") }, modifier = Modifier.fillMaxWidth())
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        val matches = receipts.filter { receipt ->
-                            receiptQuery.isBlank() || listOf(receipt.aussteller, receipt.datum, receipt.beschreibung, receipt.bruttobetrag.toString(),
-                                properties.firstOrNull { it.propertyId == receipt.propertyId }?.name.orEmpty()).any { it.contains(receiptQuery, true) }
-                        }
-                        if (matches.isEmpty()) item { Text("Keine passenden Belege.") }
-                        items(matches, key = { it.id }) { receipt ->
-                            TextButton(onClick = {
-                                drafts = drafts.toMutableList().also { it[index] = it[index].copy(receiptId = receipt.id, propertyId = receipt.propertyId) }
-                                receiptMenu = null
-                            }) { Text("${DateFormatUtils.safeFormat(receipt.datum)} • ${receipt.aussteller} • ${euro.format(receipt.bruttobetrag)} • ${properties.firstOrNull { it.propertyId == receipt.propertyId }?.name ?: "Ohne Immobilie"}") }
-                        }
-                    }
+}
+
+/** Bereits gespeicherte Teile einer Buchung ändern oder lösen. */
+@Composable
+internal fun BankTransactionAssignments(viewModel: ReceiptViewModel, transaction: BankTransaction, assignments: List<BankRentAssignment>) {
+    val links by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
+    val properties by viewModel.properties.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf<BankRentAssignment?>(null) }
+    var editAmount by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Ui2Section("Bestehende Aufteilung") {
+        assignments.forEach { assignment ->
+            val property = properties.firstOrNull { it.propertyId == assignment.propertyId }
+            val unit = property?.let(viewModel::getWohneinheitenForProperty)?.firstOrNull { it.unitId == assignment.unitId }?.label
+            Column {
+                Ui2FactRow(BankSplitPaymentType.label(assignment.paymentType), NumberFormatter.format(assignment.allocatedAmount))
+                listOfNotNull(
+                    if (assignment.propertyId.isBlank()) null
+                    else "${property?.name ?: "Nicht mehr vorhandene Immobilie"} · ${unit ?: "Einheit prüfen"}",
+                    assignment.tenantReference.takeIf(String::isNotBlank)?.let { "Mieter/Mietverhältnis: $it" },
+                    assignment.note.takeIf(String::isNotBlank)?.let { "Notiz: $it" }
+                ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ editing = assignment; error = null; editAmount = assignment.allocatedAmount.toString().replace('.', ',') }) { Text("Teilbetrag ändern") }
+                    TextButton({ scope.launch { viewModel.bankPhase2DServiceForUi().unlinkManualSplitAssignment(assignment.assignmentId) } }) { Text("Zuordnung lösen") }
                 }
-            },
-            confirmButton = { TextButton(onClick = { receiptMenu = null }) { Text("Schließen") } }
-        )
+            }
+        }
+        val allocated = BankTransactionSplitPolicy.allocatedAmount(transaction.transactionId, links, assignments)
+        Text("Gesamt zugeordnet: ${NumberFormatter.format(allocated)} • Rest: ${NumberFormatter.format((transaction.absoluteAmount - allocated).coerceAtLeast(0.0))}",
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 
+    editing?.let { assignment ->
+        val amount = NumberFieldInput.nonNegative(editAmount, positive = true)
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Teilbetrag ändern") },
+            text = {
+                OutlinedTextField(editAmount, { editAmount = it; error = null }, label = { Text("Betrag") }, shape = Ui2.controlShape,
+                    isError = amount.error != null || error != null, supportingText = { (amount.error ?: error)?.let { Text(it) } })
+            },
+            confirmButton = {
+                Button({
+                    amount.value?.let { value -> scope.launch {
+                        val result = viewModel.bankPhase2DServiceForUi().changeManualSplitAssignment(assignment.assignmentId, value, true)
+                        if (result.success) editing = null else error = result.message
+                    } }
+                }) { Text("Änderung bestätigen") }
+            },
+            dismissButton = { TextButton({ editing = null }) { Text("Abbrechen") } }
+        )
+    }
 }

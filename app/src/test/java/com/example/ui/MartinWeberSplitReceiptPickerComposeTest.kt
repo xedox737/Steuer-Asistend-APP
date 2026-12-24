@@ -78,24 +78,23 @@ class MartinWeberSplitReceiptPickerComposeTest {
             database.receiptDao().insertAll(receipts)
         }
         lateinit var model: ReceiptViewModel
+        var closed = false
         ui.runOnUiThread {
             model = ViewModelProvider(models,
                 ViewModelProvider.AndroidViewModelFactory(ui.activity.application))[ReceiptViewModel::class.java]
         }
-        ui.setContent { MaterialTheme { BankTransactionSplitActions(model, transaction) } }
+        ui.setContent { MaterialTheme { BankTransactionSplitPage(model, transaction) { closed = true } } }
         ui.waitUntil(10_000) { ui.waitForIdle(); model.receipts.value.size == 55 && model.properties.value.isNotEmpty() }
         // Verify the target really falls outside the previous first-30 picker boundary.
         assertEquals(41, model.receipts.value[40].id)
-        ui.onNodeWithText("Buchung aufteilen").performClick()
-        boundLatestDialog()
         ui.onNode(hasSetTextAction() and hasText("Betrag")).performScrollTo().performTextReplacement("100,00")
-        ui.onNodeWithText("Kategorie: Miete").performScrollTo().performClick()
-        ui.onNodeWithText("Beleg zuordnen").performClick()
+        // Bei einer Ausgabe ist der Beleg vorgewählt; Mietarten sind für Ausgaben nicht zulässig.
+        ui.onNodeWithText("Kategorie: Beleg zuordnen").performScrollTo().assertExists()
         ui.onNodeWithText("Beleg: auswählen").performScrollTo().performClick()
         boundLatestDialog()
         ui.onNode(hasSetTextAction() and hasText("Belege suchen")).performTextReplacement("MW invoice 41")
         ui.onNode(hasText(" • MW invoice 41 • ", substring = true) and hasClickAction()).performClick()
-        ui.onNodeWithText("Aufteilung prüfen").assertIsEnabled().performClick()
+        ui.onNodeWithTag("bank_split_save").performScrollTo().assertIsEnabled().performClick()
         ui.onNodeWithText("Aufteilung bestätigen").assertIsEnabled().performClick()
         try {
             ui.waitUntil(10_000) { ui.waitForIdle(); model.bankReceiptLinks.value.any { it.receiptId == 41 } }
@@ -103,6 +102,7 @@ class MartinWeberSplitReceiptPickerComposeTest {
             val stored = runBlocking(Dispatchers.IO) { database.bankDao().getLinksForTransaction(transaction.transactionId) }
             throw AssertionError("Confirmation did not publish receipt 41; persisted links=$stored\n${ui.onRoot().printToString()}", error)
         }
+        ui.waitUntil(10_000) { ui.waitForIdle(); closed }
         runBlocking(Dispatchers.IO) {
             val link = database.bankDao().getLinksForTransaction(transaction.transactionId).single()
             assertEquals(41, link.receiptId)

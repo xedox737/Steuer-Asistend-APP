@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,24 +31,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -59,7 +51,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,8 +72,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +79,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import com.example.data.BankAccount
 import com.example.data.BankMatchSuggestion
 import com.example.data.BankReceiptLink
 import com.example.data.BankReceiptMatcher
@@ -98,10 +86,8 @@ import com.example.data.BankReconciliationStatus
 import com.example.data.BankReviewState
 import com.example.data.BankTransaction
 import com.example.data.BankTransactionClassification
-import com.example.data.BankTransactionSplitPolicy
 import com.example.data.Receipt
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class BankToolsMode { NONE, RULES, RENT, LOAN_RECURRING, REVIEW_COMBINATIONS, REVERSE_RECEIPT, DATEV_PRECHECK }
@@ -135,7 +121,7 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     var searchText by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(BankCompactFilter.ALL) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
-    var selectedTransactionId by remember { mutableStateOf<String?>(null) }
+    var selectedTransactionId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var receiptPickerFor by remember { mutableStateOf<BankTransaction?>(null) }
     var bankPickerForReceipt by remember { mutableStateOf<Receipt?>(null) }
     var noReceiptFor by remember { mutableStateOf<BankTransaction?>(null) }
@@ -759,7 +745,7 @@ internal fun BankCompactTransactionRow(
 }
 
 @Composable
-private fun BankPrimaryStatusBadge(transaction: BankTransaction) {
+internal fun BankPrimaryStatusBadge(transaction: BankTransaction) {
     when (transaction.classification) {
         BankTransactionClassification.PRIVATE_IGNORED -> Text(
             "Privat",
@@ -777,428 +763,6 @@ private fun BankPrimaryStatusBadge(transaction: BankTransaction) {
     }
     if (transaction.classification == BankTransactionClassification.NORMAL && transaction.reviewState == BankReviewState.DONE) {
         Text("Erledigt", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = SlateGray)
-    }
-}
-
-@Composable
-private fun BankTransactionDetailsScreen(
-    viewModel: ReceiptViewModel,
-    transaction: BankTransaction,
-    account: BankAccount?,
-    suggestion: BankMatchSuggestion?,
-    lastMonthSuggestion: com.example.data.BankLastMonthAssignmentSuggestion?,
-    transferSuggestion: com.example.data.BankTransferSuggestion?,
-    suggestedTransferCounterpart: BankTransaction?,
-    transferCounterpart: BankTransaction?,
-    linkedLinks: List<BankReceiptLink>,
-    assignments: List<com.example.data.BankRentAssignment>,
-    receiptById: Map<Int, Receipt>,
-    rentSuggestion: com.example.data.BankRentSuggestion?,
-    units: List<WohneinheitStatus>,
-    onBack: () -> Unit,
-    onPickReceipt: () -> Unit,
-    onNoReceipt: () -> Unit,
-    onReceiptDetails: (Receipt) -> Unit
-) {
-    val context = LocalContext.current
-    val linkedReceipts = linkedLinks.mapNotNull { link -> receiptById[link.receiptId]?.let { link to it } }
-    var note by remember(transaction.transactionId) {
-        mutableStateOf(
-            com.example.data.PersistentPreferenceInventory.open(context, "bank_transaction_notes")
-                .getString(transaction.transactionId, "")
-                .orEmpty()
-        )
-    }
-    var editNote by remember(transaction.transactionId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück", tint = DarkNavy)
-            }
-            Text(
-                "Buchungsdetails",
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy,
-                fontSize = 20.sp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-        item {
-            Card(
-                shape = Ui2.shape,
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val visual = bankTransactionVisual(transaction)
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(visual.background), contentAlignment = Alignment.Center) {
-                            Icon(visual.icon, contentDescription = null, tint = visual.foreground, modifier = Modifier.size(28.dp))
-                        }
-                        Spacer(Modifier.size(10.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                transaction.counterparty.ifBlank { "Unbekannter Zahlungspartner" },
-                                fontWeight = FontWeight.Bold,
-                                color = DarkNavy,
-                                fontSize = 18.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            BankPrimaryStatusBadge(transaction)
-                        }
-                        Text(NumberFormatter.format(transaction.amount), fontWeight = FontWeight.Bold, fontSize = 19.sp, color = if (transaction.amount >= 0) EmeraldGreen else DarkNavy)
-                    }
-                    HorizontalDivider()
-                    BankDetailLine("Buchungsdatum", formatDate(transaction.bookingDate), Icons.Default.CalendarMonth)
-                    if (transaction.valueDate.isNotBlank()) BankDetailLine("Valutadatum", formatDate(transaction.valueDate), Icons.Default.CalendarMonth)
-                    if (transaction.purpose.isNotBlank()) BankDetailLine("Verwendungszweck", transaction.purpose, Icons.Default.Description)
-                    if (transaction.bankReference.isNotBlank()) BankDetailLine("Referenz", transaction.bankReference, Icons.Default.Description)
-                    BankDetailLine("Konto", buildString {
-                        append(account?.displayName?.ifBlank { "Bankkonto" } ?: "Bankkonto")
-                        account?.iban?.takeIf { it.isNotBlank() }?.let { append("\n").append(maskedIban(it)) }
-                    }, Icons.Default.AccountBalance)
-                }
-            }
-        }
-        if (transaction.classification == BankTransactionClassification.NORMAL) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        BankReferenceAction(
-                            "Beleg suchen",
-                            Icons.Default.Search,
-                            Modifier.weight(1f),
-                            onClick = onPickReceipt
-                        )
-                        BankReferenceAction(
-                            "Beleg anlegen",
-                            Icons.Default.Description,
-                            Modifier.weight(1f)
-                        ) {
-                            viewModel.startReceiptFromBankTransaction(transaction)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            BankTransactionSplitActions(
-                                viewModel = viewModel,
-                                transaction = transaction,
-                                compactTrigger = true,
-                                showAssignments = false
-                            )
-                        }
-                        BankReferenceAction(
-                            "Kein Beleg erforderlich",
-                            Icons.Default.CheckCircle,
-                            Modifier.weight(1f),
-                            tint = EmeraldGreen,
-                            onClick = onNoReceipt
-                        )
-                    }
-                }
-            }
-        } else {
-            item {
-                val labels = BankDetailActionPolicy.labels(transaction)
-                Ui2Section("Weitere Aktionen") {
-                    Ui2ActionGrid(listOf(
-                        Ui2Action(labels.privateAction, "Nicht in die Steuer übernehmen", Icons.Default.Person, CrimsonRed) {
-                            if (transaction.classification == BankTransactionClassification.PRIVATE_IGNORED) viewModel.resetBankTransactionClassification(transaction.transactionId)
-                            else viewModel.markBankTransactionPrivateIgnored(transaction.transactionId)
-                        },
-                        Ui2Action(labels.transferAction, "Zwischen eigenen Konten", Icons.Default.SwapHoriz) {
-                            if (transaction.classification == BankTransactionClassification.TRANSFER) viewModel.resetBankTransactionClassification(transaction.transactionId)
-                            else viewModel.markBankTransactionTransfer(transaction.transactionId)
-                        },
-                        Ui2Action(labels.reviewAction, labels.reviewSubtitle, Icons.Default.CheckCircle, EmeraldGreen) {
-                            if (transaction.reviewState == BankReviewState.DONE) viewModel.reopenBankTransactionReview(transaction.transactionId)
-                            else viewModel.markBankTransactionReviewDone(transaction.transactionId)
-                        },
-                        Ui2Action("Manuell prüfen", "Später bearbeiten", Icons.Default.Visibility, WarmOrange) {
-                            viewModel.markBankTransactionForReview(transaction.transactionId)
-                        }
-                    ))
-                }
-            }
-        }
-
-        if (transaction.classification == BankTransactionClassification.TRANSFER) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BorderColor)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Umbuchung / Gegenbuchung", fontWeight = FontWeight.Bold, color = DarkNavy)
-                        when {
-                            transferCounterpart != null -> {
-                                Text("Beidseitig verknüpft", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = EmeraldGreen)
-                                Text(
-                                    "${formatDate(transferCounterpart.bookingDate)} • ${transferCounterpart.counterparty.ifBlank { "Eigenes Konto" }} • ${NumberFormatter.format(transferCounterpart.amount)}",
-                                    fontSize = 11.sp,
-                                    color = DarkNavy
-                                )
-                                Text("Gegenkonto: ${transferCounterpart.accountId}", fontSize = 10.sp, color = SlateGray)
-                                OutlinedButton(
-                                    onClick = { viewModel.unlinkBankTransferPair(transaction.transactionId) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Gegenbuchungs-Verknüpfung lösen") }
-                            }
-                            transferSuggestion != null -> {
-                                Text("Mögliche Gegenbuchung • ${transferSuggestion.score}%", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
-                                suggestedTransferCounterpart?.let { candidate ->
-                                    Text(
-                                        "${formatDate(candidate.bookingDate)} • ${candidate.counterparty.ifBlank { "Eigenes Konto" }} • ${NumberFormatter.format(candidate.amount)}",
-                                        fontSize = 11.sp,
-                                        color = DarkNavy
-                                    )
-                                }
-                                Text(transferSuggestion.reasons.joinToString(" • "), fontSize = 10.sp, color = SlateGray)
-                                Text("Die Verknüpfung erfolgt erst nach deiner Bestätigung.", fontSize = 10.sp, color = SlateGray)
-                                Button(
-                                    onClick = { viewModel.confirmBankTransferPair(transaction.transactionId, transferSuggestion.counterTransactionId) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Als Gegenbuchung verknüpfen") }
-                            }
-                            else -> Text("Keine ausreichend passende Gegenbuchung auf einem anderen importierten Konto gefunden.", fontSize = 11.sp, color = SlateGray)
-                        }
-                    }
-                }
-            }
-        }
-
-        if (lastMonthSuggestion != null) {
-            item {
-                val conflict = com.example.data.BankLastMonthAssignmentPolicy.hasAssignmentConflict(transaction, lastMonthSuggestion)
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BorderColor)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Wie letzten Monat zuordnen", fontWeight = FontWeight.Bold, color = DarkNavy)
-                            Text("${lastMonthSuggestion.confidence}%", fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                        }
-                        val targetText = listOf(
-                            lastMonthSuggestion.suggestedVendor,
-                            lastMonthSuggestion.suggestedCategory,
-                            lastMonthSuggestion.suggestedSubcategory,
-                            lastMonthSuggestion.suggestedUnit
-                        ).filter { it.isNotBlank() }.joinToString(" • ")
-                        if (targetText.isNotBlank()) Text(targetText, fontSize = 12.sp, color = SlateGray)
-                        Text(
-                            lastMonthSuggestion.reasons.take(4).joinToString(" • "),
-                            fontSize = 11.sp,
-                            color = SlateGray
-                        )
-                        if (conflict) {
-                            Text(
-                                "Bestehende Objekt-/Einheitszuordnung weicht ab. Es wird nichts überschrieben.",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CrimsonRed
-                            )
-                        } else {
-                            Button(
-                                onClick = { viewModel.startReceiptLikeLastMonth(transaction, lastMonthSuggestion) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Zuordnung übernehmen und neuen Beleg prüfen") }
-                        }
-                        Text(
-                            "Der alte Monatsbeleg wird nicht übernommen oder erneut verknüpft.",
-                            fontSize = 10.sp,
-                            color = SlateGray
-                        )
-                    }
-                }
-            }
-        }
-
-        if (linkedLinks.isNotEmpty() || assignments.isNotEmpty()) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("✓ Zugeordnet", fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                        linkedReceipts.forEach { (link, receipt) ->
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(receipt.aussteller.ifBlank { "Beleg ${receipt.id}" }, fontWeight = FontWeight.SemiBold, color = DarkNavy)
-                                Text("${receipt.getEffectiveDisplayId()} • ${NumberFormatter.format(link.allocatedAmount)}", fontSize = 11.sp, color = SlateGray)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { onReceiptDetails(receipt) }, modifier = Modifier.weight(1f)) { Text("Öffnen", maxLines = 1) }
-                                    TextButton(onClick = { viewModel.proposeBankRuleFromConfirmedReceipt(transaction.transactionId, receipt.id) }, modifier = Modifier.weight(1f)) { Text("Regel merken", maxLines = 1) }
-                                    TextButton(onClick = { viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) }, modifier = Modifier.weight(1f)) { Text("Lösen", maxLines = 1) }
-                                }
-                            }
-                        }
-                        assignments.forEach { assignment ->
-                            Text("${NumberFormatter.format(assignment.allocatedAmount)} → ${com.example.data.BankSplitPaymentType.label(assignment.paymentType)}", color = DarkNavy, fontWeight = FontWeight.SemiBold)
-                        }
-                        val allocated = BankTransactionSplitPolicy.allocatedAmount(transaction.transactionId, linkedLinks, assignments)
-                        Text("Gesamt zugeordnet: ${NumberFormatter.format(allocated)} • Rest: ${NumberFormatter.format((transaction.absoluteAmount - allocated).coerceAtLeast(0.0))}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = SlateGray)
-                    }
-                }
-            }
-        }
-
-        if (assignments.isNotEmpty()) {
-            item {
-                BankTransactionSplitActions(viewModel = viewModel, transaction = transaction, showTrigger = false, showAssignments = true)
-            }
-        }
-
-        if (suggestion != null) {
-            val receipt = receiptById[suggestion.receiptId]
-            if (receipt != null && linkedLinks.none { it.receiptId == receipt.id }) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("✨ KI-Vorschläge (1)", fontWeight = FontWeight.Bold, color = DarkNavy)
-                                Text(
-                                    "${suggestion.score}%",
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFE8F8EF)).padding(horizontal = 8.dp, vertical = 3.dp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldGreen
-                                )
-                            }
-                            Text(receipt.getEffectiveDisplayId(), fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 14.sp)
-                            Text(receipt.aussteller, fontSize = 11.sp, color = SlateGray)
-                            Text("${NumberFormatter.format(receipt.bruttobetrag)} • ${formatDate(receipt.datum)} • ${suggestion.confidence}", fontSize = 10.sp, color = SlateGray)
-                            if (suggestion.reasons.isNotEmpty()) Text(suggestion.reasons.take(3).joinToString(" • "), fontSize = 11.sp, color = SlateGray)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { viewModel.confirmBankReceiptLink(transaction.transactionId, receipt.id) }, modifier = Modifier.weight(1f)) { Text("Beleg zuordnen") }
-                                OutlinedButton(onClick = { onReceiptDetails(receipt) }, modifier = Modifier.weight(1f)) { Text("Details") }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (rentSuggestion != null && transaction.amount > 0 && transaction.reconciliationStatus != BankReconciliationStatus.MATCHED) {
-            val unit = units.firstOrNull { PropertyUnitScopedData.stableUnitId(rentSuggestion.propertyId, it) == rentSuggestion.unitId }
-            if (unit != null) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Mögliche Mietzahlung", fontWeight = FontWeight.Bold, color = DarkNavy)
-                            Text("${rentSuggestion.tenantName} • ${NumberFormatter.format(rentSuggestion.expectedAmount)} • ${rentSuggestion.score}%", fontSize = 12.sp, color = SlateGray)
-                            OutlinedButton(onClick = { viewModel.startRentReceiptFromBankTransaction(transaction, unit, rentSuggestion.tenantName) }, modifier = Modifier.fillMaxWidth()) { Text("Mietbeleg prüfen/anlegen") }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                shape = Ui2.shape,
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Description, contentDescription = null, tint = DarkNavy)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Notizen", fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { editNote = !editNote }) {
-                            Text(if (editNote) "Fertig" else if (note.isBlank()) "Notiz hinzufügen" else "Bearbeiten")
-                        }
-                    }
-                    if (editNote) {
-                        OutlinedTextField(
-                            value = note,
-                            onValueChange = { value ->
-                                note = value
-                                com.example.data.PersistentPreferenceInventory.open(context, "bank_transaction_notes")
-                                    .edit().putString(transaction.transactionId, value).apply()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Notiz zur Buchung") },
-                            minLines = 2,
-                            shape = Ui2.controlShape
-                        )
-                    } else if (note.isNotBlank()) {
-                        Text(note, color = SlateGray, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-
-        if (transaction.classification == BankTransactionClassification.NORMAL) {
-            item {
-                OutlinedButton(
-                    onClick = { viewModel.markBankTransactionPrivateIgnored(transaction.transactionId) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = Ui2.controlShape,
-                    border = BorderStroke(1.dp, CrimsonRed)
-                ) {
-                    Text("Buchung ignorieren", color = CrimsonRed, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        if (transaction.reconciliationStatus == BankReconciliationStatus.NO_RECEIPT_REQUIRED) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text("Kein Beleg erforderlich", fontWeight = FontWeight.Bold, color = DarkNavy)
-                        if (transaction.noReceiptReason.isNotBlank()) Text(transaction.noReceiptReason, color = SlateGray)
-                        OutlinedButton(onClick = { viewModel.reopenBankTransaction(transaction.transactionId) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Buchung wieder öffnen") }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(20.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun BankReferenceAction(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier,
-    tint: Color = AccentBlue,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier.height(94.dp).clickable(onClick = onClick),
-        shape = Ui2.controlShape,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.height(6.dp))
-            Text(
-                label,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = DarkNavy,
-                maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
     }
 }
 
@@ -1225,27 +789,6 @@ internal fun BankActionCard(
     onClick: () -> Unit
 ) {
     Ui2ActionCard(Ui2Action(title, subtitle, icon, tint, onClick), modifier)
-}
-
-@Composable
-private fun BankReceiptActionGrid(
-    viewModel: ReceiptViewModel,
-    transaction: BankTransaction,
-    onPickReceipt: () -> Unit,
-    onNoReceipt: () -> Unit
-) {
-    Ui2Grid(listOf(0, 1, 2, 3)) { action, modifier ->
-        when (action) {
-            0 -> BankQuickAction("Beleg suchen", Icons.Default.Search, modifier, onClick = onPickReceipt)
-            1 -> BankQuickAction("Beleg hochladen", Icons.Default.Description, modifier,
-                onClick = { viewModel.startReceiptFromBankTransaction(transaction) })
-            2 -> Column(modifier) {
-                BankTransactionSplitActions(viewModel, transaction, compactTrigger = true, showAssignments = false)
-            }
-            else -> BankQuickAction("Kein Beleg erforderlich", Icons.Default.CheckCircle, modifier,
-                onClick = onNoReceipt, tint = EmeraldGreen)
-        }
-    }
 }
 
 @Composable
@@ -1279,40 +822,6 @@ private fun BankMoneySummaryCard(title: String, amount: Double, positiveStyle: B
             }
             Text(NumberFormatter.format(amount), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = amountColor, maxLines = 1)
         }
-    }
-}
-
-@Composable
-private fun BankDetailLine(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 7.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.size(9.dp))
-            Text(
-                label,
-                modifier = Modifier.weight(0.9f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                value,
-                modifier = Modifier.weight(1.35f),
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        HorizontalDivider(color = BorderColor.copy(alpha = 0.65f))
     }
 }
 
@@ -1622,7 +1131,7 @@ private fun NoReceiptReasonDialog(onDismiss: () -> Unit, onSelect: (String) -> U
     )
 }
 
-private fun maskedIban(iban: String): String {
+internal fun maskedIban(iban: String): String {
     val compact = iban.replace(" ", "").trim()
     if (compact.length <= 8) return compact
     return compact.take(4) + " •••• •••• " + compact.takeLast(4)

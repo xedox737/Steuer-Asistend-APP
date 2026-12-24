@@ -18,7 +18,7 @@ class ImmoPilotEmulatorSmokeTest : EmulatorTestSupport() {
         clickTab(AppScreen.RECEIPTS_LIST)
         ui.onNodeWithText("Belege mit KI durchsuchen").assertExists()
         clickTab(AppScreen.ADD_RECEIPT)
-        ui.onNodeWithText("Beleg erfassen (KI & Manuell)").assertExists()
+        ui.onNodeWithText("Beleg erfassen").assertExists()
         ui.onNodeWithTag("scan_camera_button").assertExists()
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("properties_overview").assertIsDisplayed()

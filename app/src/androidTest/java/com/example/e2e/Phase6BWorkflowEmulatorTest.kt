@@ -23,6 +23,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         seedProperty("6b-b", "MFH Bergstraße")
         val model = vm
         clickTab(AppScreen.ADD_RECEIPT)
+        ui.onNodeWithTag("scan_manual_button").performScrollTo().performClick()
         ui.onNodeWithTag("capture_unit").performScrollTo().performClick()
         ui.onNode(hasText("WE 01") and hasAnyAncestor(isPopup())).performClick()
         ui.onNodeWithTag("capture_property").performScrollTo().assertTextContains("MFH Bergstraße").performClick()

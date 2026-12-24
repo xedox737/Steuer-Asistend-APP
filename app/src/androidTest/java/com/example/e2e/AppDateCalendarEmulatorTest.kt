@@ -18,6 +18,7 @@ abstract class AppDateCalendarMatrix : EmulatorTestSupport() {
         seedProperty("date-object", "Datumsprüfung")
         val model = vm
         clickTab(AppScreen.ADD_RECEIPT)
+        ui.onNodeWithTag("scan_manual_button").performScrollTo().performClick()
         ui.onNodeWithTag("edit_aussteller").performScrollTo().performTextReplacement("Kalender Handwerker")
         ui.onNodeWithTag("edit_datum").performScrollTo().performClick()
         ui.onNodeWithTag("app_date_manual").performClick()

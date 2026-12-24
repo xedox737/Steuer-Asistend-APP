@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -77,4 +78,11 @@ internal fun Ui2Columns(left: @Composable ColumnScope.() -> Unit, right: @Compos
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), content = column)
         }
     }
+}
+
+/** Wirkt wie die Zurück-Taste, damit der Pfeil einer Hauptseite zum selben Ziel führt. */
+@Composable
+internal fun rememberSystemBack(): () -> Unit {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    return { dispatcher?.onBackPressed() }
 }
