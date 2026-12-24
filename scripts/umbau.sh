@@ -18,6 +18,7 @@ for ((i = 1; i <= ${1:-1}; i++)); do
   [ "$(grep -c '^- \[x\]' docs/PLAN.md || true)" -gt "$before" ] || { echo "Schritt nicht abgehakt. Siehe 'Offene Fragen' in docs/PLAN.md."; exit 1; }
 
   echo "== Vollständige Prüfung =="
+  trap 'echo "PRÜFUNG FEHLGESCHLAGEN: Der Schritt ist schon abgehakt. Nicht weitermachen, erst den Fehler beheben."' ERR
   JAVA_HOME="$JAVA21_HOME" gradle testDebugUnitTest -Proborazzi.test.record=true --no-daemon
   python3 .github/scripts/verify-test-execution.py
   JAVA_HOME="$JAVA17_HOME" gradle lintDebug assembleDebug assembleDebugAndroidTest --no-daemon

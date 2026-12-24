@@ -6,7 +6,7 @@
 - Der Plan steht in `docs/PLAN.md`. Pro Sitzung genau **einen** Schritt bearbeiten: den ersten offenen.
 - Nur die für den Schritt nötigen Dateien lesen. Große Dateien (`ReceiptAppUi.kt`, `ReceiptViewModel.kt`, `DrivePersistenceRepository.kt`) gezielt durchsuchen, nie ganz laden.
 - Auf dem Branch `umbau` arbeiten. Nicht pushen, nicht mergen.
-- Ein Schritt ist erst erledigt, wenn alle Prüfungen bestanden sind. Dann abhaken, unter „Protokoll“ eine Zeile ergänzen und committen.
+- Ein Schritt ist erst erledigt, wenn alle Prüfungen bestanden sind (läuft `scripts/umbau.sh`, führt das Skript die vollständige Prüfung danach aus; dann genügen vorher die betroffenen Tests). Dann abhaken, unter „Protokoll“ eine Zeile ergänzen und committen.
 - Ist etwas unklar oder scheitert eine Prüfung: nicht abhaken, Grund unter „Offene Fragen“ notieren und aufhören.
 
 ## Bauen und prüfen
