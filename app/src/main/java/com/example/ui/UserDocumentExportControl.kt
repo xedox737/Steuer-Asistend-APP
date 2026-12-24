@@ -2,7 +2,7 @@ package com.example.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,9 +35,9 @@ internal fun UserDocumentExportControl(viewModel: ReceiptViewModel, receiptIds: 
             }
         }
     }
-    OutlinedButton(enabled = !running && (complete || !receiptIds.isNullOrEmpty()), onClick = {
+    Ui2SecondaryButton(if (complete) "Belege und Dokumente exportieren" else "Angezeigte Belege exportieren", {
         selected = receiptIds?.toIntArray()
         chooser.launch("ImmoPilot_Export_${java.time.LocalDate.now()}.zip")
-    }) { Text(if (complete) "Belege und Dokumente exportieren" else "Angezeigte Belege exportieren") }
-    message?.let { Text(it) }
+    }, enabled = !running && (complete || !receiptIds.isNullOrEmpty()))
+    message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 }

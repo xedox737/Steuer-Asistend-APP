@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -126,11 +127,13 @@ internal fun Ui2ListRow(
     subtitle: String = "",
     icon: ImageVector? = null,
     tone: Ui2Tone = Ui2Tone.Info,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) = Ui2RowContent(
     title, subtitle, icon, tone.colors,
-    modifier.then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+    modifier.then(if (onClick != null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick) else Modifier)
+        .then(if (enabled) Modifier else Modifier.alpha(.5f)),
     trailing ?: if (onClick != null) ({ Ui2Chevron() }) else null
 )
 
@@ -228,7 +231,7 @@ private fun Ui2ButtonContent(text: String, icon: ImageVector?) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
     }
-    Text(text, style = MaterialTheme.typography.labelLarge)
+    Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
 }
 
 /** Umschalter zwischen wenigen gleichrangigen Ansichten, z. B. „Aktiv“ und „Archiv“. */
@@ -268,10 +271,11 @@ internal fun Ui2Choice(
     active: Boolean,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 4.dp,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier.clip(Ui2.controlShape).selectable(active, role = Role.RadioButton, onClick = onClick),
+        modifier.clip(Ui2.controlShape).selectable(active, enabled, role = Role.RadioButton, onClick = onClick),
         shape = Ui2.controlShape,
         color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
         contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,

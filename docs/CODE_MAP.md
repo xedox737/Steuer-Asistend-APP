@@ -70,6 +70,7 @@ Bei reinen Designänderungen Exportlogik nicht anfassen. Keine ungeprüften KI-D
 
 - `api/GoogleDriveClient.kt`
 - `data/DrivePersistenceRepository.kt`
+- Oberfläche: `ui/OfflineBackupFeature.kt` (Seiten und Abläufe), `ui/BackupDashboard.kt` (Bausteine, Verlauf), `ui/BackupScheduleControls.kt`, `ui/EncryptedBackupControls.kt`, `ui/EncryptedRestoreDialogs.kt`, `ui/GoogleDriveSyncCard.kt`
 - `data/SupplementalDriveBackup.kt`
 - `data/RestoreSafety.kt`, `data/RestoreEligibilityPolicy.kt`
 - `data/ReceiptDuplicateSafeUpsert.kt`

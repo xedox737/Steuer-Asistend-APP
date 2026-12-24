@@ -3,11 +3,11 @@ package com.example.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import com.example.R
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,44 +58,38 @@ internal fun EncryptedRestorePreviewDialog(preview: OfflineBackupRestoreInspecto
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
             .format(Instant.parse(preview.archiveInfo.createdAt))
     }
-    if (!confirmation) Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("offline_restore_preview"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BackupHero(if (preview.missing.isEmpty()) "Sicherung geprüft" else "Unvollständige Rettungssicherung",
-            R.drawable.backup_preview, created, positive = preview.missing.isEmpty())
-        BackupHeading("Enthaltene Daten")
-        BackupGroup {
-            listOf(
-                Triple(Icons.Default.Apartment, "Immobilien", preview.rowCounts["property_metadata"] ?: 0L),
-                Triple(Icons.Default.Receipt, "Belege", preview.rowCounts["receipts"] ?: 0L),
-                Triple(Icons.Default.Description, "Dateiversionen", preview.fileVersions)
-            ).forEachIndexed { index, (icon, label, count) ->
-                if (index > 0) HorizontalDivider(color = BorderColor)
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(icon, null, tint = AccentBlue)
-                    Text(label, Modifier.weight(1f), color = DarkNavy)
-                    Text(count.toString(), color = DarkNavy)
+    RestoreSteps(if (confirmation) 2 else 1)
+    if (!confirmation) Box(Modifier.fillMaxWidth().padding(top = Ui2.spacing).testTag("offline_restore_preview")) {
+        BackupColumns(left = {
+            BackupHero(if (preview.missing.isEmpty()) "Sicherung geprüft" else "Unvollständige Rettungssicherung", created)
+            Ui2Section("Enthaltener Inhalt") {
+                listOf(
+                    Triple(Icons.Outlined.Apartment, "Immobilien", preview.rowCounts["property_metadata"] ?: 0L),
+                    Triple(Icons.Outlined.Description, "Belege", preview.rowCounts["receipts"] ?: 0L),
+                    Triple(Icons.Outlined.Image, "Dateiversionen", preview.fileVersions)
+                ).forEachIndexed { index, (icon, label, count) ->
+                    if (index > 0) Ui2RowDivider()
+                    Ui2ListRow(label, icon = icon, tone = if (index == 0) Ui2Tone.Info else Ui2Tone.Success,
+                        trailing = { Text(count.toString(), style = MaterialTheme.typography.titleSmall) })
                 }
             }
-        }
-        if (preview.missing.isNotEmpty()) {
-            BackupBadge("Fehlende Originale können nicht wiederhergestellt werden.", warning = true)
-        }
-        Text(if (preview.credentialProviders.isEmpty()) "Keine persönlichen API-Schlüssel enthalten."
-            else "Persönliche API-Schlüssel enthalten: ${preview.credentialProviders.joinToString { it.name }}", color = SlateGray)
-        var technical by remember(preview.backupId) { mutableStateOf(false) }
-        TextButton(onClick = { technical = !technical }) { Text("Technische Details") }
-        if (technical) {
-            Text("App-Version ${preview.archiveInfo.appVersionName} · ${preview.rowCounts.values.sum()} Datensätze")
-            Text("${android.text.format.Formatter.formatFileSize(context, preview.originalBytes)} Originaldaten")
-            preview.missing.forEach { Text(it) }
-        }
-        BackupBadge("Deine aktuellen Daten werden ersetzt. Vorher sichert ImmoPilot den jetzigen Stand.", warning = true)
-        Text("Die Prüfung hat noch keine Daten verändert.", color = SlateGray)
-        Button(onClick = { includeCredentials = false; confirmation = true }, modifier = Modifier.fillMaxWidth().testTag("offline_restore_replace")) {
-            Text("Weiter zur Bestätigung")
-        }
-        TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth().testTag("offline_restore_preview_close")) { Text("Abbrechen") }
+            var technical by remember(preview.backupId) { mutableStateOf(false) }
+            TextButton(onClick = { technical = !technical }) { Text("Technische Details") }
+            if (technical) Ui2Card {
+                BackupNote("App-Version ${preview.archiveInfo.appVersionName} · ${preview.rowCounts.values.sum()} Datensätze")
+                BackupNote("${android.text.format.Formatter.formatFileSize(context, preview.originalBytes)} Originaldaten")
+                preview.missing.forEach { BackupNote(it) }
+            }
+        }, right = {
+            if (preview.missing.isNotEmpty()) BackupBadge("Fehlende Originale können nicht wiederhergestellt werden.", warning = true)
+            BackupBadge("Deine aktuellen Daten werden ersetzt. Vorher sichert ImmoPilot den jetzigen Stand.", warning = true)
+            BackupBadge(if (preview.credentialProviders.isEmpty()) "Keine persönlichen API-Schlüssel enthalten."
+                else "Persönliche API-Schlüssel enthalten: ${preview.credentialProviders.joinToString { it.name }}")
+            BackupNote("Die Prüfung hat noch keine Daten verändert.")
+            Ui2PrimaryButton("Weiter zur Bestätigung", { includeCredentials = false; confirmation = true },
+                Modifier.fillMaxWidth().testTag("offline_restore_replace"))
+            Ui2SecondaryButton("Abbrechen", onClose, Modifier.fillMaxWidth().testTag("offline_restore_preview_close"))
+        })
     }
     if (confirmation) AlertDialog(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,onDismissRequest = { confirmation = false },
         modifier = Modifier.testTag("offline_restore_replace_confirmation"),

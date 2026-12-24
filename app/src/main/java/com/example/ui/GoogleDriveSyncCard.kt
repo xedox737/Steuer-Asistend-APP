@@ -6,41 +6,30 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -54,14 +43,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -241,453 +227,147 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
     var advanced by rememberSaveable { mutableStateOf(false) }
     var accountExpanded by remember { mutableStateOf(false) }
     var legacyExpanded by remember { mutableStateOf(false) }
-    if (isConnected) {
+    val isAuditing by viewModel.isAuditingOriginalReceipts.collectAsStateWithLifecycle()
+    BackupColumns(left = {
+        if (!isConnected) {
+            BackupHero("Google Drive verbinden", "Deine lokalen Daten bleiben auch ohne Google Drive erhalten.",
+                modifier = Modifier.testTag("google_drive_sync_card"))
+            Ui2PrimaryButton("Mit Google Drive verbinden", launchNativeDriveLogin,
+                Modifier.fillMaxWidth().testTag("connect_drive_button"), enabled = nativeLoginSession == null)
+            val loginStatus = if (nativeLoginSession != null) "Google-Anmeldung läuft …" else syncStatus
+            loginStatus?.let { Text(it, Modifier.testTag("drive_login_status"), style = MaterialTheme.typography.bodyMedium) }
+        }
         archiveCards()
-        BackupGroup {
-            BackupRow("Google-Konto", Icons.Default.Person, detail = "Verbunden", positive = true) { accountExpanded = !accountExpanded }
-        }
-    }
-    if (!isConnected || accountExpanded) BackupPanel("Verbindung", Icons.Default.Cloud, Modifier.testTag("google_drive_sync_card"), tint = EmeraldGreen) {
-        Text("Deine lokalen Daten bleiben auch ohne Google Drive erhalten.", color = SlateGray)
-            if (!isConnected) {
-
-                Button(
-                    onClick = launchNativeDriveLogin,
-                    enabled = nativeLoginSession == null,
-                    modifier = Modifier.fillMaxWidth().testTag("connect_drive_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                ) {
-                    Icon(Icons.Default.Cloud, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mit Google Drive verbinden", fontWeight = FontWeight.Bold, color = Color.White)
+    }, right = {
+        if (isConnected) Ui2Card(Modifier.testTag("google_drive_sync_card")) {
+            BackupRow("Google-Konto", Icons.Outlined.Person, detail = "Verbunden", tone = Ui2Tone.Success,
+                expanded = accountExpanded) { accountExpanded = !accountExpanded }
+            if (accountExpanded) {
+                email?.takeIf { it.isNotBlank() }?.let { BackupNote(it) }
+                BackupNote("Deine lokalen Daten bleiben auch ohne Google Drive erhalten.")
+                OutlinedButton(onClick = { viewModel.disconnectDrive() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = Ui2.buttonHeight).testTag("disconnect_drive_button"),
+                    shape = Ui2.controlShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Trennen", style = MaterialTheme.typography.labelLarge)
                 }
-                val loginStatus = if (nativeLoginSession != null) "Google-Anmeldung läuft …" else syncStatus
-                loginStatus?.let { Text(it, color = SlateGray, modifier = Modifier.testTag("drive_login_status")) }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                TextButton(onClick = { showAdvancedDriveLogin = !showAdvancedDriveLogin }) {
-                    Text(if (showAdvancedDriveLogin) "Erweiterte Anmeldung schließen" else "Alternative Anmeldung / Erweitert")
-                }
-                if (showAdvancedDriveLogin) {
-                OutlinedButton(
-                    onClick = { showWebViewLogin = true },
-                    modifier = Modifier.fillMaxWidth().testTag("connect_drive_webview_button"),
-                    border = BorderStroke(1.dp, BorderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkNavy)
-                ) {
-                    Text("Zeitlich begrenzte Web-Verbindung", fontWeight = FontWeight.Bold)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text("Web- und manuelle Zugangstokens laufen ab. Für eine erneuerbare Verbindung die Google-Anmeldung oben verwenden.",
-                    fontSize = 11.sp, color = Color.Gray)
-
+            }
+        } else Ui2Card {
+            BackupRow("Alternative Anmeldung / Erweitert", Icons.Outlined.Person, tone = Ui2Tone.Neutral,
+                detail = "Zeitlich begrenzte Web-Verbindung oder Access-Token", expanded = showAdvancedDriveLogin) {
+                showAdvancedDriveLogin = !showAdvancedDriveLogin
+            }
+            if (showAdvancedDriveLogin) {
+                Ui2SecondaryButton("Zeitlich begrenzte Web-Verbindung", { showWebViewLogin = true },
+                    Modifier.fillMaxWidth().testTag("connect_drive_webview_button"))
+                BackupNote("Web- und manuelle Zugangstokens laufen ab. Für eine erneuerbare Verbindung die Google-Anmeldung oben verwenden.")
                 // Developer / Testing Fallback
-                TextButton(
-                    onClick = { showManualInput = !showManualInput },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        if (showManualInput) "Manuelle Verknüpfung ausblenden" else "Manuellen Access-Token eingeben",
-                        fontSize = 11.sp,
-                        color = Color.Gray
-                    )
+                TextButton(onClick = { showManualInput = !showManualInput }) {
+                    Text(if (showManualInput) "Manuelle Verknüpfung ausblenden" else "Manuellen Access-Token eingeben")
                 }
-
                 if (showManualInput) {
-                    OutlinedTextField(
-                        value = manualEmail,
-                        onValueChange = { manualEmail = it },
-                        label = { Text("E-Mail-Adresse") },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentBlue,
-                            unfocusedBorderColor = BorderColor
-                        )
-                    )
-                    OutlinedTextField(
-                        value = manualTokenInput,
-                        onValueChange = { manualTokenInput = it },
-                        label = { Text("Google OAuth Access-Token") },
-                        placeholder = { Text("ya29.a0Ac...") },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentBlue,
-                            unfocusedBorderColor = BorderColor
-                        )
-                    )
-                    Button(
-                        onClick = {
-                            if (manualTokenInput.isNotEmpty()) {
-                                viewModel.connectDrive(manualEmail, manualTokenInput)
-                            } else {
-                                viewModel.connectDrive(manualEmail)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("connect_drive_manual_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateGray)
-                    ) {
-                        Text("Verbinden mit Token", color = Color.White)
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "Tipp: Sie können einen Test-Token von https://developers.google.com/oauthplayground kopieren (Scope: drive.file).",
-                        fontSize = 10.sp,
-                        color = Color.Gray,
-                        lineHeight = 14.sp
-                    )
+                    OutlinedTextField(value = manualEmail, onValueChange = { manualEmail = it },
+                        label = { Text("E-Mail-Adresse") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = manualTokenInput, onValueChange = { manualTokenInput = it },
+                        label = { Text("Google OAuth Access-Token") }, placeholder = { Text("ya29.a0Ac...") },
+                        modifier = Modifier.fillMaxWidth())
+                    Ui2SecondaryButton("Verbinden mit Token", {
+                        if (manualTokenInput.isNotEmpty()) {
+                            viewModel.connectDrive(manualEmail, manualTokenInput)
+                        } else {
+                            viewModel.connectDrive(manualEmail)
+                        }
+                    }, Modifier.fillMaxWidth().testTag("connect_drive_manual_button"))
+                    BackupNote("Tipp: Sie können einen Test-Token von https://developers.google.com/oauthplayground kopieren (Scope: drive.file).")
                 }
-                }
-            } else {
-                // Connected state
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(EmeraldGreen.copy(alpha = 0.1f))
-                        .border(1.dp, EmeraldGreen.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Success",
-                        tint = EmeraldGreen,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column {
-                        Text(
-                            "Verknüpft mit Google Drive",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                        Text(
-                            email.orEmpty(),
-                            fontSize = 11.sp,
-                            color = Color.Gray
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                    OutlinedButton(
-                        onClick = { viewModel.disconnectDrive() },
-                        modifier = Modifier.fillMaxWidth().testTag("disconnect_drive_button"),
-                        border = BorderStroke(1.dp, CrimsonRed),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
-                    ) {
-                        Text("Trennen", fontWeight = FontWeight.Bold)
-                    }
-
             }
-    }
-    if (!isConnected) archiveCards()
-    BackupGroup {
-        BackupRow("Alte Drive-Daten übernehmen", Icons.Default.Restore) { legacyExpanded = !legacyExpanded }
-        if (legacyExpanded) {
-            if (isConnected) {
-                recover()
-                    OutlinedButton(
-                        onClick = { viewModel.checkForDriveRestore() },
-                        modifier = Modifier.fillMaxWidth().testTag("check_drive_inventory_button"),
-                        border = BorderStroke(1.dp, AccentBlue),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
-                    ) {
-                        Text("Drive-Bestand prüfen", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = { showRestoreConfirmDialog = true },
-                        modifier = Modifier.fillMaxWidth().testTag("start_full_restore_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                    ) {
-                        Text("Ältere Sicherungen wiederherstellen", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = { viewModel.runRestoreDryRun() },
-                    modifier = Modifier.fillMaxWidth().testTag("restore_dry_run_button"),
-                    border = BorderStroke(1.dp, SlateGray),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SlateGray)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Wiederherstellung prüfen – ohne Daten zu ändern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-            } else Text("Verbinde Google Drive, um frühere Daten zu übernehmen.", color = SlateGray)
         }
-    }
-    BackupGroup {
-        BackupRow(if (advanced) "Diagnose schließen" else "Diagnose und Synchronisierung",
-            Icons.Default.Tune, Modifier.testTag("drive_advanced")) { advanced = !advanced }
-        if (advanced) {
-            if (isConnected) {
-                // Auto Backup Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Einzelupload (bisherige Funktion)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                        Text(
-                            "Neue Belege sofort hochladen",
-                            fontSize = 11.sp,
-                            color = Color.Gray
-                        )
-                    }
-                    Switch(
-                        checked = autoBackup,
-                        onCheckedChange = { viewModel.toggleAutoBackup(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = EmeraldGreen,
-                            uncheckedThumbColor = Color.Gray,
-                            uncheckedTrackColor = Color.LightGray
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                    Button(
-                        onClick = { viewModel.syncAllToDrive() },
-                        modifier = Modifier.fillMaxWidth().testTag("sync_drive_button"),
-                        enabled = !isSyncing,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                    ) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sende...", color = Color.White)
-                        } else {
-                            Text("Synchronisieren", fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                // Google-Drive-Datenspeicherung Metadata Dashboard
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SoftBackground)
-                        .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        "Google-Drive-Datenspeicherung",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DarkNavy
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Status:", fontSize = 11.sp, color = Color.Gray)
-                        Text(
-                            if (isConnected) "Verbunden" else "Nicht verbunden",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isConnected) EmeraldGreen else SlateGray
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Systemordner (_BelegApp-Daten):", fontSize = 11.sp, color = Color.Gray)
-                        Text(
-                            if (isConnected) systemFolderStatus else "Nicht eingerichtet",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isConnected && systemFolderStatus == "Gefunden") EmeraldGreen else Color.Gray
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Letzte Stammdatensicherung:", fontSize = 11.sp, color = Color.Gray)
-                        Text(
-                            if (isConnected) lastBackupTime else "Nie",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                    }
-
-                    syncError?.let { err ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(CrimsonRed.copy(alpha = 0.08f))
-                                .padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Error",
-                                tint = CrimsonRed,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                "Synchronisationsfehler: $err",
-                                fontSize = 10.sp,
-                                color = CrimsonRed,
-                                fontWeight = FontWeight.Medium,
-                                lineHeight = 14.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                    val isAuditing by viewModel.isAuditingOriginalReceipts.collectAsStateWithLifecycle()
-
-                    OutlinedButton(
-                        onClick = { viewModel.runOriginalReceiptAudit() },
-                        modifier = Modifier.fillMaxWidth().testTag("audit_original_receipts_button"),
-                        enabled = !isAuditing,
-                        border = BorderStroke(1.dp, EmeraldGreen),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGreen)
-                    ) {
-                        if (isAuditing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = EmeraldGreen,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Prüfe Magic-Bytes...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.Verified, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Originalbelege prüfen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = { viewModel.runMetadataDuplicateReport() },
-                        modifier = Modifier.fillMaxWidth().testTag("metadata_duplicate_report_button"),
-                        enabled = !isCheckingDuplicates,
-                        border = BorderStroke(1.dp, AccentBlue),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
-                    ) {
-                        if (isCheckingDuplicates) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                color = AccentBlue,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Suche nach Dubletten...", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Metadaten-Dubletten prüfen (nur lesen)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+        Ui2Card {
+            BackupRow("Alte Drive-Daten übernehmen", Icons.Outlined.Restore, detail = "Ältere Sicherungen aus Drive",
+                tone = Ui2Tone.Neutral, expanded = legacyExpanded) { legacyExpanded = !legacyExpanded }
+            if (legacyExpanded) {
+                if (isConnected) {
+                    recover()
+                    Ui2SecondaryButton("Drive-Bestand prüfen", { viewModel.checkForDriveRestore() },
+                        Modifier.fillMaxWidth().testTag("check_drive_inventory_button"))
+                    Ui2SecondaryButton("Wiederherstellung prüfen – ohne Daten zu ändern", { viewModel.runRestoreDryRun() },
+                        Modifier.fillMaxWidth().testTag("restore_dry_run_button"))
+                    Ui2PrimaryButton("Ältere Sicherungen wiederherstellen", { showRestoreConfirmDialog = true },
+                        Modifier.fillMaxWidth().testTag("start_full_restore_button"))
+                } else BackupNote("Verbinde Google Drive, um frühere Daten zu übernehmen.")
             }
-            // Remains available after failures, disconnection and process restart.
-            syncReport?.let { report ->
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(SoftBackground).border(1.dp, BorderColor, RoundedCornerShape(8.dp))
-                    .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Ui2RowDivider()
+            BackupRow("Diagnose und Synchronisierung", Icons.Outlined.Info, Modifier.testTag("drive_advanced"),
+                "Verbindung und Bestand prüfen", tone = Ui2Tone.Neutral, expanded = advanced) { advanced = !advanced }
+            if (advanced) {
+                if (isConnected) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Einzelupload (bisherige Funktion)", style = MaterialTheme.typography.titleSmall)
+                            BackupNote("Neue Belege sofort hochladen")
+                        }
+                        Switch(checked = autoBackup, onCheckedChange = { viewModel.toggleAutoBackup(it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                                checkedThumbColor = MaterialTheme.colorScheme.onTertiary))
+                    }
+                    Ui2PrimaryButton(if (isSyncing) "Sende..." else "Synchronisieren", { viewModel.syncAllToDrive() },
+                        Modifier.fillMaxWidth().testTag("sync_drive_button"), enabled = !isSyncing)
+                    Ui2RowDivider()
+                    Text("Google-Drive-Datenspeicherung", style = MaterialTheme.typography.titleSmall)
+                    Ui2FactRow("Status", "Verbunden")
+                    Ui2FactRow("Systemordner (_BelegApp-Daten)", systemFolderStatus)
+                    Ui2FactRow("Letzte Stammdatensicherung", lastBackupTime)
+                    syncError?.let { BackupError("Synchronisationsfehler: $it") }
+                    Ui2RowDivider()
+                    Ui2SecondaryButton(if (isAuditing) "Prüfe Magic-Bytes..." else "Originalbelege prüfen",
+                        { viewModel.runOriginalReceiptAudit() },
+                        Modifier.fillMaxWidth().testTag("audit_original_receipts_button"), enabled = !isAuditing)
+                    Ui2SecondaryButton(if (isCheckingDuplicates) "Suche nach Dubletten..." else "Metadaten-Dubletten prüfen (nur lesen)",
+                        { viewModel.runMetadataDuplicateReport() },
+                        Modifier.fillMaxWidth().testTag("metadata_duplicate_report_button"), enabled = !isCheckingDuplicates)
+                    if (isSyncing || isAuditing || isCheckingDuplicates) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                // Remains available after failures, disconnection and process restart.
+                syncReport?.let { report ->
+                    Ui2RowDivider()
                     Text(if (isSyncing) "Google Drive wird synchronisiert" else "Letzter Synchronisierungsbericht",
-                        fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 13.sp)
-                    Text(report.currentPhase?.label ?: report.outcome.label, fontSize = 12.sp, color = SlateGray)
-                    if (report.isCheckpoint) Text("Zwischenstand vor App-Neustart; spätere Vorgänge sind unbekannt.", fontSize = 11.sp, color = SlateGray)
-                    Text("${report.receiptsProcessed} von ${report.receiptsTotal} Belegen abgeglichen", fontSize = 12.sp)
-                    Text("${report.unchanged} unverändert · ${report.uploaded} übertragen · ${report.metadataOnly} nur Metadaten", fontSize = 11.sp)
-                    Text("${report.failed} fehlgeschlagen · ${report.blocked} gesperrt · ${report.notAttempted} ${if (report.isCheckpoint) "am Speicherpunkt offen" else "nicht versucht"}", fontSize = 11.sp)
-                    if (report.interrupted > 0) Text("${report.interrupted} Belegübertragung(en) unterbrochen", fontSize = 11.sp)
+                        style = MaterialTheme.typography.titleSmall)
+                    BackupNote(report.currentPhase?.label ?: report.outcome.label)
+                    if (report.isCheckpoint) BackupNote("Zwischenstand vor App-Neustart; spätere Vorgänge sind unbekannt.")
+                    BackupNote("${report.receiptsProcessed} von ${report.receiptsTotal} Belegen abgeglichen")
+                    BackupNote("${report.unchanged} unverändert · ${report.uploaded} übertragen · ${report.metadataOnly} nur Metadaten")
+                    BackupNote("${report.failed} fehlgeschlagen · ${report.blocked} gesperrt · ${report.notAttempted} ${if (report.isCheckpoint) "am Speicherpunkt offen" else "nicht versucht"}")
+                    if (report.interrupted > 0) BackupNote("${report.interrupted} Belegübertragung(en) unterbrochen")
                     if (report.documents.total > 0) {
                         val docs = report.documents
-                        Text("Dokumente: ${docs.processed}/${docs.total} geprüft · ${docs.unchanged} unverändert · ${docs.uploaded} übertragen", fontSize = 11.sp)
-                        Text("${docs.metadataOnly} nur Metadaten · ${docs.failed} fehlgeschlagen · ${docs.blocked} gesperrt · ${docs.interrupted} unterbrochen · ${docs.notAttempted} nicht versucht", fontSize = 11.sp)
+                        BackupNote("Dokumente: ${docs.processed}/${docs.total} geprüft · ${docs.unchanged} unverändert · ${docs.uploaded} übertragen")
+                        BackupNote("${docs.metadataOnly} nur Metadaten · ${docs.failed} fehlgeschlagen · ${docs.blocked} gesperrt · ${docs.interrupted} unterbrochen · ${docs.notAttempted} nicht versucht")
                     }
                     val seconds = report.elapsedMs / 1000
-                    Text("Dauer: %02d:%02d".format(seconds / 60, seconds % 60), fontSize = 11.sp)
+                    BackupNote("Dauer: %02d:%02d".format(seconds / 60, seconds % 60))
                     report.steps.lastOrNull { it.failure != null && it.outcome in setOf(
                         com.example.api.DriveSyncOutcome.FAILED, com.example.api.DriveSyncOutcome.BLOCKED) }?.let { step ->
-                        Text("${step.phase.label}: ${step.failure?.description}", color = CrimsonRed, fontSize = 11.sp)
+                        BackupError("${step.phase.label}: ${step.failure?.description}")
                     }
-                    if (isSyncing) OutlinedButton(onClick = viewModel::cancelDriveSynchronization,
-                        modifier = Modifier.testTag("cancel_drive_sync")) { Text("Sicher abbrechen") }
+                    if (isSyncing) Ui2SecondaryButton("Sicher abbrechen", viewModel::cancelDriveSynchronization,
+                        Modifier.testTag("cancel_drive_sync"))
                     TextButton(onClick = { showSyncDetails = !showSyncDetails }) {
                         Text(if (showSyncDetails) "Diagnose ausblenden" else "Diagnose anzeigen")
                     }
-                    if (showSyncDetails) Text(report.germanText(), fontSize = 10.sp, color = SlateGray)
+                    if (showSyncDetails) BackupNote(report.germanText())
                     TextButton(onClick = { syncClipboard.setText(AnnotatedString(report.germanText())) },
                         modifier = Modifier.testTag("copy_drive_sync_report")) { Text("Diagnosebericht kopieren") }
                 }
+                syncStatus?.takeIf { isConnected }?.let { BackupBadge(it) }
+                GoogleDriveDiagnoseCard(
+                    isConnected = isConnected,
+                    email = email,
+                    driveTestState = driveTestState,
+                    onRunTest = { viewModel.runRealDriveTest() }
+                )
             }
-
-            // Sync status message
-            syncStatus?.takeIf { isConnected }?.let { status ->
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SlateGray.copy(alpha = 0.05f))
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        status,
-                        fontSize = 11.sp,
-                        color = SlateGray,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = BorderColor)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Google-Drive-Diagnose Karte
-            GoogleDriveDiagnoseCard(
-                isConnected = isConnected,
-                email = email,
-                driveTestState = driveTestState,
-                onRunTest = { viewModel.runRealDriveTest() }
-            )
-
         }
-    }
+    })
             duplicateReport?.let { report ->
                 MetadataDuplicateReportDialog(
                     report = report,

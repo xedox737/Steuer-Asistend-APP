@@ -94,13 +94,13 @@ class HelpAboutComposeTest {
         listOf(1, 3).forEach {
             tap("help_backup_step_$it")
             ui.onNodeWithText("Datensicherung").assertIsDisplayed()
-            ui.onNodeWithText("Zurück zur Hilfe").performClick()
+            ui.onNodeWithContentDescription("Zurück zur Hilfe").performClick()
             ui.onNodeWithTag("help_faq").assertIsDisplayed()
         }
         ui.onNodeWithTag("help_backup_step_2").assertHasNoClickAction()
         tap("help_open_about")
         tap("about_open_backup")
-        ui.onNodeWithText("Zurück zu Über ImmoPilot").assertIsDisplayed(); systemBack()
+        ui.onNodeWithContentDescription("Zurück zu Über ImmoPilot").assertIsDisplayed(); systemBack()
         tap("about_open_settings")
         ui.onNodeWithTag("settings_overview").assertIsDisplayed(); systemBack()
         ui.onNodeWithTag("about_back").performClick()

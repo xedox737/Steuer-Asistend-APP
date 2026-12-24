@@ -82,10 +82,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
@@ -895,7 +897,7 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
             AboutImmoPilotScreen(back, onOpenSettings = { open("settings") }, onOpenBackup = { open("backup") })
         }
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+            Box(Modifier.widthIn(max = if (page == "backup") Dp.Unspecified else 900.dp).fillMaxSize()) {
                 val previous = when (trail.getOrNull(trail.size - 2)) {
                     "help" -> "Zurück zur Hilfe"
                     "about" -> "Zurück zu Über ImmoPilot"
@@ -931,10 +933,14 @@ private fun MoreMenuOrPage(
     androidx.activity.compose.BackHandler(enabled = page != null, onBack = back)
     // Each list sub-page starts at its own top with its back action visible.
     val pageListState = remember(page) { LazyListState() }
+    val window = LocalConfiguration.current
+    val margin = if (page != "backup") 12.dp
+        else if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
     LazyColumn(
         Modifier.fillMaxSize().testTag("more_menu"),
         state = if (page == null) menuListState else pageListState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = margin, end = margin,
+            top = if (page == "backup") 0.dp else 10.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
     ) {
         if (page != null) {

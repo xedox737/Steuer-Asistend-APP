@@ -54,11 +54,11 @@ internal fun Ui2Page(
 
 /** Kopf einer Unterseite: Zurück-Pfeil, Titel und Untertitel. */
 @Composable
-internal fun Ui2PageHeader(title: String, subtitle: String, onBack: () -> Unit, backTag: String) {
+internal fun Ui2PageHeader(title: String, subtitle: String, onBack: () -> Unit, backTag: String, backLabel: String = "Zurück") {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
         IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag(backTag)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = MaterialTheme.colorScheme.onBackground)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, tint = MaterialTheme.colorScheme.onBackground)
         }
         Column(Modifier.weight(1f)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,

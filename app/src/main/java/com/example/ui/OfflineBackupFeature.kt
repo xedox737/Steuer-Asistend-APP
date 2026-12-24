@@ -1,14 +1,10 @@
 package com.example.ui
 
-import com.example.R
-import androidx.compose.material3.HorizontalDivider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import com.example.data.CloudArchivePlan
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -16,9 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -220,92 +215,90 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
         }
     }
     LaunchedEffect(key) { driveArchives = null }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TextButton(onClick = ::back, modifier = Modifier.testTag("backup_back")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
-            Text(if (inspected != null) "Zurück zur Auswahl" else parents.lastOrNull()?.let { BackupPage.valueOf(it).label } ?: exitLabel)
-        }
-        Text(if (inspected != null) "Vorschau" else page.label, color = DarkNavy, style = MaterialTheme.typography.headlineSmall,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
+        Ui2PageHeader(
+            if (inspected != null) BackupPage.HISTORY.label else page.label,
+            if (inspected != null) "Daten aus einer Sicherungsdatei übernehmen" else page.subtitle, ::back, "backup_back",
+            if (inspected != null) "Zurück zur Auswahl" else parents.lastOrNull()?.let { "Zurück zu ${BackupPage.valueOf(it).label}" } ?: exitLabel)
         if (inspected == null && page in setOf(BackupPage.HISTORY, BackupPage.CLOUD_HISTORY)) {
-            inspectStatus?.let { Text(it, Modifier.testTag("offline_restore_status")) }
+            inspectStatus?.let { BackupNote(it, Modifier.testTag("offline_restore_status")) }
             if (inspectJob?.isActive == true) TextButton(onClick = { inspectJob?.cancel() },
                 modifier = Modifier.testTag("offline_restore_cancel")) { Text("Prüfung abbrechen") }
         }
         if (inspected == null) when (page) {
-            BackupPage.HOME -> {
+            BackupPage.HOME -> BackupColumns(left = {
                 EncryptedBackupControls(backupState, blocked, onFolder = { pickFolder() }, onPassword = { setupPassword = true },
                     onSave = { inspectStatus = null; controller.save() }, onCancel = { controller.cancel() }, onReload = { controller.reload() },
-                    onRestore = { go(BackupPage.HISTORY) }) {
-                    BackupHero("Auf diesem Gerät", R.drawable.backup_data, inventory?.let {
+                    onRestore = { go(BackupPage.HISTORY) }, summary = inventory?.let {
                         "${it.receipts} Belege · ${it.originals ?: "–"} Originaldateien\n${it.documents} Dokumente · ${it.transactions} Buchungen"
                     } ?: if (inventoryError) "Daten nicht verfügbar" else "Daten werden geladen …",
-                        modifier = Modifier.testTag("backup_inventory").clickable(onClickLabel = "Datenintegrität prüfen") {
-                            go(BackupPage.INTEGRITY)
-                        }) {
-                        if (backupState.operationFailed) BackupBadge("Fehler und Hilfe anzeigen", warning = true)
-                        else if (!inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
-                            backupState.integrityReport?.contains("Prüfung angehalten:") == true) {
-                            BackupBadge("Originaldateien prüfen", warning = true)
-                        }
-                    }
-                }
-                BackupHeading("Automatisch sichern")
-                BackupGroup {
+                    onInventory = { go(BackupPage.INTEGRITY) }, notice = when {
+                        backupState.operationFailed -> "Fehler und Hilfe anzeigen"
+                        !inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
+                            backupState.integrityReport?.contains("Prüfung angehalten:") == true -> "Originaldateien prüfen"
+                        else -> null
+                    })
+            }, right = {
+                Ui2Section("Automatisch sichern") {
                     val scheduled = backupState.schedule?.config?.takeIf { it.enabled }
-                    BackupRow("Lokal sichern", Icons.Default.Smartphone, Modifier.testTag("backup_local"),
-                        scheduled?.let { scheduleLabel(it.rule) } ?: "Zeitplan einrichten", positive = scheduled != null) { go(BackupPage.LOCAL) }
-                    HorizontalDivider(color = BorderColor)
-                    BackupRow("Google Drive", Icons.Default.CloudQueue, Modifier.testTag("backup_drive"), when {
+                    BackupRow("Lokal sichern", Icons.Outlined.Smartphone, Modifier.testTag("backup_local"),
+                        scheduled?.let { scheduleLabel(it.rule) } ?: "Zeitplan einrichten", tone = Ui2Tone.Success) { go(BackupPage.LOCAL) }
+                    Ui2RowDivider()
+                    BackupRow("Google Drive", Icons.Outlined.CloudQueue, Modifier.testTag("backup_drive"), when {
                         !driveConnected -> "Optional verbinden"
                         cloudProblem || cloud.failed -> "Cloud-Sicherung prüfen"
                         cloud.rule != null -> scheduleLabel(requireNotNull(cloud.rule))
                         cloud.success > 0 -> "Zuletzt ${backupMoment(cloud.success)}"
                         else -> "Verbunden · Zeitplan einrichten"
-                    }, tint = EmeraldGreen, positive = driveConnected && !cloud.failed && !cloudProblem && cloud.success > 0) { go(BackupPage.DRIVE) }
+                    }, tone = if (driveConnected && (cloudProblem || cloud.failed)) Ui2Tone.Warning else Ui2Tone.Info) { go(BackupPage.DRIVE) }
                 }
-                BackupGroup {
-                    BackupRow("Daten und Einstellungen", Icons.Default.Tune, Modifier.testTag("backup_settings")) { go(BackupPage.SETTINGS) }
+                Ui2Card {
+                    BackupRow("Daten und Einstellungen", Icons.Outlined.Tune, Modifier.testTag("backup_settings"),
+                        "Integrität, Ordner, Passwort, ältere Archive") { go(BackupPage.SETTINGS) }
                 }
-            }
+            })
             BackupPage.LOCAL -> {
-                if (backupState.schedule?.config?.enabled != true) {
-                    BackupHero("Zeitplan einrichten", R.drawable.backup_local,
-                        "Wähle, wann deine Daten gesichert werden.")
+                Ui2Card {
+                    Ui2ListRow("Lokale Sicherung", icon = Icons.Outlined.Smartphone, tone = Ui2Tone.Success,
+                        subtitle = "Eine Kopie deiner Daten wird im gewählten Ordner gespeichert. Du behältst die Kontrolle.")
                 }
                 BackupScheduleControls(backupState, blocked, onFolder = { pickFolder() }, onPower = { go(BackupPage.POWER) }, save = controller::setSchedule)
-                if (backupState.operationFailed) Text(backupState.failureTitle, color = CrimsonRed)
+                if (backupState.operationFailed) BackupError(backupState.failureTitle)
             }
-            BackupPage.SETTINGS -> {
+            BackupPage.SETTINGS -> BackupColumns(left = {
                 val problems = !inventory?.issues.isNullOrEmpty() || !localMigration?.unresolved.isNullOrEmpty() ||
                     backupState.integrityReport?.contains("Prüfung angehalten:") == true
                 val good = inventory != null && !problems && backupState.integrityReport?.contains("Originaldateien:") == true
-                BackupGroup {
-                    BackupRow("Datenintegrität", Icons.Default.VerifiedUser, Modifier.testTag("backup_details"),
+                Ui2Card {
+                    BackupRow("Datenintegrität", Icons.Outlined.Shield, Modifier.testTag("backup_details"),
                         if (problems) "Hinweise anzeigen" else if (good) "Keine Probleme gefunden" else "Daten und Originale prüfen",
-                        tint = if (problems) WarmOrange else if (good) EmeraldGreen else AccentBlue) { go(BackupPage.INTEGRITY) }
+                        tone = if (problems) Ui2Tone.Warning else if (good) Ui2Tone.Success else Ui2Tone.Info) { go(BackupPage.INTEGRITY) }
                 }
-                BackupHeading("Sicherung verwalten")
-                BackupGroup {
+                Ui2Section("Sicherung verwalten") {
                     BackupPreferences(backupState, blocked, { pickFolder() }) { pass, confirm, change -> controller.configure(pass, confirm, change) }
-                    HorizontalDivider(color = BorderColor)
-                    BackupRow("Akku & Hintergrund", Icons.Default.BatteryChargingFull) { go(BackupPage.POWER) }
+                    Ui2RowDivider()
+                    BackupRow("Akku & Hintergrund", Icons.Outlined.BatteryStd) { go(BackupPage.POWER) }
                 }
-                if (backupState.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (backupState.operationFailed) Text(backupState.failureTitle, color = CrimsonRed)
-                else backupState.status?.let { Text(it, color = SlateGray) }
-                BackupHeading("Weitere Optionen")
-                BackupGroup {
-                    BackupRow("Ältere ZIP-Sicherungen", Icons.Default.Layers, Modifier.testTag("offline_backup_legacy_options")) { go(BackupPage.LEGACY) }
+                if (backupState.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (backupState.operationFailed) BackupError(backupState.failureTitle)
+                else backupState.status?.let { BackupNote(it) }
+            }, right = {
+                Ui2Section("Weitere Optionen") {
+                    BackupRow("Ältere ZIP-Sicherungen", Icons.Outlined.Layers, Modifier.testTag("offline_backup_legacy_options"),
+                        "V1-ZIP speichern oder ergänzen", tone = Ui2Tone.Neutral) { go(BackupPage.LEGACY) }
                 }
-            }
-            BackupPage.POWER -> BackupPanel("Hintergrundaktivität", Icons.Default.BatteryChargingFull) {
-                BackgroundBackupSettings()
+            })
+            BackupPage.POWER -> BackupColumns(left = {
+                BackupHero("Hintergrundaktivität", "Android kann den Start verzögern.")
+                BackupBadge("Unter Einstellungen → Apps → ImmoPilot die Akkuoptionen prüfen.")
+            }, right = {
+                BackgroundBackupSettings(standalone = true)
                 BackupNotificationPermission()
-            }
-            BackupPage.LEGACY -> BackupPanel("V1-ZIP", Icons.Default.Layers) {
-                Text("V1-ZIP ist unverschlüsselt und enthält keine Zugangsschlüssel. Nur an einem geschützten Ort speichern.", color = SlateGray)
-                OutlinedButton(onClick = {
+            })
+            BackupPage.LEGACY -> BackupColumns(left = {
+                BackupBadge("V1-ZIP ist unverschlüsselt und enthält keine Zugangsschlüssel. Nur an einem geschützten Ort speichern.", warning = true)
+            }, right = {
+                Ui2SecondaryButton("Unverschlüsselte V1-ZIP speichern", {
                     busy = true
                     exportStatus = null
                     scope.launch {
@@ -328,25 +321,25 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         }
                     }
                 }, enabled = !busy && !backupState.busy && inspected == null && restoreUri == null,
-                    modifier = Modifier.fillMaxWidth().testTag("offline_backup_legacy_export")) { Text("Unverschlüsselte V1-ZIP speichern") }
-                OutlinedButton(onClick = { import.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !busy && !backupState.busy && inspected == null && restoreUri == null,
-                    modifier = Modifier.fillMaxWidth().testTag("offline_backup_import")) { Text("V1-ZIP prüfen und ergänzen") }
-                if (busy) Text("Sicherung wird verarbeitet …")
-                listOfNotNull(exportStatus, status).forEach { Text(it, Modifier.testTag("offline_backup_status")) }
-            }
-            BackupPage.HISTORY -> {
-                HistoryTabs(false, enabled) { if (driveConnected) listArchives() else go(BackupPage.CLOUD_HISTORY) }
-                BackupHistoryPage(backupState, enabled, restore = { restoreUri = it },
-                    selectFile = { inspectPicker.launch(arrayOf("application/octet-stream")) },
-                    openLegacy = { go(BackupPage.LEGACY) })
-            }
-            BackupPage.INTEGRITY -> {
-                InventoryPanel(inventory, backupState, localMigration?.unresolved?.size ?: 0)
-                BackupPanel("Prüfergebnis", Icons.Default.FactCheck) {
+                    modifier = Modifier.fillMaxWidth().testTag("offline_backup_legacy_export"))
+                Ui2PrimaryButton("V1-ZIP prüfen und ergänzen", { import.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !busy && !backupState.busy && inspected == null && restoreUri == null,
+                    modifier = Modifier.fillMaxWidth().testTag("offline_backup_import"))
+                if (busy) BackupNote("Sicherung wird verarbeitet …")
+                listOfNotNull(exportStatus, status).forEach {
+                    Text(it, Modifier.testTag("offline_backup_status"), style = MaterialTheme.typography.bodyMedium)
+                }
+            })
+            BackupPage.HISTORY -> BackupHistoryPage(backupState, enabled,
+                openCloud = { if (driveConnected) listArchives() else go(BackupPage.CLOUD_HISTORY) }, restore = { restoreUri = it },
+                selectFile = { inspectPicker.launch(arrayOf("application/octet-stream")) },
+                openLegacy = { go(BackupPage.LEGACY) })
+            BackupPage.INTEGRITY -> BackupColumns(left = {
+                InventoryPanel(inventory)
+                Ui2Section("Prüfergebnis") {
                     if (backupState.operation == OfflineBackupController.Operation.CHECKING) {
-                        Text("Originale und Zuordnungen werden geprüft …")
-                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                        TextButton(onClick = { controller.cancel() }) { Text("Abbrechen") }
+                        Text("Originale und Zuordnungen werden geprüft …", style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        TextButton(onClick = { controller.cancel() }) { Text("Abbrechen", style = MaterialTheme.typography.bodyMedium) }
                     } else {
                         val report = backupState.integrityReport
                         val problems = inventory?.issues.orEmpty()
@@ -355,8 +348,8 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         val failed = stopped || inventoryError || problems.isNotEmpty() || unresolved > 0 ||
                             backupState.failedOperation == OfflineBackupController.Operation.CHECKING
                         if (backupState.operationFailed) {
-                            Text(backupState.failureTitle, color = MaterialTheme.colorScheme.error)
-                            Text("Öffne „Technische Details“ für die Fehlermeldung zum letzten Vorgang.")
+                            BackupError(backupState.failureTitle)
+                            Text("Öffne „Technische Details“ für die Fehlermeldung zum letzten Vorgang.", style = MaterialTheme.typography.bodyMedium)
                         }
                         BackupBadge(when {
                             inventoryError -> "Bestand konnte nicht geladen werden."
@@ -366,102 +359,106 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                             report == null -> "Noch keine vollständige Prüfung"
                             else -> "Prüfung abgeschlossen"
                         }, !failed && report != null, failed)
-                        report?.let { Text("Geprüft am ${it.lineSequence().first()}", color = SlateGray) }
+                        report?.let { BackupNote("Geprüft am ${it.lineSequence().first()}") }
                         report?.lineSequence()?.firstOrNull { it.startsWith("Originaldateien ohne direkten Verweis: ") }
-                            ?.let { Text("$it Diese Anzahl zählt Dateien ohne Zuordnung. Bilder, die zu einem Beleg gehören, sind hier nicht mitgezählt.") }
+                            ?.let { Text("$it Diese Anzahl zählt Dateien ohne Zuordnung. Bilder, die zu einem Beleg gehören, sind hier nicht mitgezählt.", style = MaterialTheme.typography.bodyMedium) }
                         if (backupState.unusedImages.isNotEmpty()) {
                             UnusedScanImages(backupState.unusedImages, enabled) { controller.removeUnusedImage(it) }
                         }
                         problems.forEach { issue ->
-                            androidx.compose.material3.HorizontalDivider(color = BorderColor)
-                            Text(issue.name, color = DarkNavy, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Text(listOf(issue.date, issue.property).filter(String::isNotBlank).joinToString(" · "), color = SlateGray)
-                            Text(issue.reason)
+                            Ui2RowDivider()
+                            Text(issue.name, style = MaterialTheme.typography.titleSmall)
+                            BackupNote(listOf(issue.date, issue.property).filter(String::isNotBlank).joinToString(" · "))
+                            Text(issue.reason, style = MaterialTheme.typography.bodyMedium)
                         }
                         if (problems.isNotEmpty() || unresolved > 0) {
-                            Text("Original erneut bereitstellen oder aus dem früheren Drive-Bestand übernehmen.")
-                            BackupRow("Zu Google Drive", Icons.Default.Cloud) { go(BackupPage.DRIVE) }
+                            Text("Original erneut bereitstellen oder aus dem früheren Drive-Bestand übernehmen.", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (problems.isNotEmpty() || unresolved > 0 || stopped) {
-                            Text("Eine Rettungssicherung enthält nur verfügbare Daten. Sie ersetzt keine Vollsicherung.", color = SlateGray)
-                            OutlinedButton(onClick = { controller.rescue() }, enabled = backupState.canSave && !blocked) {
-                                Text("Unvollständige Rettungssicherung speichern")
-                            }
-                            if (!backupState.canSave && !backupState.busy) Text("Dafür zuerst Ordner und Passwort einrichten.")
+                            BackupNote("Eine Rettungssicherung enthält nur verfügbare Daten. Sie ersetzt keine Vollsicherung.")
+                            Ui2SecondaryButton("Unvollständige Rettungssicherung speichern", { controller.rescue() },
+                                Modifier.fillMaxWidth(), enabled = backupState.canSave && !blocked)
+                            if (!backupState.canSave && !backupState.busy) Text("Dafür zuerst Ordner und Passwort einrichten.", style = MaterialTheme.typography.bodyMedium)
                         }
                         if (backupState.operation == OfflineBackupController.Operation.SAVING)
-                            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (!backupState.operationFailed) backupState.status?.let { Text(it) }
-                        OutlinedButton(onClick = { controller.checkIntegrity() }, enabled = enabled) { Text("Datenintegrität prüfen") }
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (!backupState.operationFailed) backupState.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         TextButton(onClick = { technical = !technical }) { Text(if (technical) "Details schließen" else "Technische Details") }
                         if (technical) {
-                            Text("Speicherbedarf umfasst lokale Originale, App-Datenbank und gespeicherte Exporte. Dokumente werden ohne Beleganhänge gezählt.")
+                            Text("Speicherbedarf umfasst lokale Originale, App-Datenbank und gespeicherte Exporte. Dokumente werden ohne Beleganhänge gezählt.", style = MaterialTheme.typography.bodyMedium)
                             listOfNotNull(report, backupState.status, backupState.keyProblem, backupState.scheduleProblem)
-                                .plus(localMigration?.unresolved.orEmpty()).plus(problems.map { it.detail }).distinct().forEach { Text(it) }
+                                .plus(localMigration?.unresolved.orEmpty()).plus(problems.map { it.detail }).distinct().forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         }
                     }
                 }
-                BackupPanel("Belege und Dokumente", Icons.Default.Description) { UserDocumentExportControl(viewModel) }
-            }
+            }, right = {
+                Ui2PrimaryButton("Datenintegrität prüfen", { controller.checkIntegrity() }, Modifier.fillMaxWidth(), enabled = enabled)
+                Ui2Card {
+                    BackupRow("Zu Google Drive", Icons.Outlined.CloudQueue, detail = "Originale aus früherem Bestand übernehmen") { go(BackupPage.DRIVE) }
+                }
+                Ui2Card {
+                    Ui2ListRow("Belege und Dokumente", subtitle = "Originale exportieren", icon = Icons.Outlined.Description, tone = Ui2Tone.Success)
+                    UserDocumentExportControl(viewModel)
+                }
+            })
             BackupPage.DRIVE -> GoogleDriveSyncCard(viewModel, archiveCards = {
                 if (driveConnected) {
                     val success = cloud.success > 0 && !cloud.failed && !cloudProblem
-                    BackupHero(if (success) "Sicherung erfolgreich" else "In Drive sichern", R.drawable.backup_drive,
-                        if (success) "${backupMoment(cloud.success)} · ${backupSize(cloud.bytes)}" else cloudSummary, success)
+                    BackupHero(if (success) "Sicherung erfolgreich" else "In Drive sichern",
+                        if (success) "${backupMoment(cloud.success)} · ${backupSize(cloud.bytes)}" else cloudSummary)
                     if (cloud.failed || cloudProblem) BackupBadge("Letzte Sicherung oder Zeitplan prüfen", warning = true)
-                    if (!backupState.configured) BackupRow("Passwort einrichten", Icons.Default.Lock,
-                        enabled = enabled && backupState.loaded && backupState.keyProblem == null) { cloudPassword = true }
-                    Button(onClick = { controller.saveCloud(requireNotNull(key)) { viewModel.offlineBackupDriveTarget(requireNotNull(key)) } },
-                        enabled = canDrive && enabled && backupState.configured, modifier = Modifier.fillMaxWidth(),
-                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = AccentBlue)) {
-                        Text("Jetzt in Google Drive sichern")
+                    if (!backupState.configured) Ui2Card {
+                        BackupRow("Passwort einrichten", Icons.Outlined.Lock,
+                            enabled = enabled && backupState.loaded && backupState.keyProblem == null) { cloudPassword = true }
                     }
+                    Ui2PrimaryButton("Jetzt in Google Drive sichern", { controller.saveCloud(requireNotNull(key)) { viewModel.offlineBackupDriveTarget(requireNotNull(key)) } },
+                        enabled = canDrive && enabled && backupState.configured, modifier = Modifier.fillMaxWidth())
                     if (backupState.operation == OfflineBackupController.Operation.CLOUD) {
-                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                         TextButton(onClick = { controller.cancel() }) { Text("Abbrechen") }
                     }
-                    backupState.driveStatus?.takeUnless { it == "Cloud-Sicherung erfolgreich." }?.let { Text(it) }
-                    if (backupState.operationFailed) Text("Vorgang fehlgeschlagen. Datenintegrität und Verbindung prüfen.", color = CrimsonRed)
-                    if (cloud.failurePhase == CloudArchivePlan.Phase.SNAPSHOT || backupState.operationFailed) OutlinedButton(onClick = {
-                        go(BackupPage.INTEGRITY)
-                    }) { Text("Datenintegrität prüfen") }
-                    BackupGroup {
-                        BackupRow("Aus Drive wiederherstellen", Icons.Default.CloudDownload,
+                    backupState.driveStatus?.takeUnless { it == "Cloud-Sicherung erfolgreich." }?.let { BackupNote(it) }
+                    if (backupState.operationFailed) BackupError("Vorgang fehlgeschlagen. Datenintegrität und Verbindung prüfen.")
+                    if (cloud.failurePhase == CloudArchivePlan.Phase.SNAPSHOT || backupState.operationFailed) Ui2SecondaryButton("Datenintegrität prüfen",
+                        { go(BackupPage.INTEGRITY) }, Modifier.fillMaxWidth())
+                    Ui2Card {
+                        BackupRow("Aus Drive wiederherstellen", Icons.Outlined.History,
                             Modifier.testTag("offline_backup_drive_restore_list"), detail = "Cloud-Sicherungsverlauf", enabled = enabled, action = ::listArchives)
                     }
                     BackupScheduleControls(backupState, blocked || !canDrive, cloud, onPower = { go(BackupPage.POWER) }) { active, rule, _ ->
                         controller.configureCloud(requireNotNull(key), rule.takeIf { active })
                     }
-                } else BackupGroup {
-                    BackupRow("Cloud-Sicherungsverlauf", Icons.Default.History, enabled = enabled) {
+                } else Ui2Card {
+                    BackupRow("Cloud-Sicherungsverlauf", Icons.Outlined.History, enabled = enabled) {
                         go(BackupPage.CLOUD_HISTORY)
                     }
                 }
             }, recover = {
-                OutlinedButton(onClick = { viewModel.recoverDriveOriginalsLocally() }, enabled = enabled,
-                    modifier = Modifier.fillMaxWidth()) { Text("Fehlende Originalbelege lokal wiederherstellen") }
-                localRecoveryStatus?.let { Text(it, color = SlateGray) }
+                Ui2SecondaryButton("Fehlende Originalbelege lokal wiederherstellen", { viewModel.recoverDriveOriginalsLocally() },
+                    Modifier.fillMaxWidth(), enabled = enabled)
+                localRecoveryStatus?.let { BackupNote(it) }
             })
-            BackupPage.CLOUD_HISTORY -> {
+            BackupPage.CLOUD_HISTORY -> BackupColumns(left = {
                 HistoryTabs(true, enabled) { go(BackupPage.HISTORY) }
                 if (driveConnected) driveArchives?.maxByOrNull { it.createdMillis ?: 0L }?.let { latest ->
-                    BackupHero("Letzte Sicherung", R.drawable.backup_history,
-                        listOfNotNull(latest.createdMillis?.let(::backupMoment), backupSize(latest.bytes)).joinToString(" · "), true)
+                    BackupHero("Letzte Sicherung",
+                        listOfNotNull(latest.createdMillis?.let(::backupMoment), backupSize(latest.bytes)).joinToString(" · "))
                 }
-                BackupPanel("Verfügbare Sicherungen", Icons.Default.CloudDownload) {
+            }, right = {
+                Ui2Section("Verfügbare Sicherungen") {
                     if (backupState.operation == OfflineBackupController.Operation.RESTORING) {
-                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("Wiederherstellung läuft …")
                     }
-                    backupState.history?.lastRestore?.let { Text("Letzte Wiederherstellung · ${backupTime(it.timeMillis)}") }
-                    if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                    backupState.history?.lastRestore?.let { BackupNote("Letzte Wiederherstellung · ${backupTime(it.timeMillis)}") }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
                     if (!driveConnected) {
-                        Text("Verbinde Google Drive, um deine Sicherungen aufzulisten.")
+                        BackupNote("Verbinde Google Drive, um deine Sicherungen aufzulisten.")
                         if (parents.lastOrNull() != BackupPage.DRIVE.name) TextButton(onClick = { go(BackupPage.DRIVE) }) { Text("Zur Verbindung") }
                     } else if (!busy && driveArchives.isNullOrEmpty()) TextButton(onClick = ::listArchives, enabled = driveConnected) { Text("Erneut laden") }
                     if (driveConnected) driveArchives?.forEach { archive ->
-                        BackupRow(archive.createdMillis?.let(::backupMoment) ?: "Drive-Sicherung", Icons.Default.CloudDownload,
+                        BackupRow(archive.createdMillis?.let(::backupMoment) ?: "Drive-Sicherung", Icons.Outlined.CloudDownload,
                             detail = backupSize(archive.bytes), enabled = !busy && !backupState.busy) {
                             busy = true
                             inspectStatus = "Drive-Sicherung wird geprüft und heruntergeladen …"
@@ -482,7 +479,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
                         }
                     }
                 }
-            }
+            })
         }
     }
     if (cloudPassword) RecoveryPasswordDialog(false, { cloudPassword = false }) { password, confirmation ->

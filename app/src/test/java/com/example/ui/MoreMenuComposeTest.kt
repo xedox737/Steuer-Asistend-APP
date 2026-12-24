@@ -149,13 +149,14 @@ class MoreMenuComposeTest {
             val entry = ui.onNodeWithTag(entryTag).assertIsDisplayed()
             val entryTop = entry.fetchSemanticsNode().boundsInRoot.top
             entry.performClick()
-            if (title == "Backup & Cloud") ui.onNodeWithText("Zurück zu Mehr").assertIsDisplayed()
+            if (title == "Backup & Cloud") ui.onNodeWithContentDescription("Zurück zu Mehr").assertIsDisplayed()
             scrollMenuTo(hasText(content))
             ui.onNodeWithText(content).assertExists(); shell()
             assertEquals("Internal pages keep the existing More route", AppScreen.MORE, vm.currentScreen.value)
             if (back) systemBack()
             else if (title == "AfA Gebäude") ui.onNodeWithContentDescription("Zurück").performClick()
             else if (title == "Sanierungs-Monitor") ui.onNodeWithContentDescription("Zurück").performClick()
+            else if (title == "Backup & Cloud") ui.onNodeWithContentDescription("Zurück zu Mehr").performClick()
             else {
                 scrollMenuTo(hasText("Zurück zu Mehr"))
                 ui.onNodeWithText("Zurück zu Mehr").performClick()
@@ -264,7 +265,7 @@ class MoreMenuComposeTest {
         shot("05-Zeitplan")
         tap("backup_back")
         tap("backup_drive")
-        ui.onNodeWithText("Verbindung").assertIsDisplayed()
+        ui.onNodeWithText("Google Drive verbinden").assertIsDisplayed()
         ui.onNodeWithTag("offline_backup_export").assertDoesNotExist()
         val rejected = com.example.api.NativeDriveSignIn.failure(0, 10)
         ui.runOnIdle { vm.completeNativeDriveSignIn(vm.nativeDriveSignInSession(), rejected) }
@@ -281,7 +282,7 @@ class MoreMenuComposeTest {
         ui.onNodeWithText("Verfügbare Sicherungen").assertIsDisplayed()
         shot("09-Cloudverlauf")
         tap("backup_back")
-        ui.onNodeWithText("Verbindung").assertIsDisplayed()
+        ui.onNodeWithText("Google Drive verbinden").assertIsDisplayed()
         systemBack()
         ui.onNodeWithText("Datensicherung").assertIsDisplayed()
         systemBack()

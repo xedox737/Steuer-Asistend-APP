@@ -3,7 +3,7 @@ package com.example.ui
 import android.Manifest
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import com.example.data.OfflineBackupHistory
 import android.app.ActivityManager
 import android.content.Context
@@ -25,10 +25,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -77,78 +78,120 @@ internal fun BackupScheduleControls(
     val locale = Locale.getDefault()
     val dateFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale).withZone(zone)
     val editable = !blocked && !state.busy
-    BackupGroup {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Icon(Icons.Default.Sync, null, tint = AccentBlue)
-            Text("Automatisch sichern", Modifier.weight(1f).padding(horizontal = 10.dp), color = DarkNavy,
-                style = MaterialTheme.typography.titleMedium)
-            Switch(checked = enabled, enabled = editable && (ready || enabled),
-                colors = SwitchDefaults.colors(checkedTrackColor = AccentBlue),
-                onCheckedChange = { on ->
-                    if (on) editing = true else current?.let { save(false, it, config?.warningDays ?: 7) }
-                })
-        }
-        if (!ready && !enabled && !state.busy) Text(if (cloud == null) "Zuerst Ordner und Passwort einrichten."
-            else "Verbindung und Passwort erforderlich.", color = SlateGray)
-        if (cloud == null && state.scheduleProblem != null) Text("Zeitplan konnte nicht geladen werden.", color = CrimsonRed)
-        if (enabled && current != null) {
-            HorizontalDivider(color = BorderColor)
-            val next = if (cloud == null) schedule?.next?.dueMillis else cloud.due.takeUnless { cloud.retrying }
-            BackupRow(scheduleLabel(current), Icons.Default.Schedule, Modifier.testTag("backup_schedule"), enabled = editable,
-                detail = next?.takeIf { it > 0 }?.let { "Nächste Sicherung ab ${backupMoment(it)}" }) { editing = true }
+    BackupColumns(left = {
+        Ui2Card {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.CalendarToday, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Automatisch sichern", Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall)
+                Switch(checked = enabled, enabled = editable && (ready || enabled),
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                        checkedThumbColor = MaterialTheme.colorScheme.onTertiary),
+                    onCheckedChange = { on ->
+                        if (on) editing = true else current?.let { save(false, it, config?.warningDays ?: 7) }
+                    })
+            }
+            if (!ready && !enabled && !state.busy) BackupNote(if (cloud == null) "Zuerst Ordner und Passwort einrichten."
+                else "Verbindung und Passwort erforderlich.")
+            if (cloud == null && state.scheduleProblem != null) BackupError("Zeitplan konnte nicht geladen werden.")
+            if (enabled && current != null) {
+                Ui2RowDivider()
+                ScheduleValueRow("Intervall", Icons.Outlined.Repeat, when (current.cadence) {
+                    OfflineBackupSchedule.Cadence.DAILY -> "Täglich"
+                    OfflineBackupSchedule.Cadence.WEEKLY -> "Wöchentlich"
+                    OfflineBackupSchedule.Cadence.MONTHLY -> "Monatlich am 1."
+                }, editable, Modifier.testTag("backup_schedule")) { editing = true }
+                current.day?.takeIf { current.cadence == OfflineBackupSchedule.Cadence.WEEKLY }?.let { day ->
+                    Ui2RowDivider()
+                    ScheduleValueRow("Wochentag", Icons.Outlined.CalendarToday,
+                        day.getDisplayName(TextStyle.FULL, Locale.GERMAN), editable) { editing = true }
+                }
+                Ui2RowDivider()
+                ScheduleValueRow("Uhrzeit", Icons.Outlined.Schedule, "${current.time}", editable) { editing = true }
+            }
             if (cloud == null && onFolder != null) {
-                HorizontalDivider(color = BorderColor)
-                BackupRow("Ordner", Icons.Default.Folder, detail = target, enabled = editable, action = onFolder)
+                Ui2RowDivider()
+                BackupRow("Speicherort", Icons.Outlined.Folder, detail = if (enabled) target else state.folderLabel,
+                    enabled = editable && state.loaded, tone = Ui2Tone.Success, action = onFolder)
             }
         }
-    }
-    if (enabled && current != null) {
-        if (cloud?.failurePhase != null) {
-            val hint = when (cloud.failurePhase) {
-                CloudArchivePlan.Phase.PREPARATION -> "Vorbereitung fehlgeschlagen. Bitte die App öffnen und manuell sichern."
-                CloudArchivePlan.Phase.SIGN_IN -> "Google-Anmeldung fehlgeschlagen. Bitte die Verbindung prüfen."
-                CloudArchivePlan.Phase.FOLDER -> "Sicherungsordner in Google Drive nicht erreichbar."
-                CloudArchivePlan.Phase.SNAPSHOT -> "Archiv konnte nicht erstellt werden. Bitte Datenintegrität und Speicher prüfen."
-                CloudArchivePlan.Phase.UPLOAD -> "Upload nicht bestätigt. Bitte zuerst den Cloud-Sicherungsverlauf prüfen."
+    }, right = {
+        if (enabled && current != null) {
+            val next = if (cloud == null) schedule?.next?.dueMillis else cloud.due.takeUnless { cloud.retrying }
+            next?.takeIf { it > 0 }?.let { due ->
+                val colors = Ui2Tone.Success.colors
+                Surface(Modifier.fillMaxWidth(), shape = Ui2.shape, color = colors.container, contentColor = colors.content) {
+                    Row(Modifier.padding(Ui2.padding), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Schedule, null, Modifier.size(20.dp))
+                        Column {
+                            Text("Nächster geplanter Lauf", style = MaterialTheme.typography.titleSmall)
+                            Text("ab ${backupMoment(due)}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
-            Text(dateFormat.format(Instant.ofEpochMilli(cloud.failedAt)) + " · " + hint, color = CrimsonRed)
+            if (onPower != null) BackupNote("Android kann den Zeitpunkt verschieben.")
+            if (cloud?.failurePhase != null) {
+                val hint = when (cloud.failurePhase) {
+                    CloudArchivePlan.Phase.PREPARATION -> "Vorbereitung fehlgeschlagen. Bitte die App öffnen und manuell sichern."
+                    CloudArchivePlan.Phase.SIGN_IN -> "Google-Anmeldung fehlgeschlagen. Bitte die Verbindung prüfen."
+                    CloudArchivePlan.Phase.FOLDER -> "Sicherungsordner in Google Drive nicht erreichbar."
+                    CloudArchivePlan.Phase.SNAPSHOT -> "Archiv konnte nicht erstellt werden. Bitte Datenintegrität und Speicher prüfen."
+                    CloudArchivePlan.Phase.UPLOAD -> "Upload nicht bestätigt. Bitte zuerst den Cloud-Sicherungsverlauf prüfen."
+                }
+                BackupError(dateFormat.format(Instant.ofEpochMilli(cloud.failedAt)) + " · " + hint)
+            }
+            if (cloud?.retrying == true) BackupNote("Android versucht die Sicherung erneut.")
         }
-        if (cloud?.retrying == true) Text("Android versucht die Sicherung erneut.", color = SlateGray)
-        val due = cloud?.lastDue ?: schedule?.lastStart?.occurrence?.dueMillis
-        val started = cloud?.lastStart ?: schedule?.lastStart?.startedMillis
-        if (due != null && due > 0 && started != null && started >= due) {
-            val delay = startDelayLabel(due, started)
-            val id = schedule?.lastStart?.occurrence?.id
-            val verified = id != null && (state.history?.lastFullSuccess?.operationId == id ||
-                state.history?.recent.orEmpty().any { it.operationId == id && it.kind == OfflineBackupHistory.Kind.FULL &&
-                    it.outcome == OfflineBackupHistory.Outcome.VERIFIED })
-            if (cloud == null || delay != null || onPower == null) BackupGroup {
-                Text("Letzter automatischer Start", color = DarkNavy, style = MaterialTheme.typography.titleMedium)
-                if (verified) BackupBadge("Sicherung erfolgreich", positive = true)
-                Text("Geplant für ${dateFormat.format(Instant.ofEpochMilli(due))}\nGestartet am ${dateFormat.format(Instant.ofEpochMilli(started))}", color = SlateGray)
-                delay?.let { BackupBadge(it, warning = true) }
+        if (cloud == null && onPower != null) Ui2PrimaryButton(if (enabled) "Zeitplan ändern" else "Zeitplan einrichten",
+            { editing = true }, Modifier.fillMaxWidth().testTag("backup_schedule_edit"), enabled = editable && ready)
+        if (enabled && current != null) {
+            val due = cloud?.lastDue ?: schedule?.lastStart?.occurrence?.dueMillis
+            val started = cloud?.lastStart ?: schedule?.lastStart?.startedMillis
+            if (due != null && due > 0 && started != null && started >= due) {
+                val delay = startDelayLabel(due, started)
+                val id = schedule?.lastStart?.occurrence?.id
+                val verified = id != null && (state.history?.lastFullSuccess?.operationId == id ||
+                    state.history?.recent.orEmpty().any { it.operationId == id && it.kind == OfflineBackupHistory.Kind.FULL &&
+                        it.outcome == OfflineBackupHistory.Outcome.VERIFIED })
+                if (cloud == null || delay != null || onPower == null) Ui2Section("Letzter automatischer Start") {
+                    if (verified) BackupBadge("Sicherung erfolgreich", positive = true)
+                    BackupNote("Geplant für ${dateFormat.format(Instant.ofEpochMilli(due))}\nGestartet am ${dateFormat.format(Instant.ofEpochMilli(started))}")
+                    delay?.let { BackupBadge(it, warning = true) }
+                }
+            }
+            schedule?.active?.let { BackupNote("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
+            if (onPower == null) {
+                BackgroundBackupSettings()
+                if (cloud == null) BackupNotificationPermission()
             }
         }
-        schedule?.active?.let { Text("Sicherung läuft seit ${dateFormat.format(Instant.ofEpochMilli(it.startedMillis))}") }
-        if (onPower == null) {
-            BackgroundBackupSettings()
-            if (cloud == null) BackupNotificationPermission()
+        if (onPower != null && (cloud == null || enabled)) Ui2Card {
+            if (cloud == null) {
+                var retention by remember { mutableStateOf(false) }
+                BackupRow("Aufbewahrung", Icons.Outlined.Inventory2, tone = Ui2Tone.Neutral, expanded = retention) { retention = !retention }
+                if (retention) BackupNote("7 tägliche, 4 wöchentliche und 3 monatliche Sicherungen.")
+                Ui2RowDivider()
+            }
+            BackupRow("Akku & Hintergrund", Icons.Outlined.BatteryStd, action = onPower)
         }
-    }
-    if (onPower != null && (cloud == null || enabled)) BackupGroup {
-        if (cloud == null) {
-            var retention by remember { mutableStateOf(false) }
-            BackupRow("Aufbewahrung", Icons.Default.Storage) { retention = !retention }
-            if (retention) Text("7 tägliche, 4 wöchentliche und 3 monatliche Sicherungen.", color = SlateGray)
-            HorizontalDivider(color = BorderColor)
-        }
-        BackupRow("Akku & Hintergrund", Icons.Default.BatteryChargingFull, action = onPower)
-    }
+    })
     if (!editing) return
 
     ScheduleDialog(current, cloud != null, if (cloud == null) state.folderLabel else target,
         config?.warningDays ?: 7, ready && editable, onDismiss = { editing = false }) { rule, days ->
         if (save(true, rule, days) != null) editing = false
+    }
+}
+
+/** Einstellung mit ihrem Wert als grüner Marke; Antippen öffnet den Zeitplan. */
+@Composable
+private fun ScheduleValueRow(label: String, icon: ImageVector, value: String, enabled: Boolean,
+    modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(modifier.fillMaxWidth().clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = Ui2.rowMinHeight),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Ui2Badge(value, Ui2Tone.Success)
     }
 }
 
@@ -177,13 +220,13 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(12.dp).widthIn(max = 400.dp).fillMaxWidth()) {
             val compact = maxHeight < 540.dp || LocalDensity.current.fontScale > 1.6f
             val showClock = input == null && (!compact || clockOnly)
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = Color.White) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (options) {
                         var days by remember { mutableStateOf(warning.toString()) }
                         val validDays = days.toIntOrNull()?.takeIf { it in 1..90 }
-                        Text("Erinnerung", style = MaterialTheme.typography.titleMedium, color = DarkNavy)
+                        Text("Erinnerung", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         OutlinedTextField(value = days, onValueChange = { if (it.length <= 2) days = it },
                             label = { Text("Tage ohne Vollsicherung (1–90)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -197,10 +240,10 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                     }
                     if (!clockOnly && !(compact && input != null)) {
                         Text(if (drive) "Drive-Zeitplan" else "Lokaler Zeitplan",
-                            style = MaterialTheme.typography.titleMedium, color = DarkNavy)
+                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                         if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(if (drive) Icons.Default.Cloud else Icons.Default.Folder, null, Modifier.size(16.dp), tint = AccentBlue)
-                            Text(target, color = SlateGray, style = MaterialTheme.typography.bodySmall,
+                            Icon(if (drive) Icons.Outlined.Cloud else Icons.Outlined.Folder, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(target, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         CadenceButtons(cadence) { cadence = it }
@@ -211,7 +254,7 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                                     Text("Wochentag")
                                     Spacer(Modifier.weight(1f))
                                     Text(day.getDisplayName(TextStyle.FULL, Locale.GERMAN))
-                                    Icon(Icons.Default.ArrowDropDown, null)
+                                    Icon(Icons.Outlined.ArrowDropDown, null)
                                 }
                                 DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
                                     DayOfWeek.entries.forEach { choice ->
@@ -221,13 +264,13 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                                 }
                             }
                         } else if (cadence == OfflineBackupSchedule.Cadence.MONTHLY) {
-                            Text("Am 1. jedes Monats", color = SlateGray, style = MaterialTheme.typography.bodySmall)
+                            Text("Am 1. jedes Monats", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (!clockOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                         if (compact && input == null) {
                             TextButton(onClick = { clockOnly = true }) { Text("Uhrzeit · $time Uhr") }
-                        } else Text("Uhrzeit", style = MaterialTheme.typography.labelLarge, color = DarkNavy)
+                        } else Text("Uhrzeit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                         IconButton(onClick = {
                             if (input == null) input = LocalTime.of(clock.hour, clock.minute).toString()
                             else {
@@ -235,8 +278,8 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                                 input = null
                             }
                         }) {
-                            if (input == null) Icon(Icons.Default.Keyboard, "Uhrzeit eingeben", tint = AccentBlue)
-                            else Icon(Icons.Default.Schedule, "Uhr anzeigen", tint = AccentBlue)
+                            if (input == null) Icon(Icons.Outlined.Keyboard, "Uhrzeit eingeben", tint = MaterialTheme.colorScheme.primary)
+                            else Icon(Icons.Outlined.Schedule, "Uhr anzeigen", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (showClock) {
@@ -253,7 +296,7 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                         Button(onClick = ::close, modifier = Modifier.fillMaxWidth()) { Text("Übernehmen") }
                     } else {
                         if (!drive && !(compact && input != null)) TextButton(onClick = { options = true }) {
-                            Icon(Icons.Default.Notifications, null, Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Notifications, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Erinnerung einstellen", style = MaterialTheme.typography.labelMedium)
                         }
@@ -264,8 +307,7 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                                     day.takeIf { cadence == OfflineBackupSchedule.Cadence.WEEKLY }, ZoneId.systemDefault())
                                 onSave(rule, warning)
                             }, enabled = time != null && enabled, modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(6.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)) {
+                                contentPadding = PaddingValues(6.dp)) {
                                 Text("Zeitplan speichern", fontSize = 13.sp)
                             }
                         }
@@ -288,11 +330,11 @@ private fun ScheduleClock(clock: TimePickerState, modifier: Modifier) {
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale.coerceAtLeast(.4f), 1f)) {
             TimePicker(clock, layoutType = if (horizontal) TimePickerLayoutType.Horizontal else TimePickerLayoutType.Vertical,
                 colors = TimePickerDefaults.colors(
-                    clockDialColor = AccentBlue.copy(alpha = .08f), selectorColor = AccentBlue,
-                    clockDialSelectedContentColor = Color.White, clockDialUnselectedContentColor = DarkNavy,
-                    timeSelectorSelectedContainerColor = AccentBlue, timeSelectorSelectedContentColor = Color.White,
-                    timeSelectorUnselectedContainerColor = AccentBlue.copy(alpha = .1f),
-                    timeSelectorUnselectedContentColor = DarkNavy))
+                    clockDialColor = MaterialTheme.colorScheme.primary.copy(alpha = .08f), selectorColor = MaterialTheme.colorScheme.primary,
+                    clockDialSelectedContentColor = MaterialTheme.colorScheme.onPrimary, clockDialUnselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.primary, timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .1f),
+                    timeSelectorUnselectedContentColor = MaterialTheme.colorScheme.onSurface))
         }
     }
 }
@@ -309,9 +351,9 @@ private fun CadenceButtons(selected: OfflineBackupSchedule.Cadence, select: (Off
             }
             val weight = if (item == OfflineBackupSchedule.Cadence.WEEKLY) 1.35f else 1f
             Surface(Modifier.weight(weight).selectable(active, role = Role.RadioButton, onClick = { select(item) }),
-                shape = Ui2.controlShape, color = if (active) AccentBlue else AccentBlue.copy(alpha = .1f)) {
+                shape = Ui2.controlShape, color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else DarkNavy)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -326,11 +368,10 @@ internal fun BackupNotificationPermission() {
         allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
     if (!allowed) {
-        Text("Android-Benachrichtigungen für Sicherungsprobleme sind ausgeschaltet.")
+        BackupBadge("Android-Benachrichtigungen für Sicherungsprobleme sind ausgeschaltet.", warning = true)
         if (Build.VERSION.SDK_INT >= 33) {
-            TextButton(onClick = { request.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                Text("Sicherungsbenachrichtigungen erlauben")
-            }
+            Ui2SecondaryButton("Sicherungsbenachrichtigungen erlauben",
+                { request.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -356,8 +397,9 @@ private fun backgroundHint(context: Context): String? {
         power?.isPowerSaveMode == true, power?.isIgnoringBatteryOptimizations(context.packageName) == false)
 }
 
+/** [standalone] ist die eigene Seite, die den allgemeinen Hinweis schon in ihrer Hauptkarte zeigt. */
 @Composable
-internal fun BackgroundBackupSettings() {
+internal fun BackgroundBackupSettings(standalone: Boolean = false) {
     val context = LocalContext.current
     var hint by remember { mutableStateOf<String?>(null) }
     var unavailable by remember { mutableStateOf(false) }
@@ -366,8 +408,8 @@ internal fun BackgroundBackupSettings() {
     }
     val message = hint
     if (message != null) BackupBadge(message, warning = true)
-    else Text("Android kann den Start verzögern.", style = MaterialTheme.typography.bodySmall, color = SlateGray)
-    TextButton(onClick = {
+    else if (!standalone) BackupNote("Android kann den Start verzögern.")
+    val open = {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         try {
             context.startActivity(intent)
@@ -377,6 +419,8 @@ internal fun BackgroundBackupSettings() {
         } catch (_: SecurityException) {
             unavailable = true
         }
-    }) { Text("Android-Einstellungen öffnen") }
-    if (unavailable) Text("Unter Einstellungen → Apps → ImmoPilot die Akkuoptionen prüfen.", color = SlateGray)
+    }
+    if (standalone) Ui2PrimaryButton("Android-Einstellungen öffnen", open, Modifier.fillMaxWidth())
+    else Ui2SecondaryButton("Android-Einstellungen öffnen", open, Modifier.fillMaxWidth())
+    if (unavailable) BackupError("Nicht direkt erreichbar. Unter Einstellungen → Apps → ImmoPilot die Akkuoptionen prüfen.")
 }
