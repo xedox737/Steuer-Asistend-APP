@@ -4,7 +4,7 @@ Ziel: neues Design für Handy und Tablet, leicht erweiterbar, später KI-Assiste
 Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (siehe `docs/design/README.md`).
 
 ## Phase 1 – Absichern und Fundament
-- [ ] 1. Ausgangsstand prüfen: alle Prüfungen ausführen, Ergebnis im Protokoll festhalten. Nichts ändern.
+- [x] 1. Ausgangsstand prüfen: alle Prüfungen ausführen, Ergebnis im Protokoll festhalten. Nichts ändern.
 - [x] 2. Überblick: für `ReceiptAppUi.kt` und `ReceiptViewModel.kt` in `docs/CODE_MAP.md` ergänzen, welcher Screen wo liegt.
 - [ ] 3. Design-Grundlagen: Farben, Schrift, Abstände und Grundbauteile (Karte, Listenzeile, Knopf) in `ui/theme` und `Ui2Components.kt` an die Vorlagen angleichen.
 - [ ] 4. Adaptives Gerüst: untere Leiste auf dem Handy, linke Leiste ab Tablet-Breite. (Ändert die globale Navigation: dieser Schritt ist der ausdrückliche Auftrag dafür.)
@@ -43,12 +43,10 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READINESS_ARCHITECTURE.md`.
 
 ## Offene Fragen
-- Schritt 1 ist offen (Stand 24.12.2026): `dl.google.com` ist jetzt erreichbar. In der Cloud-Umgebung fehlen noch Gradle 9.3.1 (vorhanden: 8.14.3), Java 17 und das Android-SDK (Plattform `android-36.1`, Build-Tools, Platform-Tools). Java 21 ist vorhanden. Darf das installiert werden? Bis dahin sind `testDebugUnitTest`, `lintDebug`, `assembleDebug` und `assembleDebugAndroidTest` dort nicht gelaufen.
-  - Bereits geprüft auf `fc3400f`: `git diff --check` und 72 Python-Tests unter `.github/scripts/tests` bestanden. App-Code identisch mit `main` (`cc25402`).
-  - Ersatznachweis für `main` `cc25402`: GitHub-Lauf „Android CI“ 51181337001 grün (1898 Unit-Tests ohne Fehler und ohne Auslassung, Lint, Debug-APK, 79 Emulatortests). Für `umbau` selbst gibt es keinen CI-Lauf.
-  - Emulatortests gehen in der Cloud-Umgebung nicht (kein `/dev/kvm`), nur über GitHub Actions.
+- Keine.
 
 ## Protokoll
 - 24.12.2026, Schritt 2: Screen-Übersicht in `docs/CODE_MAP.md`. Nur Dokumentation, `git diff --check`; keine Build-Prüfung.
 - 24.12.2026, Schritt 11: Restliche Seiten als 11a–11k eingetragen. Nur Dokumentation.
 - 24.12.2026, Schritt 12: Entwurf `docs/ANWENDUNGSSCHICHT.md`. Nur Dokumentation.
+- 24.12.2026, Schritt 1: Ausgangsstand `ef350eb` geprüft (App-Code identisch mit `main` `cc25402`), alles bestanden. Java 21: `testDebugUnitTest` 1898 Tests, 0 Fehler, 0 ausgelassen, danach `verify-test-execution.py`. Java 17: `lintDebug` (0 Fehler, 210 Warnungen), `assembleDebug`, `assembleDebugAndroidTest`. Dazu 72 Python-Tests der CI-Skripte und `git diff --check`. Emulatortests hier nicht möglich (kein `/dev/kvm`); Nachweis für `main`: GitHub-Lauf 51181337001, 79 Tests grün. Hinweis: Der Testlauf überschreibt `app/src/test/screenshots/greeting.png` und legt `app/app/` an; beides nicht committen.
