@@ -5,7 +5,7 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 
 ## Phase 1 – Absichern und Fundament
 - [ ] 1. Ausgangsstand prüfen: alle Prüfungen ausführen, Ergebnis im Protokoll festhalten. Nichts ändern.
-- [ ] 2. Überblick: für `ReceiptAppUi.kt` und `ReceiptViewModel.kt` in `docs/CODE_MAP.md` ergänzen, welcher Screen wo liegt.
+- [x] 2. Überblick: für `ReceiptAppUi.kt` und `ReceiptViewModel.kt` in `docs/CODE_MAP.md` ergänzen, welcher Screen wo liegt.
 - [ ] 3. Design-Grundlagen: Farben, Schrift, Abstände und Grundbauteile (Karte, Listenzeile, Knopf) in `ui/theme` und `Ui2Components.kt` an die Vorlagen angleichen.
 - [ ] 4. Adaptives Gerüst: untere Leiste auf dem Handy, linke Leiste ab Tablet-Breite. (Ändert die globale Navigation: dieser Schritt ist der ausdrückliche Auftrag dafür.)
 
@@ -16,10 +16,21 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 - [ ] 8. Neue Immobilie anlegen
 - [ ] 9. Datensicherung mit Unterseiten (nur Oberfläche, Sicherungslogik unverändert)
 - [ ] 10. Übersicht (Startseite) mit Diagrammen
-- [ ] 11. Weitere Seiten auflisten und hier als einzelne Schritte eintragen
+- [x] 11. Weitere Seiten auflisten und hier als einzelne Schritte eintragen
+- [ ] 11a. Belege: Liste, ohne Treffer, Beleg prüfen
+- [ ] 11b. Scannen, Aufteilen, Buchung
+- [ ] 11c. Dokumente und Dokument prüfen
+- [ ] 11d. Bank, Bankregel (Buchungslisten-Logik unverändert)
+- [ ] 11e. Mieteingänge, Mietverlauf, Einnahmen/Ausgaben
+- [ ] 11f. Darlehen, Darlehensübersicht, AfA
+- [ ] 11g. Steuer, Steuerrechner, DATEV, DATEV-Historie (Exportlogik unverändert)
+- [ ] 11h. Fahrtenbuch und Neue Fahrt
+- [ ] 11i. Objekt, Stammdaten, Sanierung, Aufgaben
+- [ ] 11j. Mehr, Einstellungen, Darstellung, KI-Anbieter, Datenpflege, Papierkorb
+- [ ] 11k. Nebenkostenabrechnung als eigenes Modul (vorher prüfen, was `generateTenantUtilityStatement` schon kann)
 
 ## Phase 3 – Funktionsbausteine
-- [ ] 12. Anwendungsschicht entwerfen (Kurzbeschreibung in `docs/`, noch kein Umbau)
+- [x] 12. Anwendungsschicht entwerfen (Kurzbeschreibung in `docs/`, noch kein Umbau)
 - [ ] 13. Erster Bereich: Mieteingänge als Funktionsbausteine mit Tests
 - [ ] 14. Gemeinsame Schnittstelle für KI-Anbieter (Gemini, OpenAI)
 
@@ -32,5 +43,9 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READINESS_ARCHITECTURE.md`.
 
 ## Offene Fragen
+- Schritt 1 ist offen: In der Cloud-Umgebung sind die Android-Pakete (dl.google.com, maven.google.com) gesperrt, die Prüfungen konnten nicht laufen.
 
 ## Protokoll
+- 24.12.2026, Schritt 2: Screen-Übersicht in `docs/CODE_MAP.md`. Nur Dokumentation, `git diff --check`; keine Build-Prüfung.
+- 24.12.2026, Schritt 11: Restliche Seiten als 11a–11k eingetragen. Nur Dokumentation.
+- 24.12.2026, Schritt 12: Entwurf `docs/ANWENDUNGSSCHICHT.md`. Nur Dokumentation.

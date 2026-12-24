@@ -85,3 +85,29 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 - `ui/AppSettingsScreen.kt`
 
 Schlüssel niemals loggen oder committen; Review-/Bestätigungszustände an das richtige Dokument/Objekt binden.
+
+## Wo welcher Screen liegt (Stand 24.12.2026, Commit cc25402)
+
+Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das `when (currentScreen)` in `ReceiptAppUi` (`ui/ReceiptAppUi.kt`).
+
+| AppScreen | Composable | Datei unter `ui/` |
+|---|---|---|
+| DASHBOARD | `DashboardScreen` | ReceiptAppUi.kt |
+| RECEIPTS_LIST | `ReceiptsListScreen` | ReceiptAppUi.kt |
+| RECEIPT_DETAIL | `ReceiptDetailScreen` | ReceiptDetailScreen.kt |
+| ADD_RECEIPT | `AddReceiptScreen` | ReceiptAppUi.kt |
+| LEDGER | `LedgerScreen` | ReceiptAppUi.kt |
+| RENT_OVERVIEW | `RentOverviewScreen` | ReceiptAppUi.kt |
+| TAX_CALCULATOR | `TaxCalculatorScreen` | ReceiptAppUi.kt |
+| PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
+| MORE | `MoreScreen` | ImmobilienManagerFeature.kt |
+| BANK | `BankScreen` | BankFeature.kt |
+| DOCUMENTS | `DocumentManagementScreen` | DocumentFeature.kt |
+| LOGBOOK | `LogbookScreen` | LogbookFeature.kt |
+| DATEV_EXPORT | `DatevExportScreen` | ReceiptAppUi.kt |
+
+Weitere Screens: Einstellungen `AppSettingsScreen.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Mieteinnahmen `RentIncomeFeature.kt`, Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Wiederherstellungsstatus `RestoreStatusScreen.kt`.
+
+Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog`/`KiLearnedRulesDialog`, Papierkorb `RecycleBinDialog`, Drive-Dialoge `DriveRestore*Dialog`.
+
+`ReceiptViewModel.kt` (ab `class ReceiptViewModel`) bündelt Zustand und Aktionen aller Bereiche; gezielt nach dem Funktionsnamen suchen.
