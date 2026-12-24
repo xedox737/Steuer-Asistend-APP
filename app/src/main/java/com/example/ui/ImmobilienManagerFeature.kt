@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
@@ -54,7 +53,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -70,7 +68,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -185,7 +182,10 @@ private enum class PropertySection { DASHBOARD, UNITS, RENT, RENT_MATRIX, RECEIP
 private enum class UnitDetailSection { OVERVIEW, TENANT, RENT, DOCUMENTS, COSTS }
 
 @Composable
-fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
+internal fun ImmobilienManagerScreen(
+    viewModel: ReceiptViewModel,
+    propertyDraft: androidx.compose.runtime.MutableState<com.example.app.immobilien.ImmobilienEntwurf> = rememberPropertyDraft()
+) {
     val context = LocalContext.current
     val properties by viewModel.properties.collectAsStateWithLifecycle()
     val allReceipts by viewModel.receipts.collectAsStateWithLifecycle()
@@ -195,7 +195,7 @@ fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
     val bankTransactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
     var openedPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PropertySection.DASHBOARD) }
-    var showWizard by remember { mutableStateOf(false) }
+    var showWizard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val opened = properties.firstOrNull { it.propertyId == openedPropertyId && it.status != IMMOBILIE_ARCHIVIERT }
 
     if (showWizard) {
@@ -204,9 +204,12 @@ fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
             onSave = { metadata, units, loan ->
                 viewModel.createProperty(metadata, units, loan)
                 openedPropertyId = metadata.propertyId
+                section = PropertySection.DASHBOARD
                 showWizard = false
-            }
+            },
+            draftState = propertyDraft
         )
+        return
     }
 
     if (opened == null) {
@@ -1041,256 +1044,3 @@ private fun MoreMenuItem(
         }
     }
 }
-
-@Composable
-internal fun PropertyCreationWizard(onDismiss: () -> Unit, onSave: (PropertyMetadata, List<WohneinheitStatus>, Loan?) -> Unit) {
-    val dateFields = rememberDateFieldValidation()
-    var step by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
-    var preparingUnits by remember { mutableStateOf(false) }
-    val generatedPropertyId = remember { java.util.UUID.randomUUID().toString() }
-    var name by remember { mutableStateOf("") }; var street by remember { mutableStateOf("") }; var zip by remember { mutableStateOf("") }; var city by remember { mutableStateOf("") }
-    var objectType by remember { mutableStateOf("Mehrfamilienhaus") }
-    var purchaseDate by remember { mutableStateOf("") }; var purchasePrice by remember { mutableStateOf("") }; var yearBuilt by remember { mutableStateOf("") }
-    var livingArea by remember { mutableStateOf("") }; var landArea by remember { mutableStateOf("") }; var unitCount by remember { mutableStateOf("1") }
-    var buildingValue by remember { mutableStateOf("") }; var landValue by remember { mutableStateOf("") }
-    var loanName by remember { mutableStateOf("") }; var loanBank by remember { mutableStateOf("") }; var loanAmount by remember { mutableStateOf("") }
-    val unitNames = remember { mutableStateListOf<String>().apply { add("WE 01") } }
-    val unitLocations = remember { mutableStateListOf<String>().apply { add("") } }
-    val unitAreas = remember { mutableStateListOf<String>().apply { add("") } }
-    var fieldErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var wizardMessage by remember { mutableStateOf<String?>(null) }
-    val field: @Composable (String, String, (String) -> Unit) -> Unit = { value, label, change ->
-        val message = fieldErrors[label]
-        OutlinedTextField(
-            value = value,
-            onValueChange = {
-                fieldErrors = fieldErrors - label
-                wizardMessage = null
-                change(it)
-            },
-            label = { Text(label) },
-            isError = message != null,
-            supportingText = { message?.let { Text(it, modifier = Modifier.fillMaxWidth()) } },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !preparingUnits,
-            singleLine = true
-        )
-    }
-    var discardRequested by remember { mutableStateOf(false) }
-    val dirty = listOf(name, street, zip, city, purchaseDate, purchasePrice, yearBuilt, livingArea, landArea,
-        buildingValue, landValue, loanName, loanBank, loanAmount).any(String::isNotBlank) ||
-        unitCount != "1" || objectType != "Mehrfamilienhaus" || unitNames.toList() != listOf("WE 01") ||
-        unitLocations.any(String::isNotBlank) || unitAreas.any(String::isNotBlank)
-    fun requestClose() { if (dirty) discardRequested = true else onDismiss() }
-    fun wizardBack() { if (!preparingUnits) { if (step > 0) step-- else requestClose() } }
-    if (discardRequested) AlertDialog(
-        onDismissRequest = { discardRequested = false },
-        title = { Text("Entwurf verwerfen?") },
-        text = { Text("Deine ungespeicherten Angaben werden verworfen.") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Verwerfen") } },
-        dismissButton = { TextButton(onClick = { discardRequested = false }) { Text("Weiter bearbeiten") } }
-    )
-    AlertDialog(
-        onDismissRequest = { requestClose() },
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
-        title = { Text("Immobilie anlegen · ${step + 1}/5", fontWeight = FontWeight.Bold) },
-        text = {
-            BackHandler(enabled = !discardRequested) { wizardBack() }
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (step) {
-                    0 -> {
-                        field(name, "Objektname") { name = it }
-                        Text("Objektart", fontSize = 12.sp, color = SlateGray)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("Eigentumswohnung", "Einfamilienhaus", "Mehrfamilienhaus", "Gewerbeeinheit", "Grundstück").forEach { type ->
-                                FilterChip(
-                                    selected = objectType == type,
-                                    onClick = {
-                                        objectType = type
-                                        if (type == "Eigentumswohnung") unitCount = "1"
-                                    },
-                                    label = { Text(type, fontSize = 11.sp) }
-                                )
-                            }
-                        }
-                        field(street, "Straße und Hausnummer") { street = it }
-                        field(zip, "PLZ") { zip = it }
-                        field(city, "Ort") { city = it }
-                        AppDateField(purchaseDate, { purchaseDate = it }, "Kaufdatum", modifier = Modifier.fillMaxWidth(), onValidityChange = { dateFields.update("purchaseDate", it) })
-                        field(purchasePrice, "Kaufpreis €") { purchasePrice = it }
-                    }
-                    1 -> { field(yearBuilt, "Baujahr") { yearBuilt = it }; field(livingArea, "Wohnfläche m²") { livingArea = it }; field(landArea, "Grundstücksfläche m²") { landArea = it }; field(unitCount, "Anzahl Einheiten") { unitCount = it } }
-                    2 -> { Text("Finanzierung (optional)", fontWeight = FontWeight.Bold); field(loanName, "Darlehensbezeichnung") { loanName = it }; field(loanBank, "Bank") { loanBank = it }; field(loanAmount, "Darlehensbetrag €") { loanAmount = it } }
-                    3 -> LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(PropertyFormInput.unitCount(unitCount) ?: 1) { index ->
-                            Text("Einheit ${index + 1}", fontWeight = FontWeight.Bold)
-                            field(unitNames[index], "Name") { unitNames[index] = it }
-                            field(unitLocations[index], "Lage / Bezeichnung") { unitLocations[index] = it }
-                            field(unitAreas[index], "Wohnfläche m²") { unitAreas[index] = it }
-                            if ((unitCount.toIntOrNull() ?: 1) > 1) {
-                                TextButton(onClick = {
-                                    unitNames.removeAt(index)
-                                    unitLocations.removeAt(index)
-                                    unitAreas.removeAt(index)
-                                    unitCount = unitNames.size.toString()
-                                }) { Text("Einheit entfernen") }
-                            }
-                        }
-                        item {
-                            TextButton(onClick = {
-                                unitNames.add(generateSequence(1) { it + 1 }
-                                    .map { "WE ${it.toString().padStart(2, '0')}" }
-                                    .first { it !in unitNames })
-                                unitLocations.add("")
-                                unitAreas.add("")
-                                unitCount = unitNames.size.toString()
-                            }) { Text("+ Einheit hinzufügen") }
-                        }
-                    }
-                    else -> { field(buildingValue, "Gebäudeanteil € (optional)") { buildingValue = it }; field(landValue, "Grund und Boden € (optional)") { landValue = it }; Text("AfA und Sanierungsprüfung findest du anschließend am Objekt.", fontSize = 10.sp, color = SlateGray) }
-                }
-                if (step == 4) {
-                    val count = PropertyFormInput.unitCount(unitCount) ?: 1
-                    val areas = (0 until count).map { PropertyWizardInput.unitArea(unitAreas[it]) ?: 0.0 }
-                    val missing = areas.count { it <= 0.0 }
-                    val total = areas.sum()
-                    val expected = NumberFieldInput.nonNegative(livingArea, optional = true).value ?: 0.0
-                    Text("Flächen prüfen: Einheiten ${GermanNumberInput.formatQuantity(total)} m² · Gesamtwohnfläche ${GermanNumberInput.formatQuantity(expected)} m²", fontSize = 12.sp, color = SlateGray)
-                    if (missing > 0 || kotlin.math.abs(total - expected) > 0.01) Text(
-                        "$missing Einheiten ohne Wohnfläche. Bitte fehlende Flächen und die Abweichung prüfen. Du kannst die Angaben später ergänzen.",
-                        fontSize = 12.sp, color = CrimsonRed)
-                }
-                wizardMessage?.let { Text(it, color = CrimsonRed, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (!dateFields.isValid) return@Button
-                val validation = PropertyWizardInput.validate(
-                    purchasePrice = purchasePrice,
-                    livingArea = livingArea,
-                    landArea = landArea,
-                    purchaseDate = purchaseDate,
-                    yearBuilt = yearBuilt,
-                    buildingValue = buildingValue,
-                    landValue = landValue,
-                    loanAmount = loanAmount
-                )
-                val relevantFields = when (step) {
-                    0 -> setOf(PropertyWizardInput.PURCHASE_PRICE, PropertyWizardInput.PURCHASE_DATE)
-                    1 -> setOf(PropertyWizardInput.LIVING_AREA, PropertyWizardInput.LAND_AREA, PropertyWizardInput.YEAR_BUILT)
-                    2 -> setOf(PropertyWizardInput.LOAN_AMOUNT)
-                    4 -> validation.errors.keys
-                    else -> emptySet()
-                }
-                val currentErrors = validation.errors.filterKeys { it in relevantFields }
-                val count = PropertyFormInput.unitCount(unitCount)
-                if (count == null) {
-                    fieldErrors = currentErrors + ("Anzahl Einheiten" to "Bitte eine positive Ganzzahl bis ${PropertyFormInput.MAX_CREATION_UNITS} eingeben.")
-                    wizardMessage = "Bitte eine positive Ganzzahl für die Einheitenzahl eingeben; Dezimalzahlen und Minuszeichen sind nicht erlaubt."
-                    return@Button
-                }
-                if (step == 0 && PropertyFormInput.requiredErrors(name, street, objectType).isNotEmpty()) {
-                    wizardMessage = "Bitte Objektname, Adresse und Objektart angeben."
-                    return@Button
-                }
-                val invalidUnitName = if (step == 3 || step == 4) {
-                    (0 until count).firstOrNull { unitNames[it].isBlank() }
-                } else null
-                val duplicateUnitName = if (step == 3 || step == 4) {
-                    (0 until count).groupBy { unitNames[it].trim().lowercase() }.values.firstOrNull { it.size > 1 }?.firstOrNull()
-                } else null
-                val invalidUnitArea = if (step == 3 || step == 4) {
-                    (0 until count).firstOrNull { PropertyWizardInput.unitArea(unitAreas[it]) == null }
-                } else null
-
-                if (currentErrors.isNotEmpty() || invalidUnitArea != null || invalidUnitName != null || duplicateUnitName != null) {
-                    fieldErrors = currentErrors
-                    wizardMessage = if (invalidUnitName != null) {
-                        "Bitte für Einheit ${invalidUnitName + 1} einen Namen eingeben."
-                    } else if (duplicateUnitName != null) {
-                        "Bitte eindeutige Einheitsnamen vergeben."
-                    } else if (invalidUnitArea != null) {
-                        "Bitte für Einheit ${invalidUnitArea + 1} eine gültige, nicht negative Wohnfläche eingeben."
-                    } else {
-                        "Bitte die markierten Eingaben prüfen."
-                    }
-                    return@Button
-                }
-
-                if (step < 4) {
-                    fieldErrors = emptyMap()
-                    wizardMessage = null
-                    if (step == 1) {
-                        preparingUnits = true
-                        val existingNames = unitNames.toList()
-                        val existingLocations = unitLocations.toList()
-                        val existingAreas = unitAreas.toList()
-                        scope.launch {
-                            val prepared = kotlinx.coroutines.withContext(Dispatchers.Default) {
-                                Triple(
-                                    (0 until maxOf(count, existingNames.size)).map { index -> existingNames.getOrNull(index) ?: "WE ${(index + 1).toString().padStart(2, '0')}" },
-                                    (0 until maxOf(count, existingNames.size)).map { existingLocations.getOrNull(it).orEmpty() },
-                                    (0 until maxOf(count, existingNames.size)).map { existingAreas.getOrNull(it).orEmpty() }
-                                )
-                            }
-                            unitNames.clear(); unitNames.addAll(prepared.first)
-                            unitLocations.clear(); unitLocations.addAll(prepared.second)
-                            unitAreas.clear(); unitAreas.addAll(prepared.third)
-                            preparingUnits = false
-                            step++
-                        }
-                    } else step++
-                } else {
-                    val values = validation.values ?: run {
-                        fieldErrors = validation.errors
-                        wizardMessage = "Bitte die markierten Eingaben prüfen."
-                        return@Button
-                    }
-                    val savedUnitNames = (0 until count).map {
-                        unitNames[it].ifBlank { "WE ${(it + 1).toString().padStart(2, '0')}" }
-                    }
-                    val metadata = PropertyMetadata(
-                        propertyId = generatedPropertyId,
-                        name = name.ifBlank { street.ifBlank { "Neue Immobilie" } },
-                        objektart = objectType,
-                        adresse = listOf(street, "$zip $city".trim()).filter(String::isNotBlank).joinToString(", "),
-                        baujahr = values.yearBuilt,
-                        wohnflaeche = values.livingArea,
-                        grundstuecksgroesse = values.landArea,
-                        notariellesKaufdatum = purchaseDate.trim(),
-                        wohneinheiten = "",
-                        gesamtKaufpreis = values.purchasePrice,
-                        gebaeudewert = values.buildingValue,
-                        grundUndBodenWert = values.landValue
-                    )
-                    val units = savedUnitNames.mapIndexed { index, unitName ->
-                        WohneinheitStatus(
-                            unitName,
-                            unitLocations[index].ifBlank { unitName },
-                            "Leerstand",
-                            "",
-                            0.0,
-                            requireNotNull(PropertyWizardInput.unitArea(unitAreas[index])),
-                            unitId = java.util.UUID.randomUUID().toString()
-                        )
-                    }
-                    val loan = values.loanAmount?.takeIf { it > 0.0 }?.let {
-                        Loan(
-                            bezeichnung = loanName.ifBlank { "Darlehen ${metadata.name}" },
-                            bank = loanBank,
-                            darlehensbetrag = it,
-                            restschuld = it
-                        )
-                    }
-                    onSave(metadata, units, loan)
-                }
-            }, enabled = !preparingUnits && (step > 0 || name.isNotBlank()), modifier = Modifier.testTag("property_wizard_next")) {
-                Text(if (preparingUnits) "Einheiten vorbereiten …" else if (step == 4) "Immobilie anlegen" else "Weiter")
-            }
-        },
-        dismissButton = { Row { if (step > 0) TextButton(onClick = { step-- }, enabled = !preparingUnits) { Text("Zurück") }; TextButton(onClick = { requestClose() }) { Text("Abbrechen") } } }
-    )
-}
-

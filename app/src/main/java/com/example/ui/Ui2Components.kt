@@ -261,6 +261,28 @@ internal fun Ui2SegmentedControl(
     }
 }
 
+/** Gleichrangige Auswahl; die aktive ist in den Vorlagen grün. */
+@Composable
+internal fun Ui2Choice(
+    text: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 4.dp,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier.clip(Ui2.controlShape).selectable(active, role = Role.RadioButton, onClick = onClick),
+        shape = Ui2.controlShape,
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = horizontalPadding), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 /** Keep readable text width while preserving the existing two-column layout at normal font size. */
 internal fun ui2GridColumns(widthDp: Float, fontScale: Float): Int =
     if (widthDp >= 320f * fontScale.coerceAtLeast(1f)) 2 else 1

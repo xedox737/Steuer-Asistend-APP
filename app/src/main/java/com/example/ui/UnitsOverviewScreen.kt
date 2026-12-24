@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -180,7 +179,7 @@ private fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
                     Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         group.forEach { number ->
                             val value = YearMonth.of(year, number)
-                            UnitChoice(shortMonthLabel(value), value == month,
+                            Ui2Choice(shortMonthLabel(value), value == month,
                                 Modifier.weight(1f).semantics { contentDescription = monthLabel(value) }) {
                                 open = false
                                 onMonth(value)
@@ -193,26 +192,10 @@ private fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
     }
 }
 
-/** Gleichrangige Auswahl; die aktive ist in den Vorlagen grün. */
-@Composable
-private fun UnitChoice(text: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier.clip(Ui2.controlShape).selectable(active, role = Role.RadioButton, onClick = onClick),
-        shape = Ui2.controlShape,
-        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-        }
-    }
-}
-
 @Composable
 private fun UnitFilterRow(rows: List<UnitMonthRow>, selected: UnitFilter, onSelect: (UnitFilter) -> Unit) {
     UnitEqualRow(UnitFilter.entries, Modifier.selectableGroup()) { entry, modifier ->
-        UnitChoice("${entry.label} (${rows.count(entry::matches)})", entry == selected,
+        Ui2Choice("${entry.label} (${rows.count(entry::matches)})", entry == selected,
             modifier.testTag("units_filter_${entry.name}")) { onSelect(entry) }
     }
 }

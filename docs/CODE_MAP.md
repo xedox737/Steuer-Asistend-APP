@@ -33,6 +33,7 @@ Bestehende Buchungsliste nicht unbeauftragt ändern. Bei Miet-Ist Bankzuordnung,
 
 - `ui/ImmobilienManagerFeature.kt`
 - `ui/UnifiedUnitsFeature.kt` (Daten und Aktionen), Darstellung in `ui/UnitsOverviewScreen.kt` und `ui/UnitDetailScreen.kt`, Anzeigeregeln `ui/UnitPresentation.kt`, Dialoge `ui/UnitDialogs.kt`
+- Neue Immobilie: Seite `ui/PropertyCreationScreen.kt`, Entwurf, Prüfung und Anlegen `app/immobilien/ImmobilieAnlegen.kt`
 - `ui/PropertyUnitScopedData.kt`
 - `ui/RentIncomeFeature.kt`, `ui/RentOverviewPresentation.kt`
 - `ui/TenantHistoryFeature.kt`

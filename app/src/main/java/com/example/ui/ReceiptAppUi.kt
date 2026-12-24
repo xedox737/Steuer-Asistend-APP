@@ -266,6 +266,8 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val selectedReceiptDetailId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     var bankDetailsOpen by remember { mutableStateOf(false) }
+    // Liegt außerhalb des Seitenzustands: Ein Tipp auf die Navigation darf angefangene Eingaben nicht löschen.
+    val propertyDraft = rememberPropertyDraft()
 
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val useRail = usesNavigationRail(configuration.screenWidthDp, configuration.screenHeightDp)
@@ -289,7 +291,8 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
@@ -312,7 +315,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
                 AppScreen.RENT_OVERVIEW -> RentOverviewScreen(viewModel)
                 AppScreen.TAX_CALCULATOR -> TaxCalculatorScreen(viewModel)
                 AppScreen.DOCUMENTS -> DocumentManagementScreen(viewModel)
-                AppScreen.PROPERTIES -> ImmobilienManagerScreen(viewModel)
+                AppScreen.PROPERTIES -> ImmobilienManagerScreen(viewModel, propertyDraft)
                 AppScreen.BANK -> BankScreen(viewModel, onDetailVisibilityChanged = { bankDetailsOpen = it })
                 AppScreen.DATEV_EXPORT -> DatevExportScreen(viewModel, receipts, viewModel::closeDatevExport)
                 AppScreen.RECEIPT_DETAIL -> {

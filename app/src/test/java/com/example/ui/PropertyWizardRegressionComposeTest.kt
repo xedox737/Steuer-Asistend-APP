@@ -1,7 +1,6 @@
 package com.example.ui
 
 import androidx.activity.ComponentActivity
-import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +27,6 @@ class PropertyWizardRegressionComposeTest {
 
     private fun openWizard() {
         val visible = mutableStateOf(true)
-        // Install without the rule's initial idle wait so the Robolectric dialog
-        // receives its viewport bounds before the first wrap-content measurement.
         ui.runOnUiThread { ui.activity.setContent {
             MaterialTheme {
                 if (visible.value) PropertyCreationWizard(
@@ -42,7 +39,7 @@ class PropertyWizardRegressionComposeTest {
                 )
             }
         } }
-        settleWindow()
+        ui.waitForIdle()
     }
 
     private fun settleWindow() {
@@ -60,9 +57,8 @@ class PropertyWizardRegressionComposeTest {
     private fun next() = ui.onNodeWithTag("property_wizard_next").performClick()
     private fun systemBack() {
         ui.runOnIdle {
-            val dialog = ShadowDialog.getShownDialogs().filterIsInstance<ComponentDialog>().lastOrNull { it.isShowing }
-            assertNotNull("Expected the active wizard dialog", dialog)
-            dialog!!.onBackPressedDispatcher.onBackPressed()
+            assertTrue("Kein Dialog darf die Seite verdecken", ShadowDialog.getShownDialogs().none { it.isShowing })
+            ui.activity.onBackPressedDispatcher.onBackPressed()
         }
         ui.waitForIdle()
     }
@@ -71,7 +67,7 @@ class PropertyWizardRegressionComposeTest {
         field("Objektname").performTextReplacement("MFH Lindenstraße")
         field("Straße und Hausnummer").performScrollTo().performTextReplacement("Lindenstraße 12")
         next()
-        ui.onNodeWithText("Immobilie anlegen · 2/5").assertIsDisplayed()
+        ui.onNodeWithText("Schritt 2 von 5 · Gebäude").assertIsDisplayed()
     }
 
     @Test fun systemBackGoesOneStepBackAndPreservesObjectAndEightUnitDraft() {
@@ -81,14 +77,14 @@ class PropertyWizardRegressionComposeTest {
         field("Anzahl Einheiten").performTextReplacement("8")
         next()
         ui.waitUntil(10000) {
-            ui.onAllNodesWithText("Immobilie anlegen · 3/5").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Schritt 3 von 5 · Finanzierung").fetchSemanticsNodes().isNotEmpty()
         }
         systemBack()
-        ui.onNodeWithText("Immobilie anlegen · 2/5").assertIsDisplayed()
+        ui.onNodeWithText("Schritt 2 von 5 · Gebäude").assertIsDisplayed()
         field("Wohnfläche m²").assertTextContains("620")
         field("Anzahl Einheiten").assertTextContains("8")
         systemBack()
-        ui.onNodeWithText("Immobilie anlegen · 1/5").assertIsDisplayed()
+        ui.onNodeWithText("Schritt 1 von 5 · Objekt und Adresse").assertIsDisplayed()
         field("Objektname").assertTextContains("MFH Lindenstraße")
         field("Straße und Hausnummer").performScrollTo().assertTextContains("Lindenstraße 12")
         assertEquals(0, dismissals)
@@ -109,7 +105,7 @@ class PropertyWizardRegressionComposeTest {
         ui.onNodeWithText("Verwerfen").performClick()
         assertEquals(1, dismissals)
         assertNull(savedProperty)
-        ui.onNodeWithText("Immobilie anlegen · 1/5").assertDoesNotExist()
+        ui.onNodeWithText("Schritt 1 von 5 · Objekt und Adresse").assertDoesNotExist()
     }
 
     @Test fun eightMissingUnitAreasAreFlaggedBeforeSaveWithoutBlockingIntentionalIncompleteDraft() {
@@ -119,12 +115,12 @@ class PropertyWizardRegressionComposeTest {
         field("Anzahl Einheiten").performTextReplacement("8")
         next()
         ui.waitUntil(10000) {
-            ui.onAllNodesWithText("Immobilie anlegen · 3/5").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Schritt 3 von 5 · Finanzierung").fetchSemanticsNodes().isNotEmpty()
         }
         next()
-        ui.onNodeWithText("Immobilie anlegen · 4/5").assertIsDisplayed()
+        ui.onNodeWithText("Schritt 4 von 5 · Einheiten").assertIsDisplayed()
         next()
-        ui.onNodeWithText("Immobilie anlegen · 5/5").assertIsDisplayed()
+        ui.onNodeWithText("Schritt 5 von 5 · Steuerwerte").assertIsDisplayed()
         ui.onNode(hasText("Flächen prüfen:", substring = true)).performScrollTo()
             .assertTextContains("620", substring = true)
             .assertTextContains("Einheiten 0", substring = true)

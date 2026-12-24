@@ -20,23 +20,23 @@ class PropertyPersistenceEmulatorTest : EmulatorTestSupport() {
     @Test fun propertyAndUnitCreatedWithGermanNumbersSurviveRecreationAndFreshActivity() {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("add_property_button").performClick()
-        input("Objektname", "Testobjekt Persistenz", scroll = false)
-        input("Straße und Hausnummer", "Beispielstraße 1", scroll = false)
-        input("Kaufdatum", "15.03.2021", scroll = false)
-        ui.onNode(hasText("Kaufdatum") and hasSetTextAction()).performClick()
+        input("Objektname", "Testobjekt Persistenz")
+        input("Straße und Hausnummer", "Beispielstraße 1")
+        input("Kaufdatum", "15.03.2021")
+        ui.onNode(hasText("Kaufdatum") and hasSetTextAction()).performScrollTo().performClick()
         ui.onNode(calendarDay("15"), useUnmergedTree = true).performClick()
         ui.onNodeWithTag("app_date_apply").performClick()
-        input("Kaufpreis €", "1.050.000,25", scroll = false)
-        nextWizardStep("2/5")
-        input("Baujahr", "1968", scroll = false)
-        input("Wohnfläche m²", "620,50", scroll = false)
-        input("Grundstücksfläche m²", "950,25", scroll = false)
-        nextWizardStep("3/5")
-        nextWizardStep("4/5")
+        input("Kaufpreis €", "1.050.000,25")
+        nextWizardStep("2 von 5 · Gebäude")
+        input("Baujahr", "1968")
+        input("Wohnfläche m²", "620,50")
+        input("Grundstücksfläche m²", "950,25")
+        nextWizardStep("3 von 5 · Finanzierung")
+        nextWizardStep("4 von 5 · Einheiten")
         input("Name", "WE 01")
         input("Lage / Bezeichnung", "Testwohnung Persistenz")
         input("Wohnfläche m²", "41,25")
-        nextWizardStep("5/5")
+        nextWizardStep("5 von 5 · Steuerwerte")
         ui.onNodeWithTag("property_wizard_next").performClick()
 
         val originalModel = vm
@@ -92,9 +92,9 @@ class PropertyPersistenceEmulatorTest : EmulatorTestSupport() {
     private fun nextWizardStep(step: String) {
         ui.onNodeWithTag("property_wizard_next").assertIsEnabled().performClick()
         ui.waitUntil(10_000) {
-            ui.onAllNodesWithText("Immobilie anlegen · $step").fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithText("Schritt $step").fetchSemanticsNodes().isNotEmpty()
         }
-        ui.onNodeWithText("Immobilie anlegen · $step").assertIsDisplayed()
+        ui.onNodeWithText("Schritt $step").assertIsDisplayed()
     }
 }
 
