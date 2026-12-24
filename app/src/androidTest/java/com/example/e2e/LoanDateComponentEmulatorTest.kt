@@ -6,7 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.Loan
-import com.example.ui.LoanManagementSection
+import com.example.ui.LoansScreen
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -14,8 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Component integration: FINANCE has no entry in main's current property menu.
- * Mounts the unchanged production component in MainActivity with real Room.
+/** Component integration: mounts the production page in MainActivity with real Room.
  * This is deliberately not reported as an end-to-end navigation test.
  */
 @RunWith(AndroidJUnit4::class)
@@ -39,19 +38,18 @@ class LoanDateComponentEmulatorTest : EmulatorTestSupport() {
                 hauptkategorie = "Finanzierung, Kredite & Versicherungen", unterkategorie = "Kreditzinsen"))
         }
         scenario.onActivity { activity -> activity.setContent {
-            MyApplicationTheme { LoanManagementSection(model, propertyScoped = true) }
+            MyApplicationTheme { LoansScreen(model, property.propertyId) {} }
         } }
-        ui.onNodeWithTag("loan_management_card").performClick()
-        ui.waitUntil(10_000) { ui.onAllNodesWithText("Testdarlehen").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("11.10.2026").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("2026-10-11").assertDoesNotExist()
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText("Testdarlehen") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("11.10.2026", substring = true).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("2026-10-11", substring = true).assertDoesNotExist()
         capture("date-loan-review-display")
-        ui.onNodeWithContentDescription("Bearbeiten").performScrollTo().performClick()
+        ui.onNode(hasText("Testdarlehen") and hasClickAction()).performScrollTo().performClick()
         awaitEditorStartField()
         ui.onNode(hasText("Start") and hasSetTextAction()).performScrollTo().assertTextContains("01.01.2026")
         ui.onNode(hasText("Zinsbindung bis") and hasSetTextAction()).performScrollTo().assertTextContains("31.12.2036")
         ui.onNode(hasText("Geplantes Laufzeitende") and hasSetTextAction()).performScrollTo().assertTextContains("31.12.2046")
-        capture("date-loan-editor-display", ui.onAllNodes(isDialog()).onLast())
+        capture("date-loan-editor-display")
         input("Start", "02.01.2026")
         ui.onNodeWithTag("Start_calendar").performClick()
         ui.onNode(SemanticsMatcher("Kalendertag 2") { node ->
@@ -61,12 +59,12 @@ class LoanDateComponentEmulatorTest : EmulatorTestSupport() {
             } && node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null
         }, useUnmergedTree = true).performClick()
         ui.onNodeWithTag("app_date_apply").performClick()
-        ui.onNodeWithTag("save_loan_button").performClick()
+        ui.onNodeWithTag("save_loan_button").performScrollTo().performClick()
         ui.waitUntil(10_000) { runBlocking(Dispatchers.IO) { db.loanDao().getAllLoans().single().startDatum == "2026-01-02" } }
         val saved = runBlocking(Dispatchers.IO) { db.loanDao().getAllLoans().single() }
         assertEquals("2036-12-31", saved.zinsbindungBis)
         assertEquals("2046-12-31", saved.laufzeitBis)
-        ui.onNodeWithContentDescription("Bearbeiten").performScrollTo().performClick()
+        ui.onNode(hasText("Testdarlehen") and hasClickAction()).performScrollTo().performClick()
         awaitEditorStartField()
         ui.onNode(hasText("Start") and hasSetTextAction()).performScrollTo().assertTextContains("02.01.2026")
     }

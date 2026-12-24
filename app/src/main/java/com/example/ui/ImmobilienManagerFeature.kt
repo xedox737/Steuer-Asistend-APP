@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Build
@@ -59,7 +58,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,8 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -289,7 +285,7 @@ private fun PropertyDetailHost(
     }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
-        if (!rentPlanOpen && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS) {
+        if (!rentPlanOpen && section != PropertySection.FINANCE && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { goBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy)
@@ -310,7 +306,7 @@ private fun PropertyDetailHost(
             PropertySection.RECEIPTS -> androidx.compose.runtime.key(property.propertyId) {
                 LedgerScreen(viewModel, propertyId = property.propertyId)
             }
-            PropertySection.FINANCE -> LazyColumn(Modifier.fillMaxSize().padding(16.dp)) { item { LoanManagementSection(viewModel, propertyScoped = true, propertyId = property.propertyId) } }
+            PropertySection.FINANCE -> LoansScreen(viewModel, property.propertyId) { onSection(PropertySection.DASHBOARD) }
             PropertySection.RENOVATIONS -> RenovationReviewScreen(viewModel, property) { onSection(PropertySection.DASHBOARD) }
             PropertySection.DOCUMENTS -> DocumentManagementScreen(viewModel, propertyScoped = true, onBack = { onSection(PropertySection.DASHBOARD) })
             PropertySection.TAX -> AnnualTaxAssistantScreen(viewModel)

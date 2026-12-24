@@ -165,8 +165,7 @@ class Phase7BLoanNumbersEmulatorTest : EmulatorTestSupport() {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_${property.propertyId}").performScrollTo().performClick()
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
-        ui.onNodeWithTag("loan_management_card").performClick()
-        ui.waitUntil(10_000) { ui.onAllNodesWithText("Bestand").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText("Bestand") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         edit()
         mapOf("Darlehenssumme €*" to "100000,00", "Restschuld €*" to "90000,00", "Sollzins %*" to "3,00",
             "Tilgung %" to "3,50", "Monatliche Rate €" to "100000,25", "Vermietungsanteil %" to "87,12345").forEach { (label, value) ->
@@ -174,7 +173,7 @@ class Phase7BLoanNumbersEmulatorTest : EmulatorTestSupport() {
             ui.onNode(hasText(label) and hasSetTextAction()).assertTextContains(value)
         }
         editorScroll(hasTestTag("loan_name"))
-        capture("p7b-loan-german-existing-numbers", ui.onNode(isDialog() and hasAnyDescendant(hasText("Darlehen bearbeiten"))))
+        capture("p7b-loan-german-existing-numbers")
         save(original)
         listOf("100000", "100000,00").forEach { value ->
             edit(); enter("Darlehenssumme €*", value); save(original)
@@ -184,24 +183,23 @@ class Phase7BLoanNumbersEmulatorTest : EmulatorTestSupport() {
         val changed = original.copy(sollzinsProzent = 3.5, restschuld = 90000.25)
         save(changed)
         edit(); enter("Darlehenssumme €*", "ungültig")
-        ui.onNodeWithTag("save_loan_button").performClick()
+        ui.onNodeWithTag("save_loan_button").performScrollTo().performClick()
         editorScroll(hasText("Darlehenssumme €*") and hasSetTextAction())
         ui.onNodeWithTag("loan_error_AMOUNT", useUnmergedTree = true).performScrollTo()
             .assertIsDisplayed().assertTextEquals("Bitte eine gültige Zahl eingeben.")
         assertEquals(changed, stored())
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).performClick()
+        ui.onNodeWithTag("loan_cancel").performScrollTo().performClick()
         assertEquals(changed, stored())
     }
-    private fun editorScroll(matcher: SemanticsMatcher) = ui.onNode(hasScrollToIndexAction() and
-        hasAnyAncestor(isDialog() and hasAnyDescendant(hasText("Darlehen bearbeiten")))).performScrollToNode(matcher)
+    private fun editorScroll(matcher: SemanticsMatcher) = ui.onNode(matcher).performScrollTo()
     private fun enter(label: String, value: String) {
         editorScroll(hasText(label) and hasSetTextAction())
         input(label, value, scroll = false)
     }
     private fun stored() = runBlocking(Dispatchers.IO) { db.loanDao().getAllLoans().single() }
-    private fun edit() = ui.onNodeWithContentDescription("Bearbeiten").performScrollTo().performClick()
+    private fun edit() = ui.onNodeWithTag("loan_card_901").performScrollTo().performClick()
     private fun save(expected: Loan) {
-        ui.onNodeWithTag("save_loan_button").performClick()
+        ui.onNodeWithTag("save_loan_button").performScrollTo().performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithText("Darlehen bearbeiten").fetchSemanticsNodes().isEmpty() }
         ui.waitUntil(10_000) { stored() == expected }
         assertEquals(expected, stored())

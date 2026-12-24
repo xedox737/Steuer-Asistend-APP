@@ -12,7 +12,7 @@ import com.example.MainActivity
 import com.example.data.Loan
 import com.example.data.SupplementalDriveBackup
 import com.example.ui.AppScreen
-import com.example.ui.LoanEditDialog
+import com.example.ui.LoanEditPage
 import com.example.ui.LoanInputValidation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -59,8 +59,8 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
         loanInput("Vermietungsanteil %", "120"); save()
         error("RENTED", "Bitte einen Wert zwischen 0 und 100 eingeben."); screenshot("invalid-share")
         assertEquals(original, stored())
-        ui.onNodeWithTag("save_loan_button").assertIsDisplayed()
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).assertIsDisplayed().performClick()
+        ui.onNodeWithTag("save_loan_button").performScrollTo().assertIsDisplayed()
+        cancel()
         assertEquals(original, stored())
         edit()
         loanInput("Restschuld €*", "89000.25")
@@ -73,19 +73,17 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
         val final = repaired.copy(vermietungsanteilProzent = 100.0)
         ui.waitUntil(10_000) { stored() == final }
         edit(); loanInput("Restschuld €*", "89000,25"); screenshot("repaired")
-        ui.onNodeWithTag("save_loan_button").performClick()
+        save()
         assertEquals(final, stored())
-        ui.onNodeWithText("Schließen").performClick()
         scenario.recreate()
-        ui.onNodeWithTag("loan_management_card").performClick(); edit()
+        edit()
         inputField("Restschuld €*").assertTextContains("89000,25")
         assertEquals(final, stored())
         scenario.close(); scenario = ActivityScenario.launch(MainActivity::class.java)
         open(b.propertyId, "Darlehen B")
         inputField("Restschuld €*").assertTextContains("90000,00")
         ui.onAllNodesWithTag("loan_error_BALANCE").assertCountEquals(0)
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).performClick()
-        ui.onNodeWithText("Schließen").performClick()
+        cancel()
         open(a.propertyId, "Darlehen A")
         inputField("Restschuld €*").assertTextContains("89000,25")
         assertEquals(final, stored())
@@ -94,9 +92,9 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
     @Test fun immediatePasteAndSaveValidateCurrentTextBeforeRecomposition() {
         var saved: Loan? = null
         scenario.onActivity { activity -> activity.setContent {
-            MaterialTheme { LoanEditDialog(Loan(id = 898, bezeichnung = "Direkter Speicherpfad",
+            MaterialTheme { LoanEditPage(Loan(id = 898, bezeichnung = "Direkter Speicherpfad",
                 darlehensbetrag = 100000.0, restschuld = 90000.0, sollzinsProzent = 3.0),
-                "Darlehen bearbeiten", {}, { saved = it }) }
+                "Darlehen bearbeiten", "", {}, { saved = it }) }
         } }
         val replace = inputField("Restschuld €*").fetchSemanticsNode().config[SemanticsActions.SetText].action!!
         val click = ui.onNodeWithTag("save_loan_button").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
@@ -125,7 +123,7 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
         open(a.propertyId, "Altdarlehen")
         error("BALANCE", LoanInputValidation.STORED_ERROR); screenshot("legacy-infinity")
         save(); assertEquals(Double.POSITIVE_INFINITY, stored().restschuld, 0.0)
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).performClick()
+        cancel()
         assertEquals(Double.POSITIVE_INFINITY, stored().restschuld, 0.0)
         edit(); loanInput("Restschuld €*", "85000,50"); save()
         ui.waitUntil(10_000) { stored().restschuld == 85000.5 }
@@ -138,16 +136,16 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
         // SQLite maps bound NaN to NULL. Exercise the actual editor directly to retain NaN.
         var saved: Loan? = null
         scenario.onActivity { activity -> activity.setContent {
-            MaterialTheme { LoanEditDialog(Loan(id = 899, bezeichnung = "NaN-Altbestand",
+            MaterialTheme { LoanEditPage(Loan(id = 899, bezeichnung = "NaN-Altbestand",
                 darlehensbetrag = 100000.0, restschuld = Double.NaN, sollzinsProzent = 3.0),
-                "Darlehen bearbeiten", {}, { saved = it }) }
+                "Darlehen bearbeiten", "", {}, { saved = it }) }
         } }
         error("BALANCE", LoanInputValidation.STORED_ERROR); screenshot("legacy-nan")
         save(); ui.runOnIdle { assertNull(saved) }
         loanInput("Restschuld €*", "85000,50"); save()
         ui.runOnIdle { assertEquals(85000.5, saved!!.restschuld, 0.0) }
         scenario.onActivity { activity -> activity.setContent {
-            MaterialTheme { LoanEditDialog(requireNotNull(saved), "Darlehen bearbeiten", {}, {}) }
+            MaterialTheme { LoanEditPage(requireNotNull(saved), "Darlehen bearbeiten", "", {}, {}) }
         } }
         inputField("Restschuld €*").assertTextContains("85000,50")
         ui.onAllNodesWithTag("loan_error_BALANCE").assertCountEquals(0)
@@ -159,20 +157,19 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_$id").performScrollTo().performClick()
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
-        ui.onNodeWithTag("loan_management_card").performClick()
-        ui.onNodeWithText(name).performScrollTo().assertIsDisplayed()
-        edit()
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText(name) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(hasText(name) and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
     }
-    private fun edit() = ui.onNodeWithContentDescription("Bearbeiten").performScrollTo().performClick()
+    private fun edit() = ui.onNodeWithTag("loan_card_801").performScrollTo().performClick()
+    private fun cancel() = ui.onNodeWithTag("loan_cancel").performScrollTo().assertIsDisplayed().performClick()
     private fun inputField(label: String): SemanticsNodeInteraction {
-        ui.onNodeWithTag("loan_editor_fields").performScrollToNode(hasText(label) and hasSetTextAction())
         return ui.onNode(hasText(label) and hasSetTextAction()).performScrollTo()
     }
     private fun loanInput(label: String, value: String) {
         inputField(label).performTextReplacement(value)
         androidx.test.espresso.Espresso.closeSoftKeyboard()
     }
-    private fun save() = ui.onNodeWithTag("save_loan_button").assertIsDisplayed().performClick()
+    private fun save() = ui.onNodeWithTag("save_loan_button").performScrollTo().assertIsDisplayed().performClick()
     private fun error(field: String, expected: String) {
         inputField(LoanInputValidation.Field.valueOf(field).label)
         val node = ui.onNodeWithTag("loan_error_$field", useUnmergedTree = true).performScrollTo().assertIsDisplayed().assertTextEquals(expected)
@@ -185,10 +182,11 @@ abstract class Phase8ALoanValidationMatrix : EmulatorTestSupport() {
             assertFalse(it.multiParagraph.didExceedMaxLines)
             assertEquals(expected.length, it.getLineEnd(it.lineCount - 1, visibleEnd = true))
         }
-        ui.onNodeWithTag("save_loan_button").assertIsDisplayed()
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        // The page scrolls as a whole: both actions stay reachable below the fields.
+        ui.onNodeWithTag("save_loan_button").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithTag("loan_cancel").performScrollTo().assertIsDisplayed()
     }
-    private fun screenshot(state: String) = capture("p8-$state-font-$fontScale", ui.onAllNodes(isDialog()).onLast())
+    private fun screenshot(state: String) = capture("p8-$state-font-$fontScale")
 }
 @RunWith(AndroidJUnit4::class)
 class Phase8ALoan10EmulatorTest : Phase8ALoanValidationMatrix() { override val fontScale = 1.0f }

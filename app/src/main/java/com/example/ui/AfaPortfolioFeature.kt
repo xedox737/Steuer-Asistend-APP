@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui
 
 import androidx.compose.foundation.rememberScrollState
@@ -12,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Assessment
@@ -42,7 +49,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +74,6 @@ import com.example.data.PropertyMetadata
 import com.example.data.TaxPhase1Summary
 import com.example.data.TaxPropertyCalculator
 import com.example.data.AfaForecastYear
-import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import androidx.compose.ui.platform.testTag
@@ -136,50 +140,34 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                     AfaValueRow("Grund und Boden", NumberFormatter.format(summary.landPurchaseShare))
                     AfaValueRow("Anteilige Anschaffungsnebenkosten", NumberFormatter.format(summary.buildingAncillaryShare))
                     AfaValueRow("AfA-Bemessungsgrundlage", NumberFormatter.format(summary.buildingAcquisitionCosts), true)
-                    Text("Quelle: ${summary.allocationSource.ifBlank { "Nicht angegeben" }}", fontSize = 11.sp, color = SlateGray)
+                    Text("Quelle: ${summary.allocationSource.ifBlank { "Nicht angegeben" }}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }, confirmButton = { TextButton(onClick = { showBreakdown = false }) { Text("Schließen") } })
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().testTag("afa_portfolio"), contentPadding = androidx.compose.foundation.layout.PaddingValues(Ui2.padding),
-        verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
-                Column {
-                    Text("AfA Gebäude", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("Steuer-Assistent", fontSize = 12.sp, color = SlateGray)
-                }
-            }
-        }
+    Ui2Page("AfA Gebäude", if (property == null) "Alle Immobilien" else "Steuerliche Abschreibung", back, "afa_portfolio") { twoColumns ->
         if (property == null) {
-            item { AfaCard {
-                Text("Gebäude abschreiben", fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text("Alle vorhandenen Immobilien und ihre AfA auf einen Blick.", fontSize = 12.sp, color = SlateGray)
-            } }
-            item { Button(onClick = { viewModel.setScreen(AppScreen.PROPERTIES) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Immobilie hinzufügen")
-            } }
+            Ui2Section("Gebäude abschreiben") { Text("Alle vorhandenen Immobilien und ihre AfA auf einen Blick.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (properties.isEmpty()) {
-                item { AfaCard { Text("Noch keine Immobilie angelegt. Lege sie im Bereich Immobilien an.") } }
+                AfaCard { Text("Noch keine Immobilie angelegt. Lege sie im Bereich Immobilien an.") }
             } else {
-                items(properties, key = { it.propertyId }) { building ->
+                val cards: @Composable (List<PropertyMetadata>) -> Unit = { shown -> shown.forEach { building ->
                     val data = TaxPropertyCalculator.calculate(building,
                         ImmobilienManagerProjection.receipts(building, viewModel.getWohneinheitenForProperty(building), receipts))
                     Card(onClick = { propertyId = building.propertyId; tab = 0 }, modifier = Modifier.fillMaxWidth().testTag("afa_property_${building.propertyId}"), shape = Ui2.shape,
-                        colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 AfaPhoto(building, Modifier.size(68.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(building.name, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(building.adresse, fontSize = 11.sp, color = SlateGray, maxLines = 2)
-                                    Text(building.status, fontSize = 11.sp, color = if (building.status == "Aktiv") EmeraldGreen else SlateGray)
+                                    Text(building.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(building.adresse, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                    Text(building.status, fontSize = 12.sp, lineHeight = 16.sp, color = if (building.status == "Aktiv") Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = SlateGray)
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            HorizontalDivider(color = BorderColor)
-                            data.acquisitionBasisError?.let { Text(it, color = CrimsonRed, fontSize = 11.sp) }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            data.acquisitionBasisError?.let { Text(it, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AfaMetric("Baujahr", building.baujahr.takeIf { it > 0 }?.toString() ?: "–", Modifier.weight(1f))
                                 AfaMetric("AfA-Satz", if (data.afaRatePercent > 0) "${GermanNumberInput.formatQuantity(data.afaRatePercent, minimumDecimals = 1)} %" else "–", Modifier.weight(1f))
@@ -190,41 +178,48 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                             }
                         }
                     }
-                }
+                } }
+                if (twoColumns) Ui2Columns({ cards(properties.filterIndexed { index, _ -> index % 2 == 0 }) }, { cards(properties.filterIndexed { index, _ -> index % 2 == 1 }) })
+                else cards(properties)
             }
+            Ui2SecondaryButton("Immobilie hinzufügen", { viewModel.setScreen(AppScreen.PROPERTIES) }, Modifier.fillMaxWidth(), icon = Icons.Default.Add)
         } else if (summary != null) {
-            item { AfaCard {
+            val head: @Composable () -> Unit = { AfaCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AfaPhoto(property, Modifier.size(92.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(property.name, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 2)
-                        Text(property.adresse, fontSize = 12.sp, color = SlateGray)
-                        Text(property.status, fontSize = 11.sp, color = EmeraldGreen)
+                        Text(property.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+                        Text(property.adresse, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(property.status, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
                     }
                 }
-                HorizontalDivider(color = BorderColor)
-                summary.acquisitionBasisError?.let { Text(it, color = CrimsonRed, fontSize = 11.sp) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                summary.acquisitionBasisError?.let { Text(it, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AfaMetric("Einheiten", viewModel.getWohneinheitenForProperty(property).size.toString(), Modifier.weight(1f))
                     AfaMetric("Wohnfläche", "${GermanNumberInput.formatQuantity(property.wohnflaeche)} m²", Modifier.weight(1f))
                     AfaMetric("Grundstück", "${GermanNumberInput.formatQuantity(property.grundstuecksgroesse)} m²", Modifier.weight(1f))
                 }
             } }
-            item {
-                Row(Modifier.fillMaxWidth().background(Color(0xFFEAF3FF), Ui2.controlShape).padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf("Stammdaten", "AfA Berechnung", "Verlauf").forEachIndexed { index, title ->
-                        Box(Modifier.weight(1f).background(if (tab == index) AccentBlue else Color.Transparent, Ui2.controlShape)
-                            .clickable { tab = index }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text(title, fontSize = 11.sp, maxLines = 1, color = if (tab == index) Color.White else DarkNavy)
-                        }
-                    }
+            val tabs: @Composable () -> Unit = { Ui2SegmentedControl(listOf("Stammdaten", "AfA Berechnung", "Verlauf"), tab, { tab = it }, Modifier.testTag("afa_tabs")) }
+            val formula: @Composable () -> Unit = { AfaFormula(summary) }
+            val links: @Composable () -> Unit = {
+                Ui2Card {
+                    Ui2ListRow("Rechenweg", subtitle = "Aufteilung & Nebenkosten", icon = Icons.Outlined.Description, tone = Ui2Tone.Success, onClick = { showBreakdown = true })
+                    Ui2RowDivider()
+                    Ui2ListRow("Bestätigte Vorjahreswerte", Modifier.testTag("afa_confirmed"),
+                        confirmedAfa?.let { "Stand ${DateFormatUtils.safeFormat(it.cutoffDate)}: ${NumberFormatter.format(it.cumulativeAfa)}" } ?: "Noch nicht erfasst",
+                        Icons.Outlined.Layers, Ui2Tone.Info, onClick = { editConfirmedAfa = true })
+                    Ui2RowDivider()
+                    Ui2ListRow("Methode und Nachweis", subtitle = if (summary.shorterMethodActive) "Kürzere Nutzungsdauer (bestätigt)" else "Lineare AfA, reguläre Nutzungsdauer",
+                        icon = Icons.Outlined.Shield, tone = Ui2Tone.Warning, onClick = { editing = true })
                 }
             }
+            val detail: @Composable () -> Unit = {
             when (tab) {
-                0 -> item { AfaCard {
+                0 -> AfaCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Stammdaten", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = DarkNavy)
+                        Text("Stammdaten", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         TextButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, null, Modifier.size(16.dp)); Text("AfA-Methode") }
                     }
                     AfaValueRow("Adresse", property.adresse)
@@ -242,12 +237,12 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                     TextButton(onClick = { editProperty = true }) {
                         Text("Immobilien-Stammdaten bearbeiten")
                     }
-                } }
-                1 -> item { AfaCard {
-                    Text("Berechnung", fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Row(Modifier.fillMaxWidth().background(Color(0xFFEAF3FF), Ui2.controlShape).padding(12.dp),
+                }
+                1 -> AfaCard {
+                    Text("Berechnung", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Row(Modifier.fillMaxWidth().background(Ui2Tone.Info.colors.container, Ui2.controlShape).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Assessment, null, tint = AccentBlue)
+                        Icon(Icons.Default.Assessment, null, tint = MaterialTheme.colorScheme.primary)
                         Text(if (summary.shorterMethodActive) "Bestätigte kürzere Nutzungsdauer" else "Lineare Gebäude-AfA",
                             fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -258,27 +253,27 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                     if (summary.shorterAnnualAfa > 0) {
                         AfaValueRow("Szenario (${property.afaShorterYears} Jahre)", NumberFormatter.format(summary.shorterAnnualAfa))
                         Text(if (summary.shorterMethodActive) "Bestätigt und für diese Berechnung verwendet."
-                             else "Szenario – die reguläre AfA bleibt maßgeblich.", fontSize = 11.sp, color = SlateGray)
+                             else "Szenario – die reguläre AfA bleibt maßgeblich.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     AfaValueRow("Jährliche AfA (volles Jahr)", NumberFormatter.format(summary.annualAfa), true)
                     AfaValueRow("Erstes Jahr ab ${DateFormatUtils.safeFormat(summary.afaStartDate).ifBlank { "unbekannt" }}", NumberFormatter.format(summary.firstYearAfa))
-                    if (summary.allocationNeedsReview) Text("Kaufpreisaufteilung prüfen: Differenz ${NumberFormatter.format(summary.allocationDifference)}", color = CrimsonRed, fontSize = 11.sp)
+                    if (summary.allocationNeedsReview) Text("Kaufpreisaufteilung prüfen: Differenz ${NumberFormatter.format(summary.allocationDifference)}", color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp)
                     TextButton(onClick = { showBreakdown = true }) { Text("Aufteilung & Nebenkosten") }
-                } }
-                else -> item { AfaCard {
-                    Text("AfA planen", fontWeight = FontWeight.Bold, color = DarkNavy)
+                }
+                else -> AfaCard {
+                    Text("AfA planen", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     TextButton(onClick = { editConfirmedAfa = true }) { Text(if (confirmedAfa == null) "Bestätigte Vorjahreswerte erfassen" else "Bestätigte Vorjahreswerte bearbeiten") }
                     if (confirmedAfa != null) {
-                        Text("Bestätigt durch externe Quelle – getrennt von ImmoPilot-Planwerten", color = DarkNavy, fontWeight = FontWeight.SemiBold)
+                        Text("Bestätigt durch externe Quelle – getrennt von ImmoPilot-Planwerten", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                         AfaValueRow("Stichtag", DateFormatUtils.safeFormat(confirmedAfa.cutoffDate))
                         AfaValueRow("Bestätigte AfA kumuliert", NumberFormatter.format(confirmedAfa.cumulativeAfa))
                         AfaValueRow("Bestätigter Restbuchwert", NumberFormatter.format(confirmedAfa.remainingBookValue), true)
                         AfaValueRow("Quelle", confirmedAfa.source)
                     }
-                    Text("Prognose für 10 Jahre · keine verbuchten Steuerwerte", fontSize = 11.sp, color = SlateGray)
+                    Text("Prognose für 10 Jahre · keine verbuchten Steuerwerte", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val forecast = afaForecast(summary, confirmedAfa)
                     if (forecast.isEmpty()) {
-                        Text("Für die Prognose fehlen AfA-Beginn oder Bemessungsgrundlage.", color = SlateGray)
+                        Text("Für die Prognose fehlen AfA-Beginn oder Bemessungsgrundlage.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         val chartMax = forecast.maxOf { it.amount }.coerceAtLeast(1.0)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -289,25 +284,48 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                                     Box(Modifier.fillMaxWidth().height(94.dp), contentAlignment = Alignment.BottomCenter) {
                                         Box(Modifier.fillMaxWidth(0.8f)
                                             .height(((amount / chartMax) * 90).toInt().coerceAtLeast(2).dp)
-                                            .background(AccentBlue.copy(alpha = 0.75f), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
                                     }
-                                    Text((year % 100).toString().padStart(2, '0'), fontSize = 9.sp, color = SlateGray)
+                                    Text((year % 100).toString().padStart(2, '0'), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
-                        Text("Jahreswerte", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = DarkNavy)
+                        Text("Jahreswerte", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         forecast.forEach { (year, months, amount) ->
                             AfaValueRow(if (months == 12) year.toString() else "$year ($months Monate)",
                                 NumberFormatter.format(amount), modifier = Modifier.testTag("afa_forecast_$year"))
                         }
                     }
                     HorizontalDivider()
-                    if (confirmedAfa == null) Text("Bestätigte Vorjahreswerte können separat erfasst werden.", fontSize = 11.sp, color = SlateGray)
+                    if (confirmedAfa == null) Text("Bestätigte Vorjahreswerte können separat erfasst werden.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Info, null, tint = AccentBlue, modifier = Modifier.size(18.dp))
-                        Text("Unverbindliche Vorschau; steuerliche Angaben prüfen.", fontSize = 11.sp, color = SlateGray)
+                        Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text("Unverbindliche Vorschau; steuerliche Angaben prüfen.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                } }
+                }
+            }
+            }
+            if (twoColumns) Ui2Columns({ head(); tabs(); formula(); links() }, { detail() }) else { head(); tabs(); formula(); detail(); links() }
+        }
+    }
+}
+
+/** Grundlage × Satz = AfA im vollen Jahr. */
+@Composable private fun AfaFormula(summary: TaxPhase1Summary) {
+    val tone = Ui2Tone.Success.colors
+    Surface(Modifier.fillMaxWidth().testTag("afa_formula"), shape = Ui2.shape, color = tone.container, contentColor = tone.content) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (summary.shorterMethodActive) "Bestätigte kürzere Nutzungsdauer" else "Lineare Gebäude-AfA", style = MaterialTheme.typography.titleSmall)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val rate = if (summary.buildingAcquisitionCosts > 0) summary.annualAfa / summary.buildingAcquisitionCosts * 100 else 0.0
+                listOf(NumberFormatter.format(summary.buildingAcquisitionCosts) to "Grundlage", "×" to "",
+                    (if (rate > 0) "${GermanNumberInput.formatQuantity(Math.round(rate * 100) / 100.0)} %" else "–") to "AfA-Satz", "=" to "",
+                    NumberFormatter.format(summary.annualAfa) to "AfA / Jahr").forEach { (value, label) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(value, style = MaterialTheme.typography.titleMedium)
+                        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
@@ -315,25 +333,25 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
 
 @Composable private fun AfaCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Card(modifier = Modifier.fillMaxWidth(), shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
 @Composable private fun AfaMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 10.sp, color = SlateGray, maxLines = 2)
-        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 2)
+        Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        Text(value, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
     }
 }
 
 @Composable private fun AfaValueRow(label: String, value: String, emphasized: Boolean = false, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1.25f), fontSize = 11.sp, color = if (emphasized) DarkNavy else SlateGray)
-        Text(value.ifBlank { "–" }, Modifier.weight(0.85f), fontSize = 11.sp, textAlign = TextAlign.End,
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal, color = DarkNavy)
+        Text(label, Modifier.weight(1.25f), fontSize = 12.sp, lineHeight = 16.sp, color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.ifBlank { "–" }, Modifier.weight(0.85f), fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.End,
+            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
     }
-    HorizontalDivider(color = BorderColor)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable private fun AfaPhoto(property: PropertyMetadata, modifier: Modifier) {
@@ -342,9 +360,9 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
             BitmapFactory.decodeFile(com.example.data.LocalOriginalPath.resolveCurrent(it).absolutePath)
         } }.getOrNull()
     }
-    Box(modifier.background(Color(0xFFEAF3FF), Ui2.iconShape), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Ui2Tone.Info.colors.container, Ui2.iconShape), contentAlignment = Alignment.Center) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Default.AccountBalance, null, tint = AccentBlue)
+        else Icon(Icons.Default.AccountBalance, null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -369,13 +387,13 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
     AlertDialog(onDismissRequest = onDismiss, title = { Text("AfA-Methode", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("Regulär bleibt voreingestellt. Eine kürzere Nutzungsdauer kann zunächst als Szenario gespeichert werden.", fontSize = 12.sp) }
+                item { Text("Regulär bleibt voreingestellt. Eine kürzere Nutzungsdauer kann zunächst als Szenario gespeichert werden.", fontSize = 12.sp, lineHeight = 16.sp) }
                 item { OutlinedTextField(years, { years = it.filter(Char::isDigit).take(3); confirmed = false }, label = { Text("Kürzere Dauer in Jahren") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
                 item { AppDateField(value = start, onValueChange = { start = it; confirmed = false }, label = "Beginn", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("start", it) }) }
-                item { Text("Für eine Bestätigung muss der Beginn derzeit ${DateFormatUtils.safeFormat(expectedStart).ifBlank { "dem Erwerbsdatum" }} entsprechen. Spätere Methodenwechsel bleiben ein Szenario.", fontSize = 11.sp, color = SlateGray) }
+                item { Text("Für eine Bestätigung muss der Beginn derzeit ${DateFormatUtils.safeFormat(expectedStart).ifBlank { "dem Erwerbsdatum" }} entsprechen. Spätere Methodenwechsel bleiben ein Szenario.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item { OutlinedTextField(reason, { reason = it; confirmed = false }, label = { Text("Begründung") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-                item { Text("Nachweis aus der Dokumentenakte zuordnen", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                if (documents.isEmpty()) item { Text("Noch kein Dokument vorhanden. Importiere den Nachweis in der Dokumentenakte.", fontSize = 11.sp, color = SlateGray) }
+                item { Text("Nachweis aus der Dokumentenakte zuordnen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
+                if (documents.isEmpty()) item { Text("Noch kein Dokument vorhanden. Importiere den Nachweis in der Dokumentenakte.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(documents, key = { it.documentId }) { document ->
                     TextButton(onClick = { documentId = document.documentId; confirmed = false }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (documentId == document.documentId) "✓ " else "○ ")
@@ -384,7 +402,7 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                 }
                 if (years.isNotBlank()) item { Text(if (valid) "Nachweis und Angaben vollständig. Bestätigung möglich."
                     else "Für eine Bestätigung fehlen gültige Jahre, Beginn, Begründung oder ein Dokument.",
-                    fontSize = 11.sp, color = if (valid) EmeraldGreen else SlateGray) }
+                    fontSize = 12.sp, lineHeight = 16.sp, color = if (valid) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurfaceVariant) }
                 item {
                     TextButton(onClick = { confirmed = !confirmed }, enabled = valid && years.isNotBlank()) {
                         Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
@@ -392,7 +410,7 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                         Text(if (confirmed) "Bestätigt – für AfA verwenden" else "Nach fachlicher Prüfung bestätigen")
                     }
                 }
-                item { Text("Eine Bestätigung ändert die AfA-Berechnung für dieses Objekt. Bitte die Voraussetzungen vor Verwendung prüfen.", fontSize = 11.sp, color = SlateGray) }
+                item { Text("Eine Bestätigung ändert die AfA-Berechnung für dieses Objekt. Bitte die Voraussetzungen vor Verwendung prüfen.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }, confirmButton = {
             Button(onClick = {
@@ -429,7 +447,7 @@ internal fun ConfirmedAfaValuesDialog(
                 OutlinedTextField(depreciation, { depreciation = it }, label = { Text("Bisherige AfA kumuliert (€)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(bookValue, { bookValue = it }, label = { Text("Bestätigter Restbuchwert (€)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(source, { source = it }, label = { Text("Quelle / Notiz") }, modifier = Modifier.fillMaxWidth())
-                error?.let { Text(it, color = CrimsonRed) }
+                error?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
             }
         },
         confirmButton = {

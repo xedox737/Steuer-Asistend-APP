@@ -61,7 +61,8 @@ class Phase9DAfaComposeTest {
         }
         ui.onNodeWithTag("afa_property_${property.propertyId}").performScrollTo().performClick()
         ui.onNodeWithText("AfA Berechnung").performScrollTo().performClick()
-        ui.onNodeWithText("209.000,00 €").performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("209.000,00 €") and hasAnyAncestor(hasTestTag("afa_formula"))).performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("209.000,00 €") and hasAnyAncestor(hasTestTag("afa_formula")).not()).performScrollTo().assertIsDisplayed()
         ui.onAllNodesWithText("4.180,00 €").onFirst().performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Verlauf").performScrollTo().performClick()
         ui.onNodeWithTag("afa_forecast_2026").performScrollTo().assertIsDisplayed()

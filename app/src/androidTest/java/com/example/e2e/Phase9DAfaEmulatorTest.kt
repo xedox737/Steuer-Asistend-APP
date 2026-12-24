@@ -43,7 +43,8 @@ abstract class Phase9DAfaMatrix : EmulatorTestSupport() {
         ui.waitUntil(10_000) { model.properties.value.any { it.propertyId == property.propertyId && it.gebaeudewert == 200_000.0 } && model.receipts.value.size == 2 }
         ui.onNodeWithTag("afa_property_${property.propertyId}").performScrollTo().performClick()
         ui.onNodeWithText("AfA Berechnung").performScrollTo().performClick()
-        ui.onNodeWithText("209.000,00 €").performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("209.000,00 €") and hasAnyAncestor(hasTestTag("afa_formula"))).performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("209.000,00 €") and hasAnyAncestor(hasTestTag("afa_formula")).not()).performScrollTo().assertIsDisplayed()
         ui.onAllNodesWithText("4.180,00 €").onFirst().performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Verlauf").performScrollTo().performClick()
         fun checkRestYear() {
@@ -63,10 +64,7 @@ abstract class Phase9DAfaMatrix : EmulatorTestSupport() {
         completeText(AFA_CUTOFF_MONTH_NOTE)
         capture("9d-afa-stichtag-hinweis-font-$fontScale", ui.onAllNodes(isDialog()).onLast())
         ui.onNodeWithText("Abbrechen").performClick()
-        // The LazyColumn header was recycled while scrolling to the forecast.
-        // Bring its item back into composition before finding the real app arrow.
-        ui.onNodeWithTag("afa_portfolio").performScrollToNode(hasContentDescription("Zurück"))
-        ui.onNodeWithContentDescription("Zurück").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Zurück").performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithTag("afa_property_${property.propertyId}").performScrollTo().assertIsDisplayed()
         systemBack()
         assertEquals(AppScreen.MORE, vm.currentScreen.value)

@@ -57,34 +57,31 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
             assertEquals(originalBounds.right, balanceBounds.right, 1f)
             assertTrue("Großschrift: Zahlenfelder untereinander", balanceBounds.top >= originalBounds.bottom)
         }
-        capture("p7-loan-editor-font-$fontScale", ui.onAllNodes(isDialog()).onLast())
-        ui.onNodeWithTag("save_loan_button").performClick()
+        capture("p7-loan-editor-font-$fontScale")
+        ui.onNodeWithTag("save_loan_button").performScrollTo().performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithText("Darlehen bearbeiten").fetchSemanticsNodes().isEmpty() }
         assertEquals("Opening/saving must preserve every Double and identity", original, savedLoan())
         editLoan()
         input("Restschuld €*", "89.000,50")
-        ui.onNodeWithTag("save_loan_button").performClick()
+        ui.onNodeWithTag("save_loan_button").performScrollTo().performClick()
         ui.waitUntil(10_000) { savedLoan().restschuld == 89_000.50 }
         assertEquals(original.copy(restschuld = 89_000.50), savedLoan()) // untouched numbers/dates/identity retained
         capture("p7-after-save-font-$fontScale")
         editLoan(); input("Restschuld €*", "1,00")
-        ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).performClick()
+        ui.onNodeWithTag("loan_cancel").performScrollTo().performClick()
         assertEquals(89_000.50, savedLoan().restschuld, .001)
         editLoan(); input("Restschuld €*", "2,00"); loanSystemBack()
         ui.onNodeWithText("Darlehen bearbeiten").assertDoesNotExist()
         assertEquals(89_000.50, savedLoan().restschuld, .001)
         editLoan(); input("Restschuld €*", "3,00")
-        ui.onNode(hasContentDescription("Zurück") and hasAnyAncestor(isDialog())).performClick()
+        ui.onNodeWithTag("loan_editor_back").performScrollTo().performClick()
         assertEquals(89_000.50, savedLoan().restschuld, .001)
-        ui.onNodeWithText("Schließen").performClick() // existing management dialog -> financing
-        ui.onNodeWithContentDescription("Zurück").performClick() // financing -> object
+        ui.onNodeWithTag("loans_back").performScrollTo().performClick() // financing -> object
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
         openLoan("Linden-Darlehen"); editLoan()
         ui.onNode(hasText("Restschuld €*") and hasSetTextAction()).performScrollTo().assertTextContains("89000,50")
-        loanSystemBack() // editor -> manager
+        loanSystemBack() // editor -> financing
         ui.onNodeWithText("Darlehen bearbeiten").assertDoesNotExist()
-        ui.onNodeWithText("Schließen").assertIsDisplayed()
-        loanSystemBack() // manager -> financing
         ui.onAllNodes(isDialog()).assertCountEquals(0)
         ui.onNodeWithTag("loan_management_card").assertIsDisplayed()
         loanSystemBack() // financing -> object
@@ -101,9 +98,7 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
         openLoan("Berg-Darlehen")
         ui.onNodeWithText("Linden-Darlehen").assertDoesNotExist()
         capture("p7-object-b-isolation-font-$fontScale")
-        loanSystemBack() // manager -> financing
-        ui.onAllNodes(isDialog()).assertCountEquals(0)
-        ui.onNodeWithTag("loan_management_card").assertIsDisplayed()
+        ui.onNodeWithTag("loan_management_card").performScrollTo().assertIsDisplayed()
         loanSystemBack() // financing -> object
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().assertIsDisplayed()
         loanSystemBack() // object -> portfolio
@@ -112,14 +107,14 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
         openLoan("Linden-Darlehen")
         ui.onNodeWithText("Berg-Darlehen").assertDoesNotExist()
-        loanSystemBack(); loanSystemBack()
+        loanSystemBack()
         clickMore("Einnahmen & Ausgaben")
         ledgerProperty("MFH Lindenstraße"); ledgerMetric("Einnahmen", "200,00 €")
         ledgerProperty("MFH Bergstraße"); ledgerMetric("Einnahmen", "300,00 €")
     }
     private fun loanSystemBack() {
         // Inject the real Android key into the focused window. Espresso's root picker can
-        // retain the underlying Activity after dismissing one of two nested dialog windows.
+        // retain the underlying Activity after dismissing a dialog window.
         // No dispatcher callback, retry or timing sleep; each predecessor is asserted above.
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val down = SystemClock.uptimeMillis()
@@ -132,12 +127,12 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_$id").performScrollTo().performClick()
     }
+    private fun loanCard(name: String) = hasText(name) and hasClickAction()
     private fun openLoan(name: String) {
-        ui.onNodeWithTag("loan_management_card").performClick()
-        ui.waitUntil(10_000) { ui.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText(name).performScrollTo().assertIsDisplayed()
+        ui.waitUntil(10_000) { ui.onAllNodes(loanCard(name)).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(loanCard(name)).performScrollTo().assertIsDisplayed()
     }
-    private fun editLoan() = ui.onNodeWithContentDescription("Bearbeiten").performScrollTo().performClick()
+    private fun editLoan() = ui.onNodeWithTag("loan_card_701").performScrollTo().performClick()
     private fun completeFinancingText() {
         val results = mutableListOf<TextLayoutResult>()
         ui.onNodeWithText("Finanzierung", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
