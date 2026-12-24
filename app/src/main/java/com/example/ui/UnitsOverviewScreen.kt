@@ -151,7 +151,7 @@ private fun UnitsList(
 
 /** Zeigt den Monat und klappt zur Auswahl von Jahr und Monat auf. */
 @Composable
-private fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
+internal fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var year by rememberSaveable(month.year) { mutableIntStateOf(month.year) }
     Surface(shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,

@@ -270,7 +270,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             Box(
                 // Diese Bereiche begrenzen ihre Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
                 modifier = Modifier
-                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.BANK, AppScreen.DOCUMENTS, AppScreen.MORE, AppScreen.PROPERTIES)) Dp.Unspecified else 900.dp)
+                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.BANK, AppScreen.DOCUMENTS, AppScreen.RENT_OVERVIEW, AppScreen.LEDGER, AppScreen.MORE, AppScreen.PROPERTIES)) Dp.Unspecified else 900.dp)
                     .fillMaxSize()
             ) {
             // Recreate only screen-local navigation/dialog state on a primary click.
@@ -3525,7 +3525,7 @@ fun LedgerScreen(viewModel: ReceiptViewModel, propertyId: String? = null) {
     val transactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
     val loanAssignments by viewModel.bankLoanAssignments.collectAsStateWithLifecycle()
     LedgerOverview(receipts, properties, assignments, links, transactions, loanAssignments,
-        scopedPropertyId = propertyId,
+        scopedPropertyId = propertyId, onBack = if (propertyId == null) rememberSystemBack() else null,
         onBank = { viewModel.openBankTransactionDetails(it.transactionId) }) {
         viewModel.openReceiptDetail(it.id, if (propertyId == null) AppScreen.LEDGER else AppScreen.PROPERTIES)
     }

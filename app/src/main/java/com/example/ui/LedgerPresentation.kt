@@ -20,7 +20,11 @@ internal data class LedgerFilters(
     val propertyId: String? = null,
     val category: String? = null,
     val period: LedgerPeriod = LedgerPeriod.YEAR,
-    val query: String = ""
+    val query: String = "",
+    /** Fester Monat 1–12 des Jahres, unabhängig von [period]. */
+    val month: Int? = null,
+    /** Nur Belege, keine Bankbuchungen. */
+    val receiptsOnly: Boolean = false
 )
 internal data class LedgerTotals(val income: Double, val expense: Double, val count: Int) {
     val result: Double get() = income - expense
@@ -51,7 +55,7 @@ internal object LedgerPresentation {
         val query = filters.query.trim()
         return receipts.filter { receipt ->
             val date = date(receipt)
-            date != null && date.year == filters.year &&
+            date != null && date.year == filters.year && (filters.month == null || date.monthValue == filters.month) &&
                 (month == null || (date.year == month.year && date.month == month.month)) &&
                 (filters.kind == LedgerKind.ALL || isIncome(receipt) == (filters.kind == LedgerKind.INCOME)) &&
                 (filters.propertyId == null || if (filters.propertyId.isEmpty()) receipt.propertyId.isBlank() ||

@@ -1,9 +1,20 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui
 
 import com.example.util.DateFormatUtils
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -12,9 +23,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NorthEast
-import androidx.compose.material.icons.filled.SouthEast
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ChevronRight
@@ -55,6 +63,7 @@ internal fun LedgerOverview(
     bankLoanAssignments: List<com.example.data.BankLoanAssignment> = emptyList(),
     onBank: (com.example.data.BankTransaction) -> Unit = {},
     scopedPropertyId: String? = null,
+    onBack: (() -> Unit)? = null,
     onReceipt: (Receipt) -> Unit
 ) {
     var view by rememberSaveable { mutableStateOf(LedgerView.PAYMENTS) }
@@ -73,9 +82,11 @@ internal fun LedgerOverview(
     var propertyId by rememberSaveable { mutableStateOf<String?>(null) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var period by rememberSaveable { mutableStateOf(LedgerPeriod.YEAR) }
+    var month by rememberSaveable { mutableStateOf<Int?>(null) }
+    var receiptsOnly by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val effectivePropertyId = scopedPropertyId ?: propertyId
-    val filters = LedgerFilters(selectedYear, kind, effectivePropertyId, category, period, query)
+    val filters = LedgerFilters(selectedYear, kind, effectivePropertyId, category, period, query, month, receiptsOnly)
     val knownPropertyIds = properties.map { it.propertyId }.toSet()
     val yearEntries = remember(entries, selectedYear) { entries.filter { CalendarInput.parseIsoDate(it.date)?.year == selectedYear } }
     val filtered = remember(entries, filters, knownPropertyIds) {
@@ -91,39 +102,34 @@ internal fun LedgerOverview(
     }
     val categories = remember(entries) { entries.map { it.category }.distinct().sorted() }
 
-    LazyColumn(
-        Modifier.fillMaxSize().testTag("ledger_overview"),
-        contentPadding = PaddingValues(16.dp)
-    ) {
+    val controls: LazyListScope.() -> Unit = {
         ledgerSection {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Einnahmen & Ausgaben", fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.testTag("ledger_title"))
-                    Text("Finanzübersicht deiner Immobilien", fontSize = 11.sp, lineHeight = 14.sp, color = SlateGray)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) IconButton(onBack, Modifier.offset(x = (-12).dp).testTag("ledger_back")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = MaterialTheme.colorScheme.onBackground)
                 }
-                LedgerDropdown(selectedYear.toString(), "ledger_year", years.map { it to it.toString() }, Modifier.width(68.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Einnahmen & Ausgaben", Modifier.testTag("ledger_title").semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground, maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    Text(propertyOptions.firstOrNull { it.first == effectivePropertyId }?.second ?: "Alle Immobilien",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LedgerDropdown(selectedYear.toString(), "ledger_year", years.map { it to it.toString() }, Modifier.width((76 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp)) {
                     selectedYear = it; yearChosen = true
                 }
             }
         }
         ledgerSection {
-            LedgerDropdown(view.label, "ledger_view", LedgerView.entries.map { it to it.label }) { view = it }
+            Ui2SegmentedControl(LedgerView.entries.map { it.label }, view.ordinal, { view = LedgerView.entries[it] }, Modifier.testTag("ledger_view"))
             Text(if (view == LedgerView.PAYMENTS) "Erfasste Belege und bestätigte Immobilienzahlungen · steuerliche Freigabe separat"
-                else "Ausdrücklich freigegebene Belegbuchungen", fontSize = 11.sp, color = SlateGray)
+                else "Ausdrücklich freigegebene Belegbuchungen", Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ledgerSection {
-            Surface(Modifier.fillMaxWidth(), shape = Ui2.shape, color = Color.White, border = BorderStroke(0.5.dp, BorderColor)) {
-                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LedgerKind.entries.forEach { option ->
-                        Box(Modifier.weight(1f).testTag("ledger_kind_${option.name}")
-                            .semantics { selected = kind == option }.clip(Ui2.shape)
-                            .background(if (kind == option) AccentBlue else Color.White).clickable { kind = option }
-                            .heightIn(min = 32.dp).padding(4.dp), contentAlignment = Alignment.Center) {
-                            Text(option.label, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (kind == option) Color.White else DarkNavy)
-                        }
-                    }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LedgerKind.entries.forEach { option ->
+                    LedgerChip(option.label, !receiptsOnly && kind == option, "ledger_kind_${option.name}") { kind = option; receiptsOnly = false }
                 }
+                LedgerChip("Belege", receiptsOnly, "ledger_receipts_only") { kind = LedgerKind.ALL; receiptsOnly = true }
             }
         }
         ledgerSection {
@@ -135,21 +141,22 @@ internal fun LedgerOverview(
                     Modifier.weight(1f), effectivePropertyId != null) { if (scopedPropertyId == null) propertyId = it }
                 LedgerDropdown(category ?: "Kategorie", "ledger_category", listOf(null to "Alle Kategorien") + categories.map { it to it },
                     Modifier.weight(1f), category != null) { category = it }
-                LedgerDropdown(if (period == LedgerPeriod.YEAR) "Zeitraum" else period.label, "ledger_period",
-                    LedgerPeriod.entries.map { it to it.label }, Modifier.weight(1f), period != LedgerPeriod.YEAR) { period = it }
+                LedgerDropdown(month?.let(::ledgerMonth) ?: if (period == LedgerPeriod.YEAR) "Zeitraum" else period.label, "ledger_period",
+                    LedgerPeriod.entries.map { (it to null as Int?) to it.label } + (1..12).map { (LedgerPeriod.YEAR to it as Int?) to ledgerMonth(it) },
+                    Modifier.weight(1f), month != null || period != LedgerPeriod.YEAR) { period = it.first; month = it.second }
             }
         }
         ledgerSection {
-            Surface(Modifier.fillMaxWidth(), shape = Ui2.shape, color = Color.White, border = BorderStroke(0.5.dp, BorderColor)) {
+            Surface(Modifier.fillMaxWidth(), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.Search, null, tint = SlateGray, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     androidx.compose.foundation.text.BasicTextField(query, { query = it },
                         Modifier.weight(1f).heightIn(min = 40.dp).testTag("ledger_search"), singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, color = DarkNavy),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
-                                if (query.isEmpty()) Text("Buchungen suchen …", fontSize = 12.sp, color = SlateGray)
+                                if (query.isEmpty()) Text("Buchungen suchen …", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 inner()
                             }
                         })
@@ -160,54 +167,61 @@ internal fun LedgerOverview(
             }
         }
         ledgerSection {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LedgerMetric("Einnahmen", LedgerPresentation.money(totals.income), Icons.Default.NorthEast,
-                        EmeraldGreen, LedgerPresentation.comparison(totals.income, previous.income, selectedYear - 1) ?: "Kein Vorjahresvergleich", Modifier.weight(1f))
-                    LedgerMetric("Ausgaben", LedgerPresentation.money(totals.expense), Icons.Default.SouthEast,
-                        CrimsonRed, LedgerPresentation.comparison(totals.expense, previous.expense, selectedYear - 1) ?: "Kein Vorjahresvergleich", Modifier.weight(1f))
-                }
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LedgerMetric("Ergebnis", LedgerPresentation.money(totals.result), Icons.Default.BarChart,
-                        if (totals.result >= 0) EmeraldGreen else CrimsonRed, "Einnahmen − Ausgaben", Modifier.weight(1f), AccentBlue)
-                    LedgerMetric("Buchungen", totals.count.toString(), Icons.AutoMirrored.Filled.ReceiptLong,
-                        DarkNavy, "Mit den gewählten Filtern", Modifier.weight(1f), AccentBlue)
-                }
+            fun compare(now: Double, before: Double) = LedgerPresentation.comparison(now, before, selectedYear - 1) ?: "Kein Vorjahresvergleich"
+            Ui2Card {
+                LedgerMetric("Einnahmen", LedgerPresentation.money(totals.income), Icons.Outlined.Payments, Ui2Tone.Success, compare(totals.income, previous.income))
+                Ui2RowDivider()
+                LedgerMetric("Ausgaben", LedgerPresentation.money(totals.expense), Icons.Outlined.Shield, Ui2Tone.Warning, compare(totals.expense, previous.expense))
+                Ui2RowDivider()
+                LedgerMetric("Ergebnis", LedgerPresentation.money(totals.result), Icons.AutoMirrored.Filled.TrendingUp,
+                    if (totals.result >= 0) Ui2Tone.Success else Ui2Tone.Danger, "Einnahmen minus Ausgaben")
+                Ui2RowDivider()
+                LedgerMetric("Buchungen", totals.count.toString(), Icons.AutoMirrored.Filled.ReceiptLong, Ui2Tone.Info, "Mit den gewählten Filtern")
             }
         }
         ledgerSection { LedgerYearChart(filtered, selectedYear) }
         ledgerSection { LedgerCategorySummary(filtered) }
+    }
+    val bookings: LazyListScope.() -> Unit = {
         item {
-            Surface(Modifier.fillMaxWidth().testTag("ledger_bookings"), color = Color.White,
+            Surface(Modifier.fillMaxWidth().testTag("ledger_bookings"), color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Buchungen", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                    Text("Buchungen", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     if (filtered.isEmpty()) {
-                        LedgerIcon(Icons.AutoMirrored.Filled.ReceiptLong, SlateGray)
+                        LedgerIcon(Icons.AutoMirrored.Filled.ReceiptLong, MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(if (yearEntries.isEmpty()) "Noch keine Einnahmen oder Ausgaben vorhanden" else "Keine passenden Buchungen",
-                            fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                            fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text(if (yearEntries.isEmpty()) "Erfasse einen Beleg oder importiere Buchungen, um deine Finanzübersicht aufzubauen."
-                            else "Passe die Filter oder den Suchbegriff an.", fontSize = 12.sp, lineHeight = 16.sp, color = SlateGray)
+                            else "Passe die Filter oder den Suchbegriff an.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
         // Contiguous white rows form one visual list card while retaining lazy composition for large datasets.
         itemsIndexed(filtered, key = { _, row -> row.key }) { index, receipt ->
-            Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 12.dp)) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp)) {
                 LedgerBooking(receipt, propertyOptions.firstOrNull { it.first == receipt.propertyId }?.second
                     ?: "Nicht zugeordnet") {
                     receipt.receipt?.let(onReceipt) ?: receipt.transaction?.let(onBank)
                 }
-                if (index < filtered.lastIndex) HorizontalDivider(color = BorderColor.copy(alpha = .5f))
+                if (index < filtered.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
             }
         }
         item {
-            Box(Modifier.testTag("ledger_end").fillMaxWidth().height(8.dp).background(Color.White,
+            Box(Modifier.testTag("ledger_end").fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surface,
                 RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)))
             Spacer(Modifier.height(10.dp))
         }
 
+    }
+    val window = LocalConfiguration.current
+    val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = margin)) {
+        if (usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("ledger_overview"), content = controls)
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("ledger_list"), content = bookings)
+        } else LazyColumn(Modifier.fillMaxSize().testTag("ledger_overview")) { controls(); bookings() }
     }
 }
 
@@ -217,8 +231,8 @@ private fun LazyListScope.ledgerSection(content: @Composable ColumnScope.() -> U
 
 @Composable
 private fun LedgerCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), shape = Ui2.shape, colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(0.5.dp, BorderColor)) {
+    Card(modifier.fillMaxWidth(), shape = Ui2.shape, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
 }
@@ -231,20 +245,20 @@ private fun LedgerIcon(icon: ImageVector, color: Color, size: androidx.compose.u
 }
 
 @Composable
-private fun LedgerMetric(title: String, value: String, icon: ImageVector, color: Color, subtitle: String?,
-    modifier: Modifier, iconColor: Color = color) {
-    Card(modifier.fillMaxHeight().testTag("ledger_metric_$title"), shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(0.5.dp, BorderColor)) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                LedgerIcon(icon, iconColor)
-                Text(title, fontSize = 12.sp, lineHeight = 16.sp, color = DarkNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = color, lineHeight = 23.sp)
-            if (subtitle != null) Text(subtitle, fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray)
-        }
+private fun LedgerMetric(title: String, value: String, icon: ImageVector, tone: Ui2Tone, subtitle: String) =
+    Ui2ListRow(title, Modifier.testTag("ledger_metric_$title"), subtitle, icon, tone) { Ui2Badge(value, tone) }
+
+@Composable
+private fun LedgerChip(text: String, active: Boolean, tag: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.testTag(tag).clip(Ui2.controlShape).background(if (active) colors.secondaryContainer else colors.surface)
+        .border(1.dp, if (active) colors.secondaryContainer else colors.outlineVariant, Ui2.controlShape)
+        .selectable(active, role = Role.RadioButton, onClick = onClick).heightIn(min = 38.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (active) colors.onSecondaryContainer else colors.onSurface)
     }
 }
+
+private fun ledgerMonth(month: Int): String = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, Locale.GERMAN)
 
 @Composable
 private fun <T> LedgerDropdown(label: String, tag: String, options: List<Pair<T, String>>,
@@ -252,11 +266,11 @@ private fun <T> LedgerDropdown(label: String, tag: String, options: List<Pair<T,
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         Surface(modifier = Modifier.fillMaxWidth(), shape = Ui2.shape,
-            color = Color.White, border = BorderStroke(1.dp, if (selected) AccentBlue else BorderColor)) {
-            Row(Modifier.testTag(tag).clickable { expanded = true }.heightIn(min = 32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) AccentBlue else DarkNavy,
+            color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+            Row(Modifier.testTag(tag).clickable { expanded = true }.heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Default.ExpandMore, null, tint = SlateGray, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             }
         }
         DropdownMenu(expanded, { expanded = false }) {
@@ -268,7 +282,7 @@ private fun <T> LedgerDropdown(label: String, tag: String, options: List<Pair<T,
 @Composable
 private fun LedgerBooking(receipt: LedgerEntry, property: String, onClick: () -> Unit) {
     val income = receipt.income
-    val color = if (income) EmeraldGreen else CrimsonRed
+    val color = if (income) Ui2Tone.Success.colors.content else Ui2Tone.Danger.colors.content
     val category = receipt.category
     val icon = when {
         income -> Icons.Outlined.Home
@@ -280,29 +294,29 @@ private fun LedgerBooking(receipt: LedgerEntry, property: String, onClick: () ->
     Row(Modifier.fillMaxWidth().testTag(receipt.tag).clickable(onClick = onClick)
         .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LedgerIcon(icon, if (income) EmeraldGreen else SlateGray)
+        LedgerIcon(icon, if (income) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(receipt.partner.ifBlank { receipt.description.ifBlank { "Beleg" } },
-                    fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy,
+                    fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val signed = if (receipt.income) receipt.amount else -receipt.amount
                 Text((if (signed >= 0) "+" else "−") + LedgerPresentation.money(abs(signed)), fontSize = 13.sp, lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold, color = color)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(DateFormatUtils.safeFormat(receipt.date), fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray)
-                Text(category, fontSize = 9.sp, lineHeight = 12.sp, color = color, maxLines = 1,
+                Text(DateFormatUtils.safeFormat(receipt.date), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(category, fontSize = 12.sp, lineHeight = 16.sp, color = color, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                        .background(color.copy(alpha = .08f), Ui2.shape).padding(horizontal = 5.dp, vertical = 2.dp))
+                        .background(color.copy(alpha = .08f), Ui2.shape).padding(horizontal = 5.dp, vertical = 1.dp))
             }
-            if (receipt.transaction != null) Text("Bankzahlung bestätigt · Buchungsfreigabe separat", fontSize = 9.sp, color = SlateGray)
+            if (receipt.transaction != null) Text("Bankzahlung bestätigt · Buchungsfreigabe separat", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(Icons.Default.Apartment, null, tint = SlateGray, modifier = Modifier.size(10.dp))
-                Text(property, fontSize = 9.sp, lineHeight = 11.sp, color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Default.Apartment, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(10.dp))
+                Text(property, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Icon(Icons.Default.ChevronRight, null, tint = SlateGray, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -321,11 +335,11 @@ private fun LedgerYearChart(receipts: List<LedgerEntry>, year: Int) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Verlauf $year", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                color = DarkNavy, modifier = Modifier.weight(1f))
-            listOf("Einnahmen" to EmeraldGreen, "Ausgaben" to CrimsonRed).forEach { (label, color) ->
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            listOf("Einnahmen" to Ui2Tone.Success.colors.content, "Ausgaben" to Ui2Tone.Danger.colors.content).forEach { (label, color) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Box(Modifier.size(5.dp).background(color, CircleShape))
-                    Text(label, fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray)
+                    Text(label, fontSize = 9.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -337,20 +351,20 @@ private fun LedgerYearChart(receipts: List<LedgerEntry>, year: Int) {
                         format.format(it / 1_000_000) + " Mio. €"
                     } else java.text.NumberFormat.getIntegerInstance(Locale.GERMANY).format(it) + " €"
                     Text(label, fontSize = 8.sp, lineHeight = 11.sp,
-                        color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxWidth().height(52.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    repeat(3) { HorizontalDivider(color = BorderColor.copy(alpha = .5f)) }
+                    repeat(3) { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)) }
                 }
-                if (lower < 0) HorizontalDivider(Modifier.offset(y = zeroY.dp).testTag("ledger_chart_zero"), color = SlateGray)
+                if (lower < 0) HorizontalDivider(Modifier.offset(y = zeroY.dp).testTag("ledger_chart_zero"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     monthly.forEachIndexed { index, total ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(Modifier.height(52.dp).fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                listOf(Triple(total.income, EmeraldGreen, "INCOME"), Triple(total.expense, CrimsonRed, "EXPENSE"))
+                                listOf(Triple(total.income, Ui2Tone.Success.colors.content, "INCOME"), Triple(total.expense, Ui2Tone.Danger.colors.content, "EXPENSE"))
                                     .forEach { (value, color, kind) ->
                                     Box(Modifier.weight(1f).height(52.dp)) {
                                         Box(Modifier.fillMaxWidth()
@@ -362,7 +376,7 @@ private fun LedgerYearChart(receipts: List<LedgerEntry>, year: Int) {
                                     }
                                 }
                             }
-                            Text(months[index], fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray, maxLines = 1)
+                            Text(months[index], fontSize = 9.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }
@@ -383,11 +397,11 @@ private fun LedgerCategorySummary(receipts: List<LedgerEntry>) {
     LedgerCard(Modifier.testTag("ledger_categories")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Ausgaben nach Kategorie", fontSize = 15.sp, lineHeight = 19.sp,
-                fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.weight(1f))
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             Text(LedgerPresentation.money(total), fontSize = 12.sp, lineHeight = 16.sp,
-                fontWeight = FontWeight.Bold, color = DarkNavy)
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
-        if (expenses.isEmpty()) Text("Noch keine Ausgaben im ausgewählten Jahr", fontSize = 11.sp, color = SlateGray)
+        if (expenses.isEmpty()) Text("Noch keine Ausgaben im ausgewählten Jahr", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         expenses.forEach { (category, value) ->
             Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -397,17 +411,18 @@ private fun LedgerCategorySummary(receipts: List<LedgerEntry>) {
                     category.contains("versicher", true) -> Icons.Outlined.Shield
                     else -> Icons.Outlined.Description
                 }
-                LedgerIcon(icon, SlateGray, 24.dp)
-                Text(category, fontSize = 10.sp, lineHeight = 13.sp, color = DarkNavy,
+                LedgerIcon(icon, MaterialTheme.colorScheme.onSurfaceVariant, 24.dp)
+                Text(category, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1.2f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.weight(1f).height(5.dp).background(BorderColor, CircleShape)) {
+                Box(Modifier.weight(1f).height(5.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
                     val fraction = if (total > 0) (value / total).coerceIn(0.0, 1.0).toFloat() else 0f
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(CrimsonRed.copy(alpha = .75f), CircleShape))
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Ui2Tone.Danger.colors.content.copy(alpha = .75f), CircleShape))
                 }
-                Text(LedgerPresentation.money(value), fontSize = 10.sp, lineHeight = 13.sp,
-                    fontWeight = FontWeight.SemiBold, color = DarkNavy)
+                Text(LedgerPresentation.money(value), fontSize = 12.sp, lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Text(if (total > 0 && value >= 0) "${(value / total * 100).toInt()} %" else "–",
-                    fontSize = 9.sp, color = SlateGray, modifier = Modifier.width(28.dp))
+                    fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
+                    modifier = Modifier.widthIn(min = 28.dp))
             }
         }
     }

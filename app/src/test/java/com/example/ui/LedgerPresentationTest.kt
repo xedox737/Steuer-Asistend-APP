@@ -68,6 +68,12 @@ class LedgerPresentationTest {
         assertEquals(listOf(2), LedgerPresentation.filter(receipts,
             LedgerFilters(2026, category = "Instandhaltung", period = LedgerPeriod.CURRENT_MONTH), today).map { it.id })
     }
+    @Test fun fixedMonthNarrowsTheSelectedYearOnly() {
+        val receipts = listOf(receipt(1, date = "2025-05-31"), receipt(2, date = "2026-05-01"), receipt(3, date = "2026-06-01"))
+        assertEquals(listOf(2), LedgerPresentation.filter(receipts, LedgerFilters(2026, month = 5)).map { it.id })
+        assertEquals(listOf(1), LedgerPresentation.filter(receipts, LedgerFilters(2025, month = 5)).map { it.id })
+        assertTrue(LedgerPresentation.filter(receipts, LedgerFilters(2026, month = 12)).isEmpty())
+    }
     @Test fun signedFormattingPreservesCreditsAndGermanCurrency() {
         assertTrue(LedgerPresentation.signedMoney(receipt(1, true)).startsWith("+120,00"))
         assertTrue(LedgerPresentation.signedMoney(receipt(2)).startsWith("−120,00"))

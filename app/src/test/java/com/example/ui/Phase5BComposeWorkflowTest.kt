@@ -155,6 +155,7 @@ class Phase5BComposeWorkflowTest {
             amount = 1020.0, purpose = "Miete Oktober", counterparty = "Unklarer Mieter")) }
         ui.waitUntilAndroidState(10000) { vm.bankTransactions.value.size == 1 }
         ui.runOnIdle { vm.setScreen(AppScreen.RENT_OVERVIEW) }
+        ui.onNodeWithText("Jahr").performClick(); ui.waitForIdle()
         ui.onNodeWithTag("rent_overview").performScrollToNode(hasTestTag("rent_review_payments"))
         ui.onNodeWithTag("rent_review_payments").performClick()
         ui.onNodeWithTag("rent_review_bank-open").assertExists().performClick()
@@ -166,14 +167,15 @@ class Phase5BComposeWorkflowTest {
         ui.onNodeWithTag("rent_overview").performScrollToNode(hasTestTag("rent_monthly_check"))
         ui.onNodeWithTag("rent_monthly_check").performClick()
         ui.selectMonthlyRentFixtureMonth(java.time.YearMonth.of(2026, 10))
-        ui.onNodeWithTag("rent_monthly_list").performScrollToNode(hasTestTag("monthly_rent_review_payments"))
+        ui.waitUntilAndroidState(10000) { ui.onAllNodesWithTag("monthly_rent_review_payments").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("rent_month").performScrollToNode(hasTestTag("monthly_rent_review_payments"))
         ui.onNodeWithTag("monthly_rent_review_payments").performClick()
         ui.onNodeWithTag("rent_review_bank-open").performClick()
         ui.waitUntilAndroidState(10000) { vm.currentScreen.value == AppScreen.BANK }
         back()
-        ui.onNodeWithText("Miet-Monatscheck").assertExists()
-        back()
-        ui.onNodeWithTag("rent_overview").assertExists()
+        ui.onNodeWithTag("rent_month").assertExists()
+        ui.onNodeWithTag("units_month").assertTextContains("Oktober 2026")
+        assertEquals(AppScreen.RENT_OVERVIEW, vm.currentScreen.value)
     }
 
     // This large existing editor loops in Robolectric's native StaticLayout renderer.

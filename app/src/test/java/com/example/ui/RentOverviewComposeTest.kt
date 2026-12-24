@@ -51,18 +51,8 @@ class RentOverviewComposeTest {
         // while its first ViewModel queries/invalidation callbacks are running.
         ui.waitUntilAndroidState(10000) { vm.receipts.value.isEmpty() && vm.properties.value.isEmpty() }
     }
-    private fun settleEditorWindow() {
-        // Native Robolectric does not settle a wrap-content text-input dialog window.
-        // Give the real Android window a device-sized bound; production remains unchanged.
-        ui.mainClock.advanceTimeByFrame()
-        ui.runOnUiThread {
-            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-            assertTrue(dialog.isShowing)
-            val density = ui.activity.resources.displayMetrics.density
-            dialog.window!!.setLayout((360 * density).toInt(), (700 * density).toInt())
-        }
-        ui.waitForIdle()
-    }
+    /** „Mieteingänge“ öffnet mit dem Monat; die Jahresübersicht liegt einen Tipp daneben. */
+    private fun openYear() { ui.onNodeWithText("Jahr").performClick(); ui.waitForIdle(); overview().assertExists() }
     private fun seed(open: Boolean = true, extraProperty: Boolean = false) {
         val db = AppDatabase.getDatabase(fixtureContext, CoroutineScope(Dispatchers.IO))
         runBlocking {
@@ -100,7 +90,7 @@ class RentOverviewComposeTest {
                 hauptkategorie = "Miete, Nebenkosten & Kaution", unterkategorie = "Kaltmiete", kontoNr = "8100", beschreibung = "Andere Immobilie", wohneinheit = "OG links", propertyId = "rent-b"))
         }
         ui.waitUntilAndroidState(10000) { vm.receipts.value.any { it.id == 1031 } }
-        if (open) { ui.onNodeWithTag("nav_item_more").performClick(); ui.onNodeWithText("Mieteingänge").performClick() }
+        if (open) { ui.onNodeWithTag("nav_item_more").performClick(); ui.onNodeWithText("Mieteingänge").performClick(); openYear() }
         ui.waitForIdle()
     }
     private fun capture(name: String) {
@@ -162,27 +152,27 @@ class RentOverviewComposeTest {
         ui.onNodeWithTag("nav_item_properties").performClick()
         ui.onNodeWithTag("property_card_$propertyId").performClick()
         ui.onNodeWithText("Mieteingänge").performScrollTo().performClick()
-        overview().assertExists()
+        openYear()
         ui.onNode(hasText(NumberFormatter.format(26900.0)) and hasAnyAncestor(hasTestTag("rent_metric_actual"))).assertExists()
         scroll("rent_unit_${key("DG rechts")}")
         ui.onNodeWithText("Zweites Haus").assertDoesNotExist()
         back(); assertEquals(AppScreen.PROPERTIES, vm.currentScreen.value)
         ui.onNodeWithText("Mieteingänge").assertExists(); shell()
     }
-    @Test fun existingRentPlanDialogSavesCommaValuesAndRejectsNegativeAndInvalidDates() {
+    @Test fun existingRentPlanEditorSavesCommaValuesAndRejectsNegativeAndInvalidDates() {
         seed(); scroll("rent_unit_${key("OG links")}")
         ui.onNodeWithTag("rent_edit_${key("OG links")}", useUnmergedTree = true).performClick()
-        settleEditorWindow()
-        ui.onNodeWithTag("rent_plan_cold").performTextReplacement("-5")
-        ui.onNodeWithTag("rent_plan_save").performClick()
+        ui.onNodeWithTag("rent_plan").assertExists()
+        ui.onNodeWithTag("rent_plan_cold").performScrollTo().performTextReplacement("-5")
+        ui.onNodeWithTag("rent_plan_save").performScrollTo().performClick()
         ui.onNodeWithText("Bitte gültige Beträge ab 0 € eingeben (Komma oder Punkt).").assertExists()
-        ui.onNodeWithTag("rent_plan_cold").performTextReplacement("650,50")
-        ui.onNodeWithTag("rent_plan_start").performTextReplacement("30.02.2026")
-        ui.onNodeWithTag("rent_plan_save").performClick()
+        ui.onNodeWithTag("rent_plan_cold").performScrollTo().performTextReplacement("650,50")
+        ui.onNodeWithTag("rent_plan_start").performScrollTo().performTextReplacement("30.02.2026")
+        ui.onNodeWithTag("rent_plan_save").performScrollTo().performClick()
         ui.onNodeWithTag("rent_plan_start").assertTextContains("Bitte ein gültiges Datum im Format TT.MM.JJJJ eingeben.")
-        ui.onNodeWithTag("rent_plan_start").performTextReplacement("01.01.2026")
-        ui.onNodeWithTag("rent_plan_utilities").performTextReplacement("175,25")
-        ui.onNodeWithTag("rent_plan_save").performClick()
+        ui.onNodeWithTag("rent_plan_start").performScrollTo().performTextReplacement("01.01.2026")
+        ui.onNodeWithTag("rent_plan_utilities").performScrollTo().performTextReplacement("175,25")
+        ui.onNodeWithTag("rent_plan_save").performScrollTo().performClick()
         ui.waitUntilAndroidState(10000) { vm.wohneinheitenStatus.value.first { it.name == "OG links" }.kaltmiete == 650.5 }
         val unit = vm.wohneinheitenStatus.value.first { it.name == "OG links" }
         assertEquals(175.25, PropertyUnitScopedData.rentValue(fixtureContext, propertyId, unit, "nk"), .001)
@@ -195,10 +185,10 @@ class RentOverviewComposeTest {
         seed(extraProperty = true)
         scroll("rent_unit_rent-b:" + com.example.data.StableDocumentIdentity.legacyUnitId("rent-b", "OG links"))
         ui.onNodeWithTag("rent_edit_rent-b:" + com.example.data.StableDocumentIdentity.legacyUnitId("rent-b", "OG links"), useUnmergedTree = true).performClick()
-        settleEditorWindow()
-        ui.onNodeWithTag("rent_plan_cold").performTextReplacement("620,50")
-        ui.onNodeWithTag("rent_plan_utilities").performTextReplacement("99,25")
-        ui.onNodeWithTag("rent_plan_save").performClick()
+        ui.onNodeWithTag("rent_plan").assertExists()
+        ui.onNodeWithTag("rent_plan_cold").performScrollTo().performTextReplacement("620,50")
+        ui.onNodeWithTag("rent_plan_utilities").performScrollTo().performTextReplacement("99,25")
+        ui.onNodeWithTag("rent_plan_save").performScrollTo().performClick()
         ui.waitUntilAndroidState(10000) { vm.selectedPropertyId.value == propertyId &&
             vm.getWohneinheitenForProperty(vm.properties.value.first { it.propertyId == "rent-b" }).single().kaltmiete == 620.5 }
         val b = vm.getWohneinheitenForProperty(vm.properties.value.first { it.propertyId == "rent-b" }).single()
@@ -220,15 +210,20 @@ class RentOverviewComposeTest {
     }
     @Test fun monthlyCheckTenantHistoryAndUnassignedReviewRemainReachable() {
         seed(); ui.onNodeWithTag("rent_monthly_check").performClick()
-        ui.onNodeWithText("Miet-Monatscheck").assertExists()
+        ui.onNodeWithTag("rent_month").assertExists()
         ui.selectMonthlyRentFixtureMonth(java.time.YearMonth.of(2026, 5))
-        ui.onNodeWithText("Offen (1)").assertExists()
-        ui.onNodeWithText("TEILZAHLUNG").assertExists()
-        ui.onNodeWithText("BEZAHLT").assertDoesNotExist()
-        ui.onNodeWithText("Alle (3)").performClick()
-        ui.onNodeWithTag("rent_monthly_list").performScrollToNode(hasText("BEZAHLT"))
-        ui.onAllNodesWithText("BEZAHLT").assertCountEquals(2)
-        ui.onNodeWithText("Schließen").performClick()
+        fun month(tag: String) = ui.onNodeWithTag("rent_month").performScrollToNode(hasTestTag(tag))
+        ui.waitUntilAndroidState(10000) { ui.onAllNodesWithTag("rent_month_open").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("DG rechts · ${unitMoney(100.0)} offen").assertExists()
+        // Der offene Mieter steht zuerst, danach die beiden bezahlten.
+        month("rent_month_${key("DG rechts")}")
+        ui.onNodeWithTag("rent_month_${key("DG rechts")}").assert(hasText("Teilweise")).assert(hasText("Rückstand ${unitMoney(100.0)}"))
+        listOf("OG links", "OG rechts").forEach { name ->
+            month("rent_month_${key(name)}")
+            ui.onNodeWithTag("rent_month_${key(name)}").assert(hasText("Vollständig")).assert(hasText("Teilweise").not())
+        }
+        capture("393-month")
+        ui.onNodeWithTag("rent_month").performScrollToIndex(0); openYear()
         scroll("rent_unit_${key("OG links")}")
         ui.onNodeWithTag("rent_history_${key("OG links")}", useUnmergedTree = true).performClick()
         ui.onNodeWithText("Mieterwechsel · OG links").assertExists()
@@ -262,6 +257,8 @@ class RentOverviewComposeTest {
     }
     @Test fun noRentalDataHasAUsefulEmptyState() {
         ui.onNodeWithTag("nav_item_more").performClick(); ui.onNodeWithText("Mieteingänge").performClick()
+        ui.onNodeWithTag("rent_month").performScrollToNode(hasTestTag("rent_month_empty")); ui.onNodeWithTag("rent_month_empty").assert(hasAnyDescendant(hasText("Kein Miet-Soll in diesem Monat")))
+        ui.onNodeWithTag("rent_month").performScrollToIndex(0); openYear()
         scroll("rent_empty")
         ui.onNodeWithText("Noch keine Mieteingänge vorhanden").assertIsDisplayed()
         ui.onNodeWithText("Hinterlege Mietdaten bei deinen Wohneinheiten und ordne eingehende Zahlungen zu.").assertIsDisplayed()

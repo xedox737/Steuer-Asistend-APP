@@ -279,6 +279,8 @@ private fun PropertyDetailHost(
     }
     var deleteRequested by remember(property.propertyId) { mutableStateOf(false) }
     var annualDetailsFromUnits by androidx.compose.runtime.saveable.rememberSaveable(property.propertyId) { mutableStateOf(false) }
+    // „Mietverlauf“ bringt einen eigenen Seitenkopf mit.
+    var rentPlanOpen by remember(property.propertyId, section) { mutableStateOf(false) }
     fun goBack() {
         if (section == PropertySection.RENT && annualDetailsFromUnits) {
             annualDetailsFromUnits = false
@@ -287,7 +289,7 @@ private fun PropertyDetailHost(
     }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
-        if (section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS) {
+        if (!rentPlanOpen && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { goBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy)
@@ -303,7 +305,7 @@ private fun PropertyDetailHost(
         when (section) {
             PropertySection.DASHBOARD -> PropertyReferenceDetail(property, currentRentSummary, viewModel, onSection)
             PropertySection.UNITS -> UnifiedPropertyUnitsScreen(viewModel, property, units, propertyReceipts, propertyDocuments, onAnnualDetails = { annualDetailsFromUnits = true; onSection(PropertySection.RENT) }, onBackToProperty = { onSection(PropertySection.DASHBOARD) })
-            PropertySection.RENT -> RentIncomeWithTenantHistoryScreen(viewModel, propertyScoped = true)
+            PropertySection.RENT -> RentIncomeWithTenantHistoryScreen(viewModel, propertyScoped = true, startWithYear = annualDetailsFromUnits, onPlanOpen = { rentPlanOpen = it })
             PropertySection.RENT_MATRIX -> PropertyRentYearMatrix(property, units, propertyReceipts)
             PropertySection.RECEIPTS -> androidx.compose.runtime.key(property.propertyId) {
                 LedgerScreen(viewModel, propertyId = property.propertyId)

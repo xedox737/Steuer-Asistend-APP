@@ -219,7 +219,7 @@ class PrimaryNavigationComposeTest {
     @Test fun rentOverviewToEveryPrimaryRoot() = matrix {
         clickTab(AppScreen.MORE)
         clickMore("Mieteingänge")
-        ui.onNodeWithTag("rent_overview").assertIsDisplayed()
+        ui.onNodeWithTag("rent_month").assertIsDisplayed()
         ui.onNodeWithTag("nav_item_more").assertIsSelected()
     }
     @Test fun ledgerToEveryPrimaryRoot() = matrix {

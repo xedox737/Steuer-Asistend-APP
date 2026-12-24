@@ -179,7 +179,8 @@ internal object LedgerPaymentPresentation {
         }
         return entries.filter { row ->
             val date = CalendarInput.parseIsoDate(row.date)
-            date != null && date.year == filters.year &&
+            date != null && date.year == filters.year && (filters.month == null || date.monthValue == filters.month) &&
+                (!filters.receiptsOnly || row.receipt != null) &&
                 (month == null || date.year == month.year && date.month == month.month) &&
                 (filters.kind == LedgerKind.ALL || row.income == (filters.kind == LedgerKind.INCOME)) &&
                 (filters.propertyId == null || if (filters.propertyId.isEmpty()) row.propertyId.isBlank() ||

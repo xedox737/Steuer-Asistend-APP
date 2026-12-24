@@ -89,7 +89,7 @@ internal fun RentPaymentReviewDialog(payments: List<RentReviewPayment>, viewMode
                             if (payment.purpose.isNotBlank()) Text(payment.purpose)
                             Text(listOf(payment.propertyHint, payment.unitHint).filter(String::isNotBlank).joinToString(" · ")
                                 .ifBlank { "Immobilie / Einheit noch unklar" })
-                            if (payment.transaction != null) Text("Zuordnung noch offen; mögliche Einheit ist ein Hinweis.", color = WarmOrange)
+                            if (payment.transaction != null) Text("Zuordnung noch offen; mögliche Einheit ist ein Hinweis.", color = Ui2Tone.Warning.colors.content)
                         }
                     }
                 }

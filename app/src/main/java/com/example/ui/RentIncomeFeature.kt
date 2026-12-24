@@ -1,19 +1,15 @@
 package com.example.ui
 
-import com.example.util.DateFormatUtils
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -27,7 +23,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +71,9 @@ fun RentIncomeOverviewScreen(
     propertyScoped: Boolean = false,
     historyVersion: Int = 0,
     onMonthlyCheck: () -> Unit = {},
-    onTenantHistory: (String, WohneinheitStatus) -> Unit = { _, _ -> }
+    onTenantHistory: (String, WohneinheitStatus) -> Unit = { _, _ -> },
+    onPlanOpen: (Boolean) -> Unit = {},
+    header: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
@@ -112,11 +109,15 @@ fun RentIncomeOverviewScreen(
         )
     }
     var editing by remember { mutableStateOf<RentOverviewUnit?>(null) }
-    var originalProperty by remember { mutableStateOf<String?>(null) }
+    // Nach dem Drehen des Geräts bleibt die Seite offen: die Kennung überlebt, die Zeile kommt aus der Übersicht.
+    var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var originalProperty by rememberSaveable { mutableStateOf<String?>(null) }
+    if (editing == null) editingKey?.let { key -> overview.rows.firstOrNull { it.key == key }?.let { editing = it } }
     var pendingPlan by remember { mutableStateOf<ValidRentPlan?>(null) }
     var storeError by remember { mutableStateOf<String?>(null) }
     fun dismissEditor() {
         editing = null
+        editingKey = null
         pendingPlan = null
         originalProperty?.let(viewModel::selectProperty)
         originalProperty = null
@@ -184,26 +185,37 @@ fun RentIncomeOverviewScreen(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize().testTag("rent_overview"), contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        storeError?.let { error -> item { Text(error, color = CrimsonRed) } }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Mieteingänge", fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text("Mieten, Nebenkostenvorauszahlungen und offene Beträge", fontSize = 11.sp, lineHeight = 15.sp, color = SlateGray)
-            }
+    val leftList = rememberLazyListState()
+    val rightList = rememberLazyListState()
+    val planOpen = editing != null
+    LaunchedEffect(planOpen) { onPlanOpen(planOpen) }
+    editing?.let { row ->
+        val units = groups.firstOrNull { it.property.propertyId == row.property.propertyId }?.units.orEmpty()
+        key(row.key) {
+            RentPlanPage(row.unit, row.property.name.ifBlank { row.property.adresse }, row.nebenkosten, row.sonstige,
+                periods = TenantHistoryStore.load(context, row.property.propertyId,
+                    PropertyUnitScopedData.stableUnitId(row.property.propertyId, row.unit), row.unit.name),
+                onDismiss = { storeError = null; dismissEditor() }, onSave = { plan -> pendingPlan = plan }, storeError = storeError,
+                incomeBreakdown = scopedReceipts.filter { ReceiptUnitResolver.belongs(it, row.property.propertyId, row.unit, units) &&
+                    RentOverviewPresentation.date(it.datum)?.year == selectedYear && isRentalIncomeReceipt(it) }
+                    .groupBy { it.unterkategorie.ifBlank { "Sonstige Mieteinnahmen" } }.mapValues { (_, values) -> values.sumOf { it.bruttobetrag } })
         }
+        return
+    }
+    RentColumns("rent_overview", leftList, rightList, left = {
+        storeError?.let { error -> item { Text(error, color = Ui2Tone.Danger.colors.content) } }
+        item { header() }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { selectedYear-- }, modifier = Modifier.testTag("rent_year_previous")) {
-                    Icon(Icons.Default.ChevronLeft, "Vorheriges Mietjahr", tint = AccentBlue)
+                    Icon(Icons.Default.ChevronLeft, "Vorheriges Mietjahr", tint = MaterialTheme.colorScheme.primary)
                 }
                 Box {
-                    OutlinedButton(onClick = { yearsOpen = true }, shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, BorderColor), colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White),
+                    OutlinedButton(onClick = { yearsOpen = true }, shape = Ui2.shape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.testTag("rent_year"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)) {
-                        Text(selectedYear.toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = SlateGray)
+                        Text(selectedYear.toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(yearsOpen, { yearsOpen = false }) {
                         years.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) },
@@ -211,20 +223,20 @@ fun RentIncomeOverviewScreen(
                     }
                 }
                 IconButton(onClick = { selectedYear++ }, modifier = Modifier.testTag("rent_year_next")) {
-                    Icon(Icons.Default.ChevronRight, "Nächstes Mietjahr", tint = AccentBlue)
+                    Icon(Icons.Default.ChevronRight, "Nächstes Mietjahr", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("rent_metrics")) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RentMetric("Ist-Einnahmen", overview.actual, Icons.AutoMirrored.Filled.TrendingUp, EmeraldGreen, "Zugeordnet · $selectedYear", Modifier.weight(1f), "actual")
-                    RentMetric("Soll-Miete", overview.expected, Icons.Default.CalendarMonth, AccentBlue, "Jahres-Soll · $selectedYear", Modifier.weight(1f), "expected")
+                    RentMetric("Ist-Einnahmen", overview.actual, Icons.AutoMirrored.Filled.TrendingUp, Ui2Tone.Success.colors.content, "Zugeordnet · $selectedYear", Modifier.weight(1f), "actual")
+                    RentMetric("Soll-Miete", overview.expected, Icons.Default.CalendarMonth, MaterialTheme.colorScheme.primary, "Jahres-Soll · $selectedYear", Modifier.weight(1f), "expected")
                 }
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RentMetric("Nebenkosten", overview.utilities, Icons.Default.Payments, WarmOrange, "Eindeutige Einnahmen", Modifier.weight(1f), "utilities")
+                    RentMetric("Nebenkosten", overview.utilities, Icons.Default.Payments, Ui2Tone.Warning.colors.content, "Eindeutige Einnahmen", Modifier.weight(1f), "utilities")
                     RentMetric("Offen", overview.missing, Icons.Default.Warning,
-                        if (overview.missing > .01) CrimsonRed else EmeraldGreen, "Zum Jahres-Soll", Modifier.weight(1f), "missing")
+                        if (overview.missing > .01) Ui2Tone.Danger.colors.content else Ui2Tone.Success.colors.content, "Zum Jahres-Soll", Modifier.weight(1f), "missing")
                 }
             }
         }
@@ -232,73 +244,65 @@ fun RentIncomeOverviewScreen(
         if (overview.reviews.isNotEmpty()) item {
             RentCard(Modifier.testTag("rent_unassigned")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, null, tint = WarmOrange, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Default.Warning, null, tint = Ui2Tone.Warning.colors.content, modifier = Modifier.size(24.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         val count = overview.reviews.size
                         val unassignedReceiptsOnly = overview.reviews.all { it.receipt?.let(::isConfirmedRentalIncomeReceipt) == true }
                         Text(if (unassignedReceiptsOnly) "$count Mietzahlung${if (count == 1) "" else "en"} nicht zugeordnet"
                             else "$count Zahlung${if (count == 1) "" else "en"} zu prüfen", fontSize = 13.sp, lineHeight = 17.sp,
-                            fontWeight = FontWeight.Bold, color = DarkNavy)
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Text("${NumberFormatter.format(overview.reviews.sumOf { it.amount })} müssen geprüft werden",
-                            fontSize = 11.sp, lineHeight = 15.sp, color = SlateGray)
+                            fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 TextButton(onClick = { showReview = true }, modifier = Modifier.testTag("rent_review_payments"), contentPadding = PaddingValues(0.dp)) {
-                    Text("Zahlungen prüfen", color = AccentBlue, fontSize = 12.sp)
+                    Text("Zahlungen prüfen", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 16.sp)
                     Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp))
                 }
             }
         }
-        item { Text("Wohneinheiten", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy) }
+    }, right = {
+        item { Text("Wohneinheiten", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
         if (overview.rows.isEmpty() || (overview.actual == 0.0 && overview.expected == 0.0 && overview.reviews.isEmpty())) item {
             RentCard(Modifier.testTag("rent_empty")) {
-                Icon(Icons.Default.HomeWork, null, tint = AccentBlue, modifier = Modifier.size(28.dp))
-                Text("Noch keine Mieteingänge vorhanden", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text("Hinterlege Mietdaten bei deinen Wohneinheiten und ordne eingehende Zahlungen zu.", fontSize = 11.sp, lineHeight = 15.sp, color = SlateGray)
+                Icon(Icons.Default.HomeWork, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                Text("Noch keine Mieteingänge vorhanden", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Hinterlege Mietdaten bei deinen Wohneinheiten und ordne eingehende Zahlungen zu.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         items(overview.rows, key = { it.key }) { row ->
             RentUnitCard(row, selectedYear, !propertyScoped, onEdit = {
                 originalProperty = viewModel.selectedPropertyId.value
                 editing = row
+                editingKey = row.key
                 viewModel.selectProperty(row.property.propertyId)
             }, onHistory = { onTenantHistory(row.property.propertyId, row.unit) })
         }
-    }
+    })
     if (showReview) RentPaymentReviewDialog(overview.reviews, viewModel) { showReview = false }
-    editing?.let { row ->
-        RentPlanEditDialog(row.unit, row.nebenkosten, row.sonstige, onDismiss = { dismissEditor() },
-            onSave = { plan -> pendingPlan = plan },
-            previousTenancyEnd = TenantHistoryStore.load(context, row.property.propertyId,
-                PropertyUnitScopedData.stableUnitId(row.property.propertyId, row.unit), row.unit.name)
-                .filterNot { it.active }.mapNotNull { RentOverviewPresentation.date(it.endDate) }.maxOrNull(),
-            incomeBreakdown = scopedReceipts.filter { ReceiptUnitResolver.belongs(it, row.property.propertyId, row.unit, groups.firstOrNull { group -> group.property.propertyId == row.property.propertyId }?.units.orEmpty()) &&
-                RentOverviewPresentation.date(it.datum)?.year == selectedYear && isRentalIncomeReceipt(it) }
-                .groupBy { it.unterkategorie.ifBlank { "Sonstige Mieteinnahmen" } }.mapValues { (_, values) -> values.sumOf { it.bruttobetrag } })
-    }
 }
 
 @Composable
 private fun RentCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor), shape = RoundedCornerShape(14.dp)) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape = Ui2.shape) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp), content = content)
     }
 }
 
 @Composable
 private fun RentMetric(title: String, value: Double, icon: ImageVector, color: Color, subtitle: String, modifier: Modifier, tag: String) {
-    Card(modifier.fillMaxHeight().heightIn(min = 100.dp).testTag("rent_metric_$tag"), shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
+    Card(modifier.fillMaxHeight().heightIn(min = 100.dp).testTag("rent_metric_$tag"), shape = Ui2.shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Box(Modifier.size(28.dp).background(color.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
                 }
-                Text(title, fontSize = 12.sp, color = DarkNavy, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(NumberFormatter.format(value), fontSize = if (NumberFormatter.format(value).length > 14) 17.sp else 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = color)
-            Text(subtitle, fontSize = 10.sp, lineHeight = 13.sp, color = SlateGray)
+            Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -311,11 +315,11 @@ private fun RentYearChart(year: RentOverviewYear, onMonthlyCheck: () -> Unit) {
     val range = upper - lower
     RentCard(Modifier.testTag("rent_chart")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Mietverlauf ${year.year}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.weight(1f))
-            listOf("Soll" to AccentBlue, "Ist" to EmeraldGreen).forEach { (label, color) ->
+            Text("Mietverlauf ${year.year}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            listOf("Soll" to MaterialTheme.colorScheme.primary, "Ist" to Ui2Tone.Success.colors.content).forEach { (label, color) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Box(Modifier.size(5.dp).background(color, CircleShape))
-                    Text(label, fontSize = 10.sp, color = SlateGray)
+                    Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(7.dp))
                 }
             }
@@ -325,18 +329,18 @@ private fun RentYearChart(year: RentOverviewYear, onMonthlyCheck: () -> Unit) {
                 listOf(upper, (upper + lower) / 2, lower).forEach { value ->
                     Text(if (abs(value) >= 1_000_000) NumberFormat.getNumberInstance(Locale.GERMANY).apply { maximumFractionDigits = 1 }.format(value / 1_000_000) + " Mio. €"
                         else NumberFormat.getIntegerInstance(Locale.GERMANY).format(value) + " €", fontSize = 8.sp, lineHeight = 11.sp,
-                        color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxWidth().height(66.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    repeat(3) { HorizontalDivider(color = BorderColor.copy(alpha = .5f)) }
+                    repeat(3) { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f)) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     months.forEachIndexed { index, (expected, actual) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(Modifier.height(66.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                listOf(Triple(expected, AccentBlue, "expected"), Triple(actual, EmeraldGreen, "actual")).forEach { (value, color, kind) ->
+                                listOf(Triple(expected, MaterialTheme.colorScheme.primary, "expected"), Triple(actual, Ui2Tone.Success.colors.content, "actual")).forEach { (value, color, kind) ->
                                     Box(Modifier.weight(1f).height(66.dp)) {
                                         Box(Modifier.fillMaxWidth().offset(y = ((upper - maxOf(value, 0.0)) / range * 66).toFloat().dp)
                                             .height((abs(value) / range * 66).toFloat().dp).background(color, RoundedCornerShape(2.dp))
@@ -345,16 +349,16 @@ private fun RentYearChart(year: RentOverviewYear, onMonthlyCheck: () -> Unit) {
                                 }
                             }
                             Text(listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")[index],
-                                fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray, maxLines = 1)
+                                fontSize = 9.sp, lineHeight = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Jahres-Soll inkl. künftiger Monate", fontSize = 9.sp, color = SlateGray, modifier = Modifier.weight(1f))
+            Text("Jahres-Soll inkl. künftiger Monate", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             TextButton(onClick = onMonthlyCheck, modifier = Modifier.testTag("rent_monthly_check"), contentPadding = PaddingValues(0.dp)) {
-                Text("Monatscheck", fontSize = 11.sp, color = AccentBlue)
+                Text("Monatscheck", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -363,197 +367,47 @@ private fun RentYearChart(year: RentOverviewYear, onMonthlyCheck: () -> Unit) {
 @Composable
 private fun RentUnitCard(row: RentOverviewUnit, year: Int, showProperty: Boolean, onEdit: () -> Unit, onHistory: () -> Unit) {
     val status = when { row.expected <= .01 -> "Kein Soll"; row.missing > .01 -> "${NumberFormatter.format(row.missing)} offen"; else -> "Bezahlt" }
-    val statusColor = when { row.expected <= .01 -> SlateGray; row.missing > .01 -> CrimsonRed; else -> EmeraldGreen }
+    val statusColor = when { row.expected <= .01 -> MaterialTheme.colorScheme.onSurfaceVariant; row.missing > .01 -> Ui2Tone.Danger.colors.content; else -> Ui2Tone.Success.colors.content }
     RentCard(Modifier.clickable(onClick = onEdit).testTag("rent_unit_${row.key}")) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(32.dp).background(AccentBlue.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.HomeWork, null, tint = AccentBlue, modifier = Modifier.size(19.dp))
+            Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .1f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.HomeWork, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.unit.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(row.tenants, fontSize = 10.sp, color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(row.unit.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(row.tenants, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Surface(color = if (row.unit.status == "Vermietet") EmeraldGreen.copy(alpha = .1f) else SoftBackground, shape = RoundedCornerShape(8.dp)) {
-                Text(row.unit.status, fontSize = 9.sp, color = if (row.unit.status == "Vermietet") EmeraldGreen else SlateGray, modifier = Modifier.padding(5.dp))
+            Surface(color = if (row.unit.status == "Vermietet") Ui2Tone.Success.colors.content.copy(alpha = .1f) else MaterialTheme.colorScheme.background, shape = RoundedCornerShape(8.dp)) {
+                Text(row.unit.status, fontSize = 12.sp, lineHeight = 16.sp, color = if (row.unit.status == "Vermietet") Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(5.dp))
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(32.dp).testTag("rent_edit_${row.key}")) {
-                Icon(Icons.Default.Edit, "Mietplan bearbeiten", tint = AccentBlue, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Edit, "Mietplan bearbeiten", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             }
         }
-        if (showProperty) Text(row.property.name.ifBlank { row.property.adresse.ifBlank { "Immobilie" } }, fontSize = 9.sp,
-            color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (showProperty) Text(row.property.name.ifBlank { row.property.adresse.ifBlank { "Immobilie" } }, fontSize = 12.sp, lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Soll $year", fontSize = 10.sp, color = SlateGray)
-                Text(NumberFormatter.format(row.expected), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                Text("Soll $year", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(NumberFormatter.format(row.expected), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text("Ist $year", fontSize = 10.sp, color = SlateGray)
-                Text(NumberFormatter.format(row.actual), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
+                Text("Ist $year", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(NumberFormatter.format(row.actual), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Success.colors.content)
             }
         }
         Text("Monatlich ${NumberFormatter.format(row.monthly)} · Kalt ${NumberFormatter.format(row.unit.kaltmiete)} · NK ${NumberFormatter.format(row.nebenkosten)}",
-            fontSize = 9.sp, lineHeight = 12.sp, color = SlateGray)
+            fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(if (row.expected <= .01) Icons.Default.Remove else if (row.missing > .01) Icons.Default.Warning else Icons.Default.CheckCircle,
                     null, tint = statusColor, modifier = Modifier.size(15.dp))
-                Text(status, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.testTag("rent_status_${row.key}"))
+                Text(status, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.testTag("rent_status_${row.key}"))
             }
             TextButton(onClick = onHistory, modifier = Modifier.testTag("rent_history_${row.key}"), contentPadding = PaddingValues(0.dp)) {
-                Icon(Icons.Default.SwapHoriz, null, tint = AccentBlue, modifier = Modifier.size(15.dp))
-                Text("Mieterwechsel", fontSize = 10.sp, color = AccentBlue)
+                Icon(Icons.Default.SwapHoriz, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                Text("Mieterwechsel", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
-    }
-}
-
-@Composable
-internal fun RentPlanEditDialog(
-    unit: WohneinheitStatus,
-    nebenkostenInitial: Double,
-    sonstigeInitial: Double,
-    onDismiss: () -> Unit,
-    onSave: (ValidRentPlan) -> Unit,
-    incomeBreakdown: Map<String, Double> = emptyMap(),
-    previousTenancyEnd: LocalDate? = null
-) {
-    val dateFields = rememberDateFieldValidation()
-    var mode by remember(unit.unitId, unit.name) { mutableStateOf(RentPlanEditMode.CORRECT_EXISTING) }
-    var kalt by remember(unit.unitId, unit.name) { mutableStateOf(GermanNumberInput.formatForInput(unit.kaltmiete)) }
-    var nk by remember(unit.unitId, unit.name) { mutableStateOf(GermanNumberInput.formatForInput(nebenkostenInitial)) }
-    var other by remember(unit.unitId, unit.name) { mutableStateOf(GermanNumberInput.formatForInput(sonstigeInitial)) }
-    var correctionStart by remember(unit.unitId, unit.name) { mutableStateOf(unit.mietvertragsstart) }
-    var changeDate by remember(unit.unitId, unit.name) { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var largeChangeConfirmation by remember { mutableStateOf<ValidRentPlan?>(null) }
-    val keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-    val dateValue = if (mode == RentPlanEditMode.CORRECT_EXISTING) correctionStart else changeDate
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(16.dp),
-        title = { Text("Mietplan: ${unit.label}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = DarkNavy) },
-        text = {
-            Column(
-                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Text("Sollwerte für die Mietkontrolle. Vorhandene Belege bleiben unverändert.", fontSize = 10.sp, color = SlateGray)
-                Text("Art der Änderung", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = mode == RentPlanEditMode.CORRECT_EXISTING,
-                        onClick = { mode = RentPlanEditMode.CORRECT_EXISTING; error = null },
-                        label = { Text("Wert korrigieren") },
-                        modifier = Modifier.testTag("rent_plan_mode_correction")
-                    )
-                    FilterChip(
-                        selected = mode == RentPlanEditMode.CHANGE_FROM_DATE,
-                        onClick = { mode = RentPlanEditMode.CHANGE_FROM_DATE; error = null },
-                        label = { Text("Miete ändern ab Datum") },
-                        modifier = Modifier.testTag("rent_plan_mode_change")
-                    )
-                }
-                Text(
-                    if (mode == RentPlanEditMode.CORRECT_EXISTING)
-                        "Korrigiert den bestehenden Mietabschnitt, z. B. nach einer Fehleingabe."
-                    else
-                        "Legt innerhalb desselben Mietverhältnisses einen neuen Mietwert ab dem gewählten Monat an. Frühere Monate bleiben unverändert.",
-                    fontSize = 9.sp,
-                    lineHeight = 12.sp,
-                    color = SlateGray
-                )
-                OutlinedTextField(
-                    kalt, { kalt = it; error = null },
-                    label = { Text("Kaltmiete / Monat €") },
-                    keyboardOptions = keyboard, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rent_plan_cold")
-                )
-                OutlinedTextField(
-                    nk, { nk = it; error = null },
-                    label = { Text("Nebenkostenvorauszahlung / Monat €") },
-                    keyboardOptions = keyboard, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rent_plan_utilities")
-                )
-                OutlinedTextField(
-                    other, { other = it; error = null },
-                    label = { Text("Sonstige Mietbestandteile / Monat €") },
-                    keyboardOptions = keyboard, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rent_plan_other")
-                )
-                AppDateField(value = dateValue, onValueChange = {
-                        if (mode == RentPlanEditMode.CORRECT_EXISTING) correctionStart = it else changeDate = it
-                        error = null
-                    }, label = if (mode == RentPlanEditMode.CORRECT_EXISTING)
-                                "Mietbeginn"
-                            else
-                                "Miete gültig ab*", modifier = Modifier.fillMaxWidth().testTag("rent_plan_start"), required = mode == RentPlanEditMode.CHANGE_FROM_DATE, onValidityChange = { dateFields.update("dateValue", it) })
-                Text(
-                    "Monatliches Soll: ${NumberFormatter.format((RentPlanInput.amount(kalt) ?: 0.0) + (RentPlanInput.amount(nk) ?: 0.0) + (RentPlanInput.amount(other) ?: 0.0))}",
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy
-                )
-                if (mode == RentPlanEditMode.CHANGE_FROM_DATE) {
-                    Text("Mietänderungen sind aktuell nur zum Monatsersten zulässig.", fontSize = 9.sp, color = SlateGray)
-                } else {
-                    Text("Ohne Mietbeginn gilt der vorhandene Jahres-Sollansatz.", fontSize = 9.sp, color = SlateGray)
-                }
-                error?.let { Text(it, fontSize = 11.sp, color = CrimsonRed) }
-                if (incomeBreakdown.isNotEmpty()) {
-                    HorizontalDivider(color = BorderColor)
-                    Text("Ist-Aufteilung im ausgewählten Jahr", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    incomeBreakdown.forEach { (category, amount) ->
-                        Text("$category: ${NumberFormatter.format(amount)}", fontSize = 10.sp, color = SlateGray)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (!dateFields.isValid) { error = DateFormatUtils.INPUT_ERROR; return@Button }
-                    error = RentPlanInput.error(kalt, nk, other, dateValue, previousTenancyEnd, mode)
-                    if (error != null) return@Button
-                    val plan = ValidRentPlan(
-                        RentPlanInput.amount(kalt)!!,
-                        RentPlanInput.amount(nk)!!,
-                        RentPlanInput.amount(other)!!,
-                        dateValue.trim(),
-                        mode
-                    )
-                    val suspicious = mode == RentPlanEditMode.CHANGE_FROM_DATE &&
-                        (
-                            RentPlanInput.needsLargeChangeConfirmation(unit.kaltmiete, plan.kalt) ||
-                                RentPlanInput.needsLargeChangeConfirmation(nebenkostenInitial, plan.nk) ||
-                                RentPlanInput.needsLargeChangeConfirmation(sonstigeInitial, plan.other)
-                            )
-                    if (suspicious) largeChangeConfirmation = plan else onSave(plan)
-                },
-                modifier = Modifier.testTag("rent_plan_save"),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-            ) { Text("Speichern") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
-    )
-
-    largeChangeConfirmation?.let { plan ->
-        AlertDialog(
-            onDismissRequest = { largeChangeConfirmation = null },
-            title = { Text("Ungewöhnlich große Mietänderung") },
-            text = {
-                Text(
-                    "Der neue Mietbetrag weicht sehr stark vom bisherigen Wert ab. Bitte prüfen Sie die Eingabe, bevor Sie die Änderung speichern."
-                )
-            },
-            confirmButton = {
-                Button(onClick = { largeChangeConfirmation = null; onSave(plan) }) {
-                    Text("Trotzdem speichern")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { largeChangeConfirmation = null }) { Text("Eingabe prüfen") }
-            }
-        )
     }
 }
