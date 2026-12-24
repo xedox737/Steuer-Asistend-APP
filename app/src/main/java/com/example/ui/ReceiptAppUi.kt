@@ -135,7 +135,6 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Receipt
@@ -204,8 +203,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -232,6 +229,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
@@ -281,34 +279,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
         modifier = Modifier.weight(1f)
             .then(if (useRail) Modifier.consumeWindowInsets(navigationRailConsumedInsets) else Modifier),
         topBar = {
-            TopAppBar(
-                expandedHeight = 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(44.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            color = AccentBlue.copy(alpha = 0.12f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Home, null, tint = AccentBlue, modifier = Modifier.size(28.dp))
-                            }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("ImmoPilot", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 25.sp)
-                            Text("Immobilien. Finanzen. Steuern.", color = SlateGray, fontSize = 11.sp)
-                        }
-                    }
-                },
-                actions = {},
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White,
-                    scrolledContainerColor = Color.White
-                )
-            )
+            AppHeader(tablet = useRail)
         },
         bottomBar = {
             if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
@@ -322,8 +293,9 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
+                // „Mehr“ begrenzt seine Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
                 modifier = Modifier
-                    .widthIn(max = 900.dp)
+                    .widthIn(max = if (currentScreen == AppScreen.MORE) Dp.Unspecified else 900.dp)
                     .fillMaxSize()
             ) {
             // Recreate only screen-local navigation/dialog state on a primary click.

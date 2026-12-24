@@ -357,34 +357,7 @@ internal fun ReceiptDetailLayout(
         containerColor = Color(0xFFF5F8FC),
         topBar = {
             Column {
-                if (!embeddedInAppScaffold) TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = AccentBlue.copy(alpha = 0.12f)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Home,
-                                        contentDescription = null,
-                                        tint = AccentBlue,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-                            Column {
-                                Text("ImmoPilot", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 25.sp)
-                                Text("Immobilien. Finanzen. Steuern.", color = SlateGray, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                )
+                if (!embeddedInAppScaffold) AppHeader(tablet = false)
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F8FC)),
                     title = {

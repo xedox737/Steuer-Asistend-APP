@@ -42,7 +42,8 @@ import java.io.File
 import java.time.LocalDate
 
 @Composable
-internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit = {}, onPageChanged: () -> Unit = {}) {
+internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit = {}, onPageChanged: () -> Unit = {},
+    exitLabel: String = "Zurück zu Mehr") {
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BackupPage.HOME) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,7 +223,7 @@ internal fun OfflineBackupCard(viewModel: ReceiptViewModel, onExit: () -> Unit =
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TextButton(onClick = ::back, modifier = Modifier.testTag("backup_back")) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
-            Text(if (inspected != null) "Zurück zur Auswahl" else parents.lastOrNull()?.let { BackupPage.valueOf(it).label } ?: "Zurück zu Mehr")
+            Text(if (inspected != null) "Zurück zur Auswahl" else parents.lastOrNull()?.let { BackupPage.valueOf(it).label } ?: exitLabel)
         }
         Text(if (inspected != null) "Vorschau" else page.label, color = DarkNavy, style = MaterialTheme.typography.headlineSmall,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)

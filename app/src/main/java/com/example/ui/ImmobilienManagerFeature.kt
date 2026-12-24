@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -932,33 +933,58 @@ private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<Wohne
 
 @Composable
 fun MoreScreen(viewModel: ReceiptViewModel) {
-    var showLearnedRules by remember { mutableStateOf(false) }
-    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    // Geöffnete Unterseiten in Reihenfolge; Zurück führt zur vorherigen, zuletzt ins Menü.
+    var trail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
+    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     // Keep the menu state in composition even while a full-screen child replaces its list.
     val menuListState = rememberLazyListState()
-    val receipts by viewModel.receipts.collectAsStateWithLifecycle()
+    val open = { target: String -> if (target !in trail) trail = trail + target }
+    val back = {
+        trail.lastOrNull()?.let(pageStates::removeState)
+        trail = trail.dropLast(1)
+    }
+    when (val page = trail.lastOrNull()) {
+        "help" -> pageStates.SaveableStateProvider(page) {
+            HelpFaqScreen(back, onOpenBackup = { open("backup") }, onOpenAbout = { open("about") })
+        }
+        "about" -> pageStates.SaveableStateProvider(page) {
+            AboutImmoPilotScreen(back, onOpenSettings = { open("settings") }, onOpenBackup = { open("backup") })
+        }
+        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+                val previous = when (trail.getOrNull(trail.size - 2)) {
+                    "help" -> "Zurück zur Hilfe"
+                    "about" -> "Zurück zu Über ImmoPilot"
+                    else -> "Zurück zu Mehr"
+                }
+                MoreMenuOrPage(viewModel, page, menuListState, previous, open, back)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreMenuOrPage(
+    viewModel: ReceiptViewModel,
+    page: String?,
+    menuListState: LazyListState,
+    backLabel: String,
+    open: (String) -> Unit,
+    back: () -> Unit
+) {
+    var showLearnedRules by remember { mutableStateOf(false) }
     val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
-    when (page) {
-        "settings" -> {
-            AppSettingsScreen(viewModel) { page = null }
-            return
-        }
-        "help" -> {
-            HelpFaqScreen { page = null }
-            return
-        }
-        "about" -> {
-            AboutImmoPilotScreen { page = null }
-            return
-        }
+    if (page == "settings") {
+        AppSettingsScreen(viewModel, back)
+        return
     }
     if (showLearnedRules) KiLearnedRulesDialog(viewModel) { showLearnedRules = false }
     if (page == "afa" || page == "monitor") {
-        if (page == "afa") AfaPortfolioScreen(viewModel) { page = null }
-        else PropertyTaxUi2Screen(viewModel, monitor = true) { page = null }
+        if (page == "afa") AfaPortfolioScreen(viewModel, onBack = back)
+        else PropertyTaxUi2Screen(viewModel, monitor = true, onBack = back)
         return
     }
-    androidx.activity.compose.BackHandler(enabled = page != null) { page = null }
+    androidx.activity.compose.BackHandler(enabled = page != null, onBack = back)
     // Each list sub-page starts at its own top with its back action visible.
     val pageListState = remember(page) { LazyListState() }
     LazyColumn(
@@ -968,14 +994,14 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
     ) {
         if (page != null) {
-            if (page != "backup") item { TextButton(onClick = { page = null }) {
+            if (page != "backup") item { TextButton(onClick = back) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
-                Text("Zurück zu Mehr")
+                Text(backLabel)
             } }
             if (page == "backup") {
                 item {
                     val scope = rememberCoroutineScope()
-                    OfflineBackupCard(viewModel, onExit = { page = null },
+                    OfflineBackupCard(viewModel, onExit = back, exitLabel = backLabel,
                         onPageChanged = { scope.launch { pageListState.scrollToItem(0) } })
                 }
             }
@@ -995,8 +1021,8 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
             } }
             item { MoreMenuGroup("Steuern & Auswertung") {
                 MoreMenuItem("Steuerliche Übersicht", Icons.Default.Assessment, WarmOrange) { viewModel.setScreen(AppScreen.TAX_CALCULATOR) }
-                MoreMenuItem("AfA Gebäude", Icons.Default.Assessment, AccentBlue) { page = "afa" }
-                MoreMenuItem("Sanierungs-Monitor", Icons.Default.Build, EmeraldGreen) { page = "monitor" }
+                MoreMenuItem("AfA Gebäude", Icons.Default.Assessment, AccentBlue) { open("afa") }
+                MoreMenuItem("Sanierungs-Monitor", Icons.Default.Build, EmeraldGreen) { open("monitor") }
                 MoreMenuItem("DATEV Export", Icons.Default.Description, EmeraldGreen) { viewModel.openDatevExport() }
             } }
             item { MoreMenuGroup("Verwaltung") {
@@ -1004,17 +1030,17 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
                 MoreMenuItem("Fahrtenbuch", Icons.Default.DirectionsCar, AccentBlue) { viewModel.setScreen(AppScreen.LOGBOOK) }
             } }
             item { MoreMenuGroup("KI & Automatisierung") {
-                MoreMenuItem("Gelernte Regeln", Icons.Default.Settings, Color(0xFF7C3AED)) { page = "rules" }
+                MoreMenuItem("Gelernte Regeln", Icons.Default.Settings, Color(0xFF7C3AED)) { open("rules") }
             } }
             item { MoreMenuGroup("Daten & Sicherung") {
-                MoreMenuItem("Backup & Cloud", Icons.Default.Cloud, EmeraldGreen) { page = "backup" }
+                MoreMenuItem("Backup & Cloud", Icons.Default.Cloud, EmeraldGreen) { open("backup") }
             } }
             item { MoreMenuGroup("Hilfe & Info") {
-                MoreMenuItem("Hilfe & FAQ", Icons.Default.HelpOutline, AccentBlue) { page = "help" }
-                MoreMenuItem("Über ImmoPilot", Icons.Default.Info, SlateGray) { page = "about" }
+                MoreMenuItem("Hilfe & FAQ", Icons.Default.HelpOutline, AccentBlue) { open("help") }
+                MoreMenuItem("Über ImmoPilot", Icons.Default.Info, SlateGray) { open("about") }
             } }
             item { MoreMenuGroup("Einstellungen") {
-                MoreMenuItem("App-Einstellungen", Icons.Default.Settings, SlateGray) { page = "settings" }
+                MoreMenuItem("App-Einstellungen", Icons.Default.Settings, SlateGray) { open("settings") }
             } }
         }
     }

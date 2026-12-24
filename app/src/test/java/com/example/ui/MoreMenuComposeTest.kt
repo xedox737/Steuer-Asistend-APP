@@ -295,7 +295,7 @@ class MoreMenuComposeTest {
     @Test fun helpAndAboutAreReachableFromMoreAndReturnCleanly() {
         openMore(); click("Hilfe & FAQ")
         ui.onNodeWithTag("help_faq").assertIsDisplayed()
-        ui.onNodeWithText("Antworten auf häufige Fragen zu ImmoPilot").assertIsDisplayed()
+        ui.onNodeWithText("Antworten, Anleitungen und Unterstützung").assertIsDisplayed()
         ui.onNodeWithText("Erste Schritte").assertExists()
         shell()
         systemBack(); assertMenu()

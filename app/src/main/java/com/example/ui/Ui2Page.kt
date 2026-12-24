@@ -1,0 +1,74 @@
+package com.example.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** Zwei Spalten erst, wenn jede Spalte auch bei großer Schrift gut lesbar breit bleibt. */
+internal fun usesTwoColumns(contentWidthDp: Float, fontScale: Float): Boolean =
+    contentWidthDp >= 720f * fontScale.coerceAtLeast(1f)
+
+/**
+ * Unterseite nach Vorlage: Zurück-Pfeil, Titel, Untertitel und scrollbarer Inhalt.
+ * [content] erfährt, ob Platz für zwei Spalten ist. Test-Tags: [tag] und `<tag>_back`.
+ */
+@Composable
+internal fun Ui2Page(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    tag: String,
+    content: @Composable ColumnScope.(twoColumns: Boolean) -> Unit
+) {
+    val window = LocalConfiguration.current
+    val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet
+        else Ui2.screenPadding
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val twoColumns = usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)
+        Column(
+            Modifier.fillMaxSize().testTag(tag).verticalScroll(rememberScrollState())
+                .padding(start = margin, end = margin, bottom = Ui2.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
+                IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag("${tag}_back")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = MaterialTheme.colorScheme.onBackground)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            content(twoColumns)
+        }
+    }
+}
+
+/** Zwei gleich breite, oben bündige Spalten. */
+@Composable
+internal fun Ui2Columns(left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf(left, right).forEach { column ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), content = column)
+        }
+    }
+}
