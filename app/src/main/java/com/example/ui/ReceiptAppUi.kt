@@ -75,7 +75,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,6 +97,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -147,8 +147,6 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.platform.LocalContext
@@ -197,9 +195,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -274,7 +269,17 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
     val selectedReceiptDetailId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     var bankDetailsOpen by remember { mutableStateOf(false) }
 
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val useRail = usesNavigationRail(configuration.screenWidthDp, configuration.screenHeightDp)
+    val selectedDestination = primaryNavigationDestination(currentScreen)
+
+    // Das Scaffold bleibt in beiden Varianten an derselben Stelle, damit gespeicherter
+    // Seitenzustand beim Drehen oder Ändern der Fenstergröße erhalten bleibt.
+    Row(Modifier.fillMaxSize()) {
+    if (useRail) PrimaryNavigationRail(selectedDestination, viewModel::navigateToPrimaryDestination)
     Scaffold(
+        modifier = Modifier.weight(1f)
+            .then(if (useRail) Modifier.consumeWindowInsets(navigationRailConsumedInsets) else Modifier),
         topBar = {
             TopAppBar(
                 expandedHeight = 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
@@ -306,68 +311,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             )
         },
         bottomBar = {
-            Column {
-                HorizontalDivider(color = BorderColor)
-                NavigationBar(
-                    containerColor = Color.White,
-                    modifier = Modifier.testTag("bottom_navigation")
-                ) {
-                    val items = PRIMARY_NAVIGATION_SCREENS.map { screen ->
-                        when (screen) {
-                            AppScreen.DASHBOARD -> Triple(screen, Icons.Default.Home, "Start")
-                            AppScreen.RECEIPTS_LIST -> Triple(screen, Icons.Default.Receipt, "Belege")
-                            AppScreen.ADD_RECEIPT -> Triple(screen, Icons.Default.AddCircle, "Scannen")
-                            AppScreen.PROPERTIES -> Triple(screen, Icons.Default.Apartment, "Immobilien")
-                            AppScreen.MORE -> Triple(screen, Icons.Default.MoreHoriz, "Mehr")
-                            else -> error("Nicht unterstütztes primäres Navigationsziel: $screen")
-                        }
-                    }
-
-                    items.forEach { (screen, icon, label) ->
-                        val isPrimaryAction = screen == AppScreen.ADD_RECEIPT
-                        val isSelected = primaryNavigationDestination(currentScreen) == screen
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = { viewModel.navigateToPrimaryDestination(screen) },
-                            icon = {
-                                if (isPrimaryAction) {
-                                    Surface(
-                                        modifier = Modifier.size(54.dp),
-                                        shape = CircleShape,
-                                        color = AccentBlue,
-                                        shadowElevation = 6.dp
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(30.dp))
-                                        }
-                                    }
-                                } else {
-                                    Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
-                                }
-                            },
-                            label = {
-                      Text(
-                          label,
-                          fontSize = 9.sp,
-                          fontWeight = FontWeight.SemiBold,
-                          maxLines = 1,
-                          softWrap = false,
-                          textAlign = TextAlign.Center,
-                          modifier = Modifier.requiredWidth(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp / PRIMARY_NAVIGATION_SCREENS.size)
-                      )
-                  },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = if (isPrimaryAction) Color.White else AccentBlue,
-                                selectedTextColor = if (isPrimaryAction) AccentBlue else DarkNavy,
-                                unselectedIconColor = if (isPrimaryAction) Color.White else SlateGray,
-                                unselectedTextColor = SlateGray,
-                                indicatorColor = if (isPrimaryAction) Color.Transparent else Color(0xFFDBEAFE)
-                            ),
-                            modifier = Modifier.testTag("nav_item_${screen.name.lowercase()}")
-                        )
-                    }
-                }
-            }
+            if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
         },
         containerColor = SoftBackground
     ) { innerPadding ->
@@ -413,6 +357,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             }
             }
         }
+    }
     }
 }
 
