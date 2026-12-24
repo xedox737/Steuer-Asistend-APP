@@ -2,53 +2,124 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme =
+internal val DarkColorScheme =
   darkColorScheme(
-    primary = Purple80,
-    onPrimary = Color(0xFF172554),
-    primaryContainer = Color(0xFF1E3A8A),
-    secondary = PurpleGrey80,
-    tertiary = Pink80,
-    background = Color(0xFF020617),
-    surface = Color(0xFF0F172A),
-    onBackground = Color(0xFFF8FAFC),
-    onSurface = Color(0xFFF8FAFC),
-    error = Color(0xFFFCA5A5),
+    primary = ImmoPalette.DarkBlue,
+    onPrimary = ImmoPalette.OnDarkBlue,
+    primaryContainer = ImmoPalette.DarkBlueContainer,
+    onPrimaryContainer = ImmoPalette.BlueContainer,
+    secondary = ImmoPalette.DarkInkMuted,
+    onSecondary = ImmoPalette.OnDarkBlue,
+    // Ausgewählte Filter und getönte Knöpfe sind in den Vorlagen grün.
+    secondaryContainer = ImmoPalette.DarkGreenContainer,
+    onSecondaryContainer = ImmoPalette.OnDarkGreenContainer,
+    tertiary = ImmoPalette.DarkGreen,
+    onTertiary = ImmoPalette.DarkBackground,
+    tertiaryContainer = ImmoPalette.DarkGreenContainer,
+    onTertiaryContainer = ImmoPalette.OnDarkGreenContainer,
+    background = ImmoPalette.DarkBackground,
+    onBackground = ImmoPalette.DarkInk,
+    surface = ImmoPalette.DarkSurface,
+    onSurface = ImmoPalette.DarkInk,
+    surfaceVariant = ImmoPalette.DarkSubtle,
+    onSurfaceVariant = ImmoPalette.DarkInkMuted,
+    surfaceContainerLowest = ImmoPalette.DarkBackground,
+    surfaceContainerLow = ImmoPalette.DarkSurface,
+    surfaceContainer = ImmoPalette.DarkSurface,
+    surfaceContainerHigh = ImmoPalette.DarkSurface,
+    surfaceContainerHighest = ImmoPalette.DarkSubtle,
+    outline = ImmoPalette.DarkFieldBorder,
+    outlineVariant = ImmoPalette.DarkLine,
+    error = ImmoPalette.DarkRed,
+    onError = ImmoPalette.DarkBackground,
+    errorContainer = ImmoPalette.DarkRedContainer,
+    onErrorContainer = ImmoPalette.DarkRed,
   )
 
-private val LightColorScheme =
+internal val LightColorScheme =
   lightColorScheme(
-    primary = Purple40,
+    primary = ImmoPalette.Blue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF172554),
-    secondary = PurpleGrey40,
+    primaryContainer = ImmoPalette.BlueContainer,
+    onPrimaryContainer = ImmoPalette.OnBlueContainer,
+    secondary = ImmoPalette.InkMuted,
     onSecondary = Color.White,
-    tertiary = Pink40,
+    secondaryContainer = ImmoPalette.GreenContainer,
+    onSecondaryContainer = ImmoPalette.OnGreenContainer,
+    tertiary = ImmoPalette.Green,
     onTertiary = Color.White,
-    background = Color(0xFFF8FAFC),
+    tertiaryContainer = ImmoPalette.GreenContainer,
+    onTertiaryContainer = ImmoPalette.OnGreenContainer,
+    background = ImmoPalette.Background,
+    onBackground = ImmoPalette.Ink,
     surface = Color.White,
-    surfaceVariant = Color(0xFFF1F5F9),
-    onBackground = Color(0xFF0F172A),
-    onSurface = Color(0xFF0F172A),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFE2E8F0),
-    error = Color(0xFFDC2626),
+    onSurface = ImmoPalette.Ink,
+    surfaceVariant = ImmoPalette.Subtle,
+    onSurfaceVariant = ImmoPalette.InkMuted,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = ImmoPalette.Subtle,
+    outline = ImmoPalette.FieldBorder,
+    outlineVariant = ImmoPalette.Line,
+    error = ImmoPalette.Red,
     onError = Color.White,
+    errorContainer = ImmoPalette.RedContainer,
+    onErrorContainer = ImmoPalette.Red,
   )
+
+/** Hintergrund und Inhalt gehören immer zusammen, damit der Kontrast stimmt. */
+@Immutable
+data class ToneColors(val container: Color, val content: Color)
+
+/** Feste Bedeutung der Statusfarben, unabhängig vom Material-Farbschema. */
+@Immutable
+data class StatusColors(
+  val info: ToneColors,
+  val success: ToneColors,
+  val warning: ToneColors,
+  val danger: ToneColors,
+  val ai: ToneColors,
+  val neutral: ToneColors,
+)
+
+internal val LightStatusColors =
+  StatusColors(
+    info = ToneColors(ImmoPalette.BlueContainer, ImmoPalette.OnBlueContainer),
+    success = ToneColors(ImmoPalette.GreenContainer, ImmoPalette.OnGreenContainer),
+    warning = ToneColors(ImmoPalette.OrangeContainer, ImmoPalette.OnOrangeContainer),
+    danger = ToneColors(ImmoPalette.RedContainer, ImmoPalette.Red),
+    ai = ToneColors(ImmoPalette.PurpleContainer, ImmoPalette.OnPurpleContainer),
+    neutral = ToneColors(ImmoPalette.Subtle, ImmoPalette.InkMuted),
+  )
+
+internal val DarkStatusColors =
+  StatusColors(
+    info = ToneColors(ImmoPalette.DarkBlueContainer, ImmoPalette.BlueContainer),
+    success = ToneColors(ImmoPalette.DarkGreenContainer, ImmoPalette.OnDarkGreenContainer),
+    warning = ToneColors(ImmoPalette.DarkOrangeContainer, ImmoPalette.DarkOrange),
+    danger = ToneColors(ImmoPalette.DarkRedContainer, ImmoPalette.DarkRed),
+    ai = ToneColors(ImmoPalette.DarkPurpleContainer, ImmoPalette.DarkPurple),
+    neutral = ToneColors(ImmoPalette.DarkSubtle, ImmoPalette.DarkInkMuted),
+  )
+
+val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }
 
 @Composable
 fun MyApplicationTheme(
@@ -68,17 +139,20 @@ fun MyApplicationTheme(
       else -> LightColorScheme
     }
 
-  MaterialTheme(
-    colorScheme = colorScheme,
-    typography = Typography,
-    shapes = Shapes(
-      extraSmall = RoundedCornerShape(8.dp),
-      small = RoundedCornerShape(12.dp),
-      medium = RoundedCornerShape(16.dp),
-      large = RoundedCornerShape(16.dp),
-      extraLarge = RoundedCornerShape(24.dp)
-    ),
-    content = content
-  )
+  CompositionLocalProvider(
+    LocalStatusColors provides if (darkTheme) DarkStatusColors else LightStatusColors
+  ) {
+    MaterialTheme(
+      colorScheme = colorScheme,
+      typography = Typography,
+      shapes = Shapes(
+        extraSmall = RoundedCornerShape(12.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(20.dp)
+      ),
+      content = content
+    )
+  }
 }
-

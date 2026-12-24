@@ -6,7 +6,7 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 ## Phase 1 – Absichern und Fundament
 - [x] 1. Ausgangsstand prüfen: alle Prüfungen ausführen, Ergebnis im Protokoll festhalten. Nichts ändern.
 - [x] 2. Überblick: für `ReceiptAppUi.kt` und `ReceiptViewModel.kt` in `docs/CODE_MAP.md` ergänzen, welcher Screen wo liegt.
-- [ ] 3. Design-Grundlagen: Farben, Schrift, Abstände und Grundbauteile (Karte, Listenzeile, Knopf) in `ui/theme` und `Ui2Components.kt` an die Vorlagen angleichen.
+- [x] 3. Design-Grundlagen: Farben, Schrift, Abstände und Grundbauteile (Karte, Listenzeile, Knopf) in `ui/theme` und `Ui2Components.kt` an die Vorlagen angleichen.
 - [ ] 4. Adaptives Gerüst: untere Leiste auf dem Handy, linke Leiste ab Tablet-Breite. (Ändert die globale Navigation: dieser Schritt ist der ausdrückliche Auftrag dafür.)
 
 ## Phase 2 – Seite für Seite (jeweils neues Design + eigene Datei)
@@ -50,3 +50,4 @@ Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READIN
 - 24.12.2026, Schritt 11: Restliche Seiten als 11a–11k eingetragen. Nur Dokumentation.
 - 24.12.2026, Schritt 12: Entwurf `docs/ANWENDUNGSSCHICHT.md`. Nur Dokumentation.
 - 24.12.2026, Schritt 1: Ausgangsstand `ef350eb` geprüft (App-Code identisch mit `main` `cc25402`), alles bestanden. Java 21: `testDebugUnitTest` 1898 Tests, 0 Fehler, 0 ausgelassen, danach `verify-test-execution.py`. Java 17: `lintDebug` (0 Fehler, 210 Warnungen), `assembleDebug`, `assembleDebugAndroidTest`. Dazu 72 Python-Tests der CI-Skripte und `git diff --check`. Emulatortests hier nicht möglich (kein `/dev/kvm`); Nachweis für `main`: GitHub-Lauf 51181337001, 79 Tests grün. Hinweis: Der Testlauf überschreibt `app/src/test/screenshots/greeting.png` und legt `app/app/` an; beides nicht committen.
+- 24.12.2026, Schritt 3: Farben (hell und dunkel, Statusfarben), Schriftstufen, Radien und Abstände nach `docs/design/` in `ui/theme`; in `Ui2Components.kt` neu `Ui2Card`, `Ui2ListRow`, `Ui2RowDivider`, `Ui2PrimaryButton`, `Ui2SecondaryButton`, `Ui2Tone`, bestehende Bauteile angeglichen. Die Farbkonstanten in `ReceiptAppUi.kt` verweisen auf die Palette. Alles bestanden: 1904 Unit-Tests (6 neu, u. a. Kontrast hell/dunkel, Handy/Tablet, Schrift 150 %), Lint 0 Fehler/210 Warnungen, Debug- und Test-APK, `git diff --check`. Emulatortests nicht gelaufen. Noch offen für die Seitenschritte: fest verdrahtete Farben (z. B. `Color.White`) und Schriftgrößen, deshalb ist der Dunkelmodus noch nicht durchgängig; die dunklen Töne für Grün-, Rot- und Lila-Flächen sind ergänzt, weil die Vorlage nur die Startseite dunkel zeigt.

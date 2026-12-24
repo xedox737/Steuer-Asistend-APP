@@ -244,18 +244,19 @@ import com.example.api.ExtractedReceipt
 import com.example.api.ReceiptAnalysisProvider
 import com.example.data.Receipt
 import com.example.data.PropertyMetadata
+import com.example.ui.theme.ImmoPalette
 import java.text.DecimalFormat
 import java.util.Locale
 
 // Custom modern colors for the tax/accounting advisor theme
-val SlateGray = Color(0xFF475569)
-val DarkNavy = Color(0xFF0F172A)
-val EmeraldGreen = Color(0xFF059669)
-val AccentBlue = Color(0xFF2563EB)
-val WarmOrange = Color(0xFFEA580C)
-val CrimsonRed = Color(0xFFDC2626)
-val SoftBackground = Color(0xFFF8FAFC)
-val BorderColor = Color(0xFFE2E8F0)
+val SlateGray = ImmoPalette.InkMuted
+val DarkNavy = ImmoPalette.Ink
+val EmeraldGreen = ImmoPalette.Green
+val AccentBlue = ImmoPalette.Blue
+val WarmOrange = ImmoPalette.Orange
+val CrimsonRed = ImmoPalette.Red
+val SoftBackground = ImmoPalette.Background
+val BorderColor = ImmoPalette.Line
 
 val NumberFormatter = DecimalFormat("#,##0.00 €").apply {
     decimalFormatSymbols = decimalFormatSymbols.apply {

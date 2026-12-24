@@ -1,10 +1,11 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Rule
@@ -16,18 +17,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalStatusColors
+import com.example.ui.theme.ToneColors
 
 /** Shared presentation tokens. These components do not own application state. */
 object Ui2 {
-    val cardRadius = 16.dp
+    val cardRadius = 12.dp
     val iconRadius = 12.dp
-    val controlRadius = 8.dp
-    val padding = 8.dp
-    val spacing = 6.dp
+    val controlRadius = 12.dp
+    val padding = 12.dp
+    val spacing = 8.dp
+
+    /** Seitenrand der Vorlagen: Handy und Tablet. */
+    val screenPadding = 16.dp
+    val screenPaddingTablet = 24.dp
+
+    val iconTileSize = 36.dp
+    val buttonHeight = 46.dp
+    val rowMinHeight = 48.dp
 
     val shape = RoundedCornerShape(cardRadius)
     val iconShape = RoundedCornerShape(iconRadius)
@@ -38,23 +48,159 @@ object Ui2 {
     val compactCardSpacing = spacing
 }
 
+/** Bedeutung einer Farbe in Kacheln, Marken und Zeilen. */
+internal enum class Ui2Tone { Info, Success, Warning, Danger, Ai, Neutral }
+
+internal val Ui2Tone.colors: ToneColors
+    @Composable get() = with(LocalStatusColors.current) {
+        when (this@colors) {
+            Ui2Tone.Info -> info
+            Ui2Tone.Success -> success
+            Ui2Tone.Warning -> warning
+            Ui2Tone.Danger -> danger
+            Ui2Tone.Ai -> ai
+            Ui2Tone.Neutral -> neutral
+        }
+    }
+
+/** Standardkarte: weiße Fläche mit feiner Linie, ohne Schatten. */
+@Composable
+internal fun Ui2Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = Ui2.shape,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing), content = content)
+    }
+}
+
 @Composable
 internal fun Ui2Section(
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            content()
+    Ui2Card(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}
+
+@Composable
+private fun Ui2IconTile(icon: ImageVector, colors: ToneColors) {
+    Surface(Modifier.size(Ui2.iconTileSize), shape = Ui2.iconShape, color = colors.container) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = colors.content, modifier = Modifier.size(20.dp))
         }
     }
+}
+
+/** Bestehende Aufrufer geben eine Akzentfarbe statt einer Bedeutung an. */
+@Composable
+private fun accentTile(color: Color): ToneColors = when (color) {
+    AccentBlue -> Ui2Tone.Info.colors
+    EmeraldGreen -> Ui2Tone.Success.colors
+    WarmOrange -> Ui2Tone.Warning.colors
+    CrimsonRed -> Ui2Tone.Danger.colors
+    SlateGray -> Ui2Tone.Neutral.colors
+    else -> ToneColors(color.copy(alpha = 0.12f), color)
+}
+
+/**
+ * Listenzeile innerhalb einer [Ui2Card]. Mehrere Zeilen mit [Ui2RowDivider] trennen.
+ * Mit [onClick] ist die ganze Zeile antippbar und zeigt einen Pfeil, sofern [trailing] fehlt.
+ */
+@Composable
+internal fun Ui2ListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    icon: ImageVector? = null,
+    tone: Ui2Tone = Ui2Tone.Info,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) = Ui2RowContent(
+    title, subtitle, icon, tone.colors,
+    modifier.then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+    trailing ?: if (onClick != null) ({ Ui2Chevron() }) else null
+)
+
+@Composable
+internal fun Ui2RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun Ui2Chevron() = Icon(
+    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
+)
+
+@Composable
+private fun Ui2RowContent(
+    title: String,
+    subtitle: String,
+    icon: ImageVector?,
+    iconColors: ToneColors,
+    modifier: Modifier,
+    trailing: (@Composable () -> Unit)?
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = Ui2.rowMinHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (icon != null) Ui2IconTile(icon, iconColors)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Hauptaktion einer Seite. */
+@Composable
+internal fun Ui2PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    Button(onClick, modifier.heightIn(min = Ui2.buttonHeight), enabled, shape = Ui2.controlShape,
+        contentPadding = Ui2ButtonPadding) { Ui2ButtonContent(text, icon) }
+}
+
+/** Nebenaktion: weiße Fläche mit Linie und dunkler Schrift. */
+@Composable
+internal fun Ui2SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null
+) {
+    OutlinedButton(onClick, modifier.heightIn(min = Ui2.buttonHeight), enabled, shape = Ui2.controlShape,
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        contentPadding = Ui2ButtonPadding) { Ui2ButtonContent(text, icon) }
+}
+
+private val Ui2ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+@Composable
+private fun Ui2ButtonContent(text: String, icon: ImageVector?) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, style = MaterialTheme.typography.labelLarge)
 }
 
 /** Keep readable text width while preserving the existing two-column layout at normal font size. */
@@ -106,33 +252,24 @@ internal fun Ui2ActionCard(
     contentPadding: Dp = Ui2.compactCardPadding,
     iconTextSpacing: Dp = Ui2.compactCardSpacing
 ) {
-    Card(
+    Surface(
         onClick = action.onClick,
-        modifier = modifier.heightIn(min = 84.dp),
+        modifier = modifier.heightIn(min = 66.dp),
         shape = Ui2.shape,
-        colors = CardDefaults.cardColors(
-            containerColor = action.color.copy(alpha = 0.09f),
-            contentColor = MaterialTheme.colorScheme.onSurface
-        )
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             Modifier.padding(contentPadding),
             horizontalArrangement = Arrangement.spacedBy(iconTextSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(42.dp),
-                shape = Ui2.iconShape,
-                color = action.color.copy(alpha = 0.14f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(action.icon, contentDescription = null, tint = action.color, modifier = Modifier.size(25.dp))
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Ui2IconTile(action.icon, accentTile(action.color))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(action.title, style = MaterialTheme.typography.titleSmall)
                 if (action.subtitle.isNotBlank()) {
-                    Text(action.subtitle, style = MaterialTheme.typography.bodyMedium,
+                    Text(action.subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -148,7 +285,9 @@ internal fun Ui2Metric(
     color: Color = AccentBlue,
     showIcon: Boolean = true
 ) {
-    Surface(modifier, shape = Ui2.shape, color = color.copy(alpha = 0.08f)) {
+    Surface(modifier, shape = Ui2.shape, color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Row(
             Modifier.padding(Ui2.padding),
             horizontalArrangement = Arrangement.spacedBy(Ui2.spacing),
@@ -161,39 +300,30 @@ internal fun Ui2Metric(
                     "Regeln aktiv" -> Icons.Default.Rule
                     else -> Icons.Default.ReceiptLong
                 }
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = Ui2.iconShape,
-                    color = color.copy(alpha = 0.14f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, null, tint = color, modifier = Modifier.size(25.dp))
-                    }
-                }
+                Ui2IconTile(icon, accentTile(color))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    Text(value, style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface)
-                    Text(label, style = MaterialTheme.typography.bodyMedium,
+                    Text(label, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else if (value.length > 6 || LocalDensity.current.fontScale >= 1.3f) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    Text(value, style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface)
-                    Text(label, style = MaterialTheme.typography.bodyMedium,
+                    Text(label, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Text(
                     value,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.widthIn(min = 42.dp)
                 )
                 Text(
                     label,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
@@ -210,27 +340,11 @@ internal fun Ui2Destination(
     color: Color = AccentBlue,
     onClick: () -> Unit
 ) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(),
         shape = Ui2.shape, color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(Ui2.padding), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = Ui2.iconShape,
-                color = color.copy(alpha = 0.10f)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = color, modifier = Modifier.size(20.dp))
-        }
+        Ui2RowContent(title, subtitle, icon, accentTile(color),
+            Modifier.padding(horizontal = Ui2.padding, vertical = Ui2.spacing)) { Ui2Chevron() }
     }
 }
-
