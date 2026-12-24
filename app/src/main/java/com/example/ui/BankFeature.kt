@@ -6,53 +6,41 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -70,7 +58,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,15 +69,13 @@ import androidx.compose.ui.window.PopupProperties
 import com.example.data.BankMatchSuggestion
 import com.example.data.BankReceiptLink
 import com.example.data.BankReceiptMatcher
-import com.example.data.BankReconciliationStatus
-import com.example.data.BankReviewState
 import com.example.data.BankTransaction
 import com.example.data.BankTransactionClassification
 import com.example.data.Receipt
 import java.time.LocalDate
 import java.util.Locale
 
-private enum class BankToolsMode { NONE, RULES, RENT, LOAN_RECURRING, REVIEW_COMBINATIONS, REVERSE_RECEIPT, DATEV_PRECHECK }
+internal enum class BankToolsMode { NONE, RULES, RENT, LOAN_RECURRING, REVIEW_COMBINATIONS, REVERSE_RECEIPT, DATEV_PRECHECK }
 
 private data class BankAccountListState(
     val transactions: List<BankTransaction>,
@@ -98,11 +83,7 @@ private data class BankAccountListState(
     val summary: BankCompactSummary
 )
 
-private fun LazyListScope.bankSpacedItem(content: @Composable () -> Unit) {
-    item { Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { content() } }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean) -> Unit = {}) {
     val transactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
@@ -118,22 +99,26 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     val undoNotice by viewModel.bankUndoNotice.collectAsStateWithLifecycle()
     val returnToTransactionId by viewModel.bankTransactionDetailsReturnId.collectAsStateWithLifecycle()
 
-    var searchText by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(BankCompactFilter.ALL) }
-    var selectedAccountId by remember { mutableStateOf<String?>(null) }
+    var searchText by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BankCompactFilter.ALL) }
+    var selectedAccountId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTransactionId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var receiptPickerFor by remember { mutableStateOf<BankTransaction?>(null) }
     var bankPickerForReceipt by remember { mutableStateOf<Receipt?>(null) }
     var noReceiptFor by remember { mutableStateOf<BankTransaction?>(null) }
     var accountMenuOpen by remember { mutableStateOf(false) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
-    var toolsMode by remember { mutableStateOf(BankToolsMode.NONE) }
+    var toolsMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BankToolsMode.NONE) }
     var showImportDetails by remember { mutableStateOf(false) }
     var selectedTransactionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingBatchAction by remember { mutableStateOf<String?>(null) }
     var pendingPropertyChoice by remember { mutableStateOf(false) }
     var pendingCategoryChoice by remember { mutableStateOf(false) }
     var pendingCategoryAssignment by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // Außerhalb der Liste gemerkt: Nach den Buchungsdetails steht die Liste wieder an derselben Stelle.
+    val listState = rememberLazyListState()
+    val controlsState = rememberLazyListState()
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importBankFile(uri)
@@ -259,146 +244,68 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
                 )
             }
         )
+    } else if (toolsMode == BankToolsMode.RULES) {
+        BankRulesPage(viewModel, learningRules, accounts, properties) { toolsMode = BankToolsMode.NONE }
     } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).testTag("bank_transaction_list"),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            bankSpacedItem {
-                Spacer(Modifier.height(2.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = searchText,
-                        onValueChange = { searchText = it },
-                        modifier = Modifier.weight(1f).height(52.dp),
-                        singleLine = true,
-                        shape = Ui2.controlShape,
-                        placeholder = { Text("Buchungen durchsuchen …") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Suche") }
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    IconButton(
-                        onClick = {
-                            importLauncher.launch(arrayOf("text/csv", "text/xml", "application/xml", "application/zip", "application/x-zip-compressed", "application/octet-stream", "text/plain"))
-                        },
-                        modifier = Modifier.size(44.dp).clip(CircleShape).background(AccentBlue)
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = "Kontoauszug importieren", tint = Color.White)
-                    }
-                    Box {
-                        IconButton(onClick = { toolsMenuOpen = true }) {
-                            Icon(Icons.Default.Apps, contentDescription = "Weitere Funktionen", tint = DarkNavy)
-                        }
-                        DropdownMenu(expanded = toolsMenuOpen, onDismissRequest = { toolsMenuOpen = false }) {
-                            DropdownMenuItem(text = { Text("Bankregeln") }, onClick = { toolsMode = BankToolsMode.RULES; toolsMenuOpen = false })
-                            DropdownMenuItem(text = { Text("Mietabgleich") }, onClick = { toolsMode = BankToolsMode.RENT; toolsMenuOpen = false })
-                            DropdownMenuItem(text = { Text("Darlehen & Wiederkehrend") }, onClick = { toolsMode = BankToolsMode.LOAN_RECURRING; toolsMenuOpen = false })
-                            DropdownMenuItem(text = { Text("Prüfwarteschlange & Sammelzahlungen") }, onClick = { toolsMode = BankToolsMode.REVIEW_COMBINATIONS; toolsMenuOpen = false })
-                            DropdownMenuItem(text = { Text("Beleg → Bank-Zuordnung") }, onClick = { toolsMode = BankToolsMode.REVERSE_RECEIPT; toolsMenuOpen = false })
-                            DropdownMenuItem(text = { Text("DATEV-Vorprüfung") }, onClick = { toolsMode = BankToolsMode.DATEV_PRECHECK; toolsMenuOpen = false })
-                            if (!importStatus.isNullOrBlank()) {
-                                DropdownMenuItem(text = { Text("Importdetails") }, onClick = { showImportDetails = true; toolsMenuOpen = false })
-                            }
-                            DropdownMenuItem(text = { Text("Kontoauszug importieren") }, onClick = {
-                                toolsMenuOpen = false
-                                importLauncher.launch(arrayOf("text/csv", "text/xml", "application/xml", "application/zip", "application/x-zip-compressed", "application/octet-stream", "text/plain"))
-                            })
-                        }
+        val systemBack = rememberSystemBack()
+        val import = {
+            importLauncher.launch(arrayOf("text/csv", "text/xml", "application/xml", "application/zip", "application/x-zip-compressed", "application/octet-stream", "text/plain"))
+        }
+        // Suche, Konto, Status und Werkzeuge; auf breiten Tablets stehen sie links neben den Umsätzen.
+        val controls: LazyListScope.() -> Unit = {
+            item(key = "head") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Ui2PageHeader("Bank & Kontoauszüge", "Umsätze importieren und zuordnen", systemBack, "bank_back") }
+                    BankImportButton(import)
+                }
+            }
+            item(key = "account") {
+                val account = selectedAccountId?.let(accountById::get)
+                BankSelector(Icons.Default.AccountBalance, account?.displayName?.ifBlank { "Bankkonto" } ?: "Alle Konten",
+                    account?.iban?.let(::maskedIban).orEmpty().ifBlank { if (account == null) "Alle importierten Bankkonten" else "IBAN nicht hinterlegt" },
+                    "bank_account", listOf<Pair<String?, String>>(null to "Alle Konten") +
+                        accounts.map { it.accountId to "${it.displayName.ifBlank { "Bankkonto" }} • ${maskedIban(it.iban)}" }) { selectedAccountId = it }
+            }
+            item(key = "search") {
+                OutlinedTextField(searchText, { searchText = it }, Modifier.fillMaxWidth().testTag("bank_search"), singleLine = true, shape = Ui2.controlShape,
+                    placeholder = { Text("Buchungen durchsuchen …") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Suche") })
+            }
+            item(key = "filter") {
+                Ui2Grid(listOf(true, false)) { status, modifier ->
+                    Box(modifier) {
+                        if (status) BankSelector(Icons.Default.FilterList, "${BankCompactUiPolicy.filterLabel(filter)} (${BankCompactUiPolicy.countFor(counts, filter)})", "",
+                            "bank_filter", BankCompactFilter.entries.map { it to "${BankCompactUiPolicy.filterLabel(it)} (${BankCompactUiPolicy.countFor(counts, it)})" }) { filter = it }
+                        else BankToolsButton(importStatus, onImportDetails = { showImportDetails = true }, onImport = import) { toolsMode = it }
                     }
                 }
             }
-
-            if (selectedTransactionIds.isNotEmpty()) {
-                bankSpacedItem {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)), border = BorderStroke(1.dp, AccentBlue)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${selectedTransactionIds.size} ausgewählt", fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { selectedTransactionIds = emptySet() }) { Text("Abbrechen") }
-                            }
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(
-                                    com.example.data.BankBatchAction.PRIVATE to "Privat",
-                                    com.example.data.BankBatchAction.TRANSFER to "Umbuchung",
-                                    com.example.data.BankBatchAction.NO_RECEIPT_REQUIRED to "Kein Beleg",
-                                    com.example.data.BankBatchAction.REVIEW_DONE to "Erledigt",
-                                    com.example.data.BankBatchAction.REVIEW_OPEN to "Wieder öffnen"
-                                ).forEach { (action, label) ->
-                                    OutlinedButton(onClick = { pendingBatchAction = action }) { Text(label) }
-                                }
-                                OutlinedButton(onClick = { pendingPropertyChoice = true }) { Text("Immobilie") }
-                                OutlinedButton(onClick = { pendingCategoryChoice = true }) { Text("Kategorie") }
-                            }
+            if (selectedTransactionIds.isNotEmpty()) item(key = "selection") {
+                Ui2Section("${selectedTransactionIds.size} ausgewählt", Modifier.testTag("bank_selection")) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            com.example.data.BankBatchAction.PRIVATE to "Privat",
+                            com.example.data.BankBatchAction.TRANSFER to "Umbuchung",
+                            com.example.data.BankBatchAction.NO_RECEIPT_REQUIRED to "Kein Beleg",
+                            com.example.data.BankBatchAction.REVIEW_DONE to "Erledigt",
+                            com.example.data.BankBatchAction.REVIEW_OPEN to "Wieder öffnen"
+                        ).forEach { (action, label) ->
+                            OutlinedButton(onClick = { pendingBatchAction = action }) { Text(label) }
                         }
+                        OutlinedButton(onClick = { pendingPropertyChoice = true }) { Text("Immobilie") }
+                        OutlinedButton(onClick = { pendingCategoryChoice = true }) { Text("Kategorie") }
+                        TextButton(onClick = { selectedTransactionIds = emptySet() }) { Text("Abbrechen") }
                     }
                 }
             }
-
-            bankSpacedItem {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BankCompactFilter.entries.forEach { item ->
-                        FilterChip(
-                            selected = filter == item,
-                            onClick = { filter = item },
-                            label = { Text("${BankCompactUiPolicy.filterLabel(item)} (${BankCompactUiPolicy.countFor(counts, item)})", maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.White,
-                                labelColor = SlateGray,
-                                selectedContainerColor = Color(0xFF3B82F6),
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
-                }
-            }
-
-            bankSpacedItem {
-                Box {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { accountMenuOpen = true },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, BorderColor)
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccountBalance, contentDescription = null, tint = DarkNavy)
-                            Spacer(Modifier.size(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                val account = selectedAccountId?.let(accountById::get)
-                                Text(account?.displayName?.ifBlank { "Bankkonto" } ?: "Alle Konten", fontWeight = FontWeight.SemiBold, color = DarkNavy)
-                                Text(account?.iban?.let(::maskedIban).orEmpty().ifBlank { if (account == null) "Alle importierten Bankkonten" else "IBAN nicht hinterlegt" }, fontSize = 11.sp, color = SlateGray)
-                            }
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Konto auswählen")
-                        }
-                    }
-                    DropdownMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Alle Konten") }, onClick = { selectedAccountId = null; accountMenuOpen = false })
-                        accounts.forEach { account ->
-                            DropdownMenuItem(
-                                text = { Text("${account.displayName.ifBlank { "Bankkonto" }} • ${maskedIban(account.iban)}") },
-                                onClick = { selectedAccountId = account.accountId; accountMenuOpen = false }
-                            )
-                        }
-                    }
-                }
-            }
-
-            bankSpacedItem {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BankMoneySummaryCard("Eingänge", summary.incoming, true, Modifier.weight(1f))
-                    BankMoneySummaryCard("Ausgänge", summary.outgoing, false, Modifier.weight(1f))
-                    BankMoneySummaryCard("Saldo", summary.balance, summary.balance >= 0, Modifier.weight(1f))
-                }
-            }
-
-            when (toolsMode) {
-                BankToolsMode.RULES -> bankSpacedItem { ToolContainer("Bankregeln", onClose = { toolsMode = BankToolsMode.NONE }) { BankRulesPanel(viewModel, learningRules) } }
-                BankToolsMode.RENT -> bankSpacedItem { ToolContainer("Mietabgleich", onClose = { toolsMode = BankToolsMode.NONE }) { BankRentPanel(viewModel) } }
-                BankToolsMode.LOAN_RECURRING -> bankSpacedItem { ToolContainer("Darlehen & Wiederkehrend", onClose = { toolsMode = BankToolsMode.NONE }) { BankPhase2CPanel(viewModel) } }
-                BankToolsMode.REVIEW_COMBINATIONS -> bankSpacedItem { ToolContainer("Prüfwarteschlange & Sammelzahlungen", onClose = { toolsMode = BankToolsMode.NONE }) { BankPhase2DReviewPanel(viewModel) } }
-                BankToolsMode.DATEV_PRECHECK -> bankSpacedItem { ToolContainer("DATEV-Vorprüfung", onClose = { toolsMode = BankToolsMode.NONE }) { BankDatevPrecheckPanel(accountTransactions) } }
-                BankToolsMode.REVERSE_RECEIPT -> bankSpacedItem {
-                    ToolContainer("Beleg → Bank-Zuordnung", onClose = { toolsMode = BankToolsMode.NONE }) {
-                        BankReverseReceiptPanel(
+            item(key = "summary") { BankSummaryCard(summary) }
+            if (toolsMode != BankToolsMode.NONE) item(key = "tool-$toolsMode") {
+                BankToolCard(toolsMode.label, onClose = { toolsMode = BankToolsMode.NONE }) {
+                    when (toolsMode) {
+                        BankToolsMode.RENT -> BankRentPanel(viewModel)
+                        BankToolsMode.LOAN_RECURRING -> BankPhase2CPanel(viewModel)
+                        BankToolsMode.REVIEW_COMBINATIONS -> BankPhase2DReviewPanel(viewModel)
+                        BankToolsMode.DATEV_PRECHECK -> BankDatevPrecheckPanel(accountTransactions)
+                        BankToolsMode.REVERSE_RECEIPT -> BankReverseReceiptPanel(
                             transactions = accountTransactions,
                             receipts = receipts,
                             links = links,
@@ -406,59 +313,47 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
                             onChooseOther = { bankPickerForReceipt = it },
                             onUnlink = { viewModel.removeBankReceiptLink(it.linkId, it.transactionId) }
                         )
-                    }
-                }
-                BankToolsMode.NONE -> Unit
-            }
-
-            if (groups.isEmpty()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-                        Text(
-                            if (transactions.isEmpty()) "Noch keine Bankbuchungen vorhanden. Importiere CSV, CAMT.052/053 V8 oder ZIP-CAMT."
-                            else "Keine Buchung passt zu Suche, Status und Konto.",
-                            modifier = Modifier.padding(18.dp), color = SlateGray
-                        )
-                    }
-                }
-            } else {
-                groups.forEach { group ->
-                    item(key = "date-${group.key}") {
-                        Text(group.label, fontWeight = FontWeight.Bold, color = SlateGray, fontSize = 13.sp, modifier = Modifier.padding(top = 15.dp, bottom = 10.dp))
-                    }
-                    itemsIndexed(
-                        items = group.transactions,
-                        key = { _, transaction -> "transaction-${transaction.transactionId}" },
-                        contentType = { _, _ -> "bank-transaction" }
-                    ) { index, transaction ->
-                        val first = index == 0
-                        val last = index == group.transactions.lastIndex
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, BorderColor),
-                            shape = RoundedCornerShape(
-                                topStart = if (first) Ui2.cardRadius else 0.dp,
-                                topEnd = if (first) Ui2.cardRadius else 0.dp,
-                                bottomStart = if (last) Ui2.cardRadius else 0.dp,
-                                bottomEnd = if (last) Ui2.cardRadius else 0.dp
-                            )
-                        ) {
-                            BankCompactTransactionRow(
-                                transaction = transaction,
-                                selected = transaction.transactionId in selectedTransactionIds,
-                                selectionMode = selectedTransactionIds.isNotEmpty(),
-                                onClick = {
-                                    if (selectedTransactionIds.isEmpty()) selectedTransactionId = transaction.transactionId
-                                    else selectedTransactionIds = selectedTransactionIds.toggle(transaction.transactionId)
-                                },
-                                onLongClick = { selectedTransactionIds = selectedTransactionIds.toggle(transaction.transactionId) }
-                            )
-                        }
+                        BankToolsMode.RULES, BankToolsMode.NONE -> Unit
                     }
                 }
             }
-            item { Spacer(Modifier.height(20.dp)) }
+        }
+        val rows: LazyListScope.() -> Unit = {
+            if (groups.isEmpty()) item(key = "empty") {
+                if (transactions.isEmpty()) Ui2EmptyState(Icons.Default.AccountBalance, "Noch keine Bankbuchungen vorhanden",
+                    "Importiere CSV, CAMT.052/053 V8 oder ZIP-CAMT.", "Kontoauszug importieren", import, Modifier.testTag("bank_empty"))
+                else Ui2EmptyState(Icons.Default.Search, "Kein Umsatz gefunden", "Keine Buchung passt zu Suche, Status und Konto.", "Filter zurücksetzen",
+                    { searchText = ""; filter = BankCompactFilter.ALL; selectedAccountId = null }, Modifier.testTag("bank_no_hit"))
+            }
+            groups.forEach { group ->
+                item(key = "date-${group.key}") {
+                    Text(group.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(group.transactions, key = { "transaction-${it.transactionId}" }, contentType = { "bank-transaction" }) { transaction ->
+                    BankCompactTransactionRow(
+                        transaction = transaction,
+                        selected = transaction.transactionId in selectedTransactionIds,
+                        selectionMode = selectedTransactionIds.isNotEmpty(),
+                        onClick = {
+                            if (selectedTransactionIds.isEmpty()) selectedTransactionId = transaction.transactionId
+                            else selectedTransactionIds = selectedTransactionIds.toggle(transaction.transactionId)
+                        },
+                        onLongClick = { selectedTransactionIds = selectedTransactionIds.toggle(transaction.transactionId) }
+                    )
+                }
+            }
+        }
+        val window = LocalConfiguration.current
+        val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
+        val spacing = Arrangement.spacedBy(Ui2.spacing)
+        val padding = PaddingValues(bottom = Ui2.screenPadding)
+        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = margin)) {
+            if (usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("bank_controls"), state = controlsState, contentPadding = padding, verticalArrangement = spacing, content = controls)
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("bank_transaction_list"), state = listState, contentPadding = padding, verticalArrangement = spacing, content = rows)
+            } else LazyColumn(Modifier.fillMaxSize().testTag("bank_transaction_list"), state = listState, contentPadding = padding, verticalArrangement = spacing) {
+                controls(); rows()
+            }
         }
     }
 
@@ -648,124 +543,6 @@ private fun BankBatchConfirmDialog(
     )
 }
 
-private data class BankTransactionVisual(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val background: Color,
-    val foreground: Color
-)
-
-private fun bankTransactionVisual(transaction: BankTransaction): BankTransactionVisual {
-    val text = "${transaction.counterparty} ${transaction.purpose}".lowercase(Locale.GERMANY)
-    return when {
-        listOf("miete", "mieter", "kaution", "nebenkosten").any { it in text } || transaction.amount > 0 ->
-            BankTransactionVisual(Icons.Default.Home, Color(0xFFDCFCE7), Color(0xFF16A34A))
-        listOf("hornbach", "handwerk", "werkzeug").any { it in text } ->
-            BankTransactionVisual(Icons.Default.Build, Color(0xFFEFF3F8), Color(0xFF64748B))
-        listOf("haisch", "baumarkt", "obi", "toom", "bauhaus", "kartenzahlung").any { it in text } ->
-            BankTransactionVisual(Icons.Default.ShoppingCart, Color(0xFFFEE2E2), Color(0xFFEF4444))
-        listOf("stadtwerk", "strom", "gas", "wasser", "energie").any { it in text } ->
-            BankTransactionVisual(Icons.Default.Person, Color(0xFFEFF3F8), Color(0xFF64748B))
-        listOf("telekom", "vodafone", "telefon", "internet", "mobilfunk").any { it in text } ->
-            BankTransactionVisual(Icons.Default.Description, Color(0xFFEFF3F8), Color(0xFF64748B))
-        transaction.amount < 0 ->
-            BankTransactionVisual(Icons.Default.ShoppingCart, Color(0xFFFEE2E2), Color(0xFFEF4444))
-        else -> BankTransactionVisual(Icons.Default.AccountBalance, Color(0xFFEFF3F8), Color(0xFF64748B))
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun BankCompactTransactionRow(
-    transaction: BankTransaction,
-    selected: Boolean = false,
-    selectionMode: Boolean = false,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
-) {
-    val visual = bankTransactionVisual(transaction)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (selected) Color(0xFFEFF6FF) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (selectionMode) {
-            Checkbox(checked = selected, onCheckedChange = { onClick() })
-            Spacer(Modifier.size(4.dp))
-        }
-        Box(
-            modifier = Modifier.size(42.dp).clip(CircleShape).background(visual.background),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                visual.icon,
-                contentDescription = null,
-                tint = visual.foreground,
-                modifier = Modifier.size(23.dp)
-            )
-        }
-        Spacer(Modifier.size(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                transaction.counterparty.ifBlank { "Unbekannter Zahlungspartner" },
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                BankCompactUiPolicy.compactSubtitle(transaction),
-                fontSize = 11.sp,
-                color = SlateGray,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            BankPrimaryStatusBadge(transaction)
-        }
-        Spacer(Modifier.size(6.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                NumberFormatter.format(transaction.amount),
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = if (transaction.amount >= 0) EmeraldGreen else DarkNavy,
-                maxLines = 1
-            )
-            Text(formatDate(transaction.bookingDate), fontSize = 10.sp, color = SlateGray)
-            Text(
-                "›",
-                fontSize = 21.sp,
-                color = if (transaction.reconciliationStatus == BankReconciliationStatus.OPEN) AccentBlue else Color(0xFF94A3B8)
-            )
-        }
-    }
-}
-
-@Composable
-internal fun BankPrimaryStatusBadge(transaction: BankTransaction) {
-    when (transaction.classification) {
-        BankTransactionClassification.PRIVATE_IGNORED -> Text(
-            "Privat",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SlateGray
-        )
-        BankTransactionClassification.TRANSFER -> Text(
-            "Umbuchung",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = AccentBlue
-        )
-        else -> BankStatusBadge(transaction.reconciliationStatus)
-    }
-    if (transaction.classification == BankTransactionClassification.NORMAL && transaction.reviewState == BankReviewState.DONE) {
-        Text("Erledigt", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = SlateGray)
-    }
-}
-
 @Composable
 internal fun BankQuickAction(
     label: String,
@@ -789,53 +566,6 @@ internal fun BankActionCard(
     onClick: () -> Unit
 ) {
     Ui2ActionCard(Ui2Action(title, subtitle, icon, tint, onClick), modifier)
-}
-
-@Composable
-internal fun BankStatusBadge(status: String) {
-    val (background, foreground) = when (status) {
-        BankReconciliationStatus.MATCHED -> Color(0xFFDCFCE7) to Color(0xFF166534)
-        BankReconciliationStatus.PARTIAL -> Color(0xFFFFEDD5) to Color(0xFF9A3412)
-        BankReconciliationStatus.REVIEW -> Color(0xFFEDE9FE) to Color(0xFF6D28D9)
-        BankReconciliationStatus.NO_RECEIPT_REQUIRED -> Color(0xFFE2E8F0) to Color(0xFF334155)
-        else -> Color(0xFFDBEAFE) to Color(0xFF1D4ED8)
-    }
-    Text(
-        BankCompactUiPolicy.statusLabel(status),
-        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp)).background(background).padding(horizontal = 7.dp, vertical = 2.dp),
-        color = foreground,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-}
-
-@Composable
-private fun BankMoneySummaryCard(title: String, amount: Double, positiveStyle: Boolean, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-        Column(Modifier.padding(horizontal = 7.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontSize = 9.sp, color = SlateGray)
-            val amountColor = when (title) {
-                "Eingänge" -> EmeraldGreen
-                "Ausgänge" -> CrimsonRed
-                "Saldo" -> AccentBlue
-                else -> if (positiveStyle) EmeraldGreen else CrimsonRed
-            }
-            Text(NumberFormatter.format(amount), fontWeight = FontWeight.Bold, fontSize = 11.sp, color = amountColor, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun ToolContainer(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontWeight = FontWeight.Bold, color = DarkNavy, modifier = Modifier.weight(1f))
-                TextButton(onClick = onClose) { Text("Schließen") }
-            }
-            content()
-        }
-    }
 }
 
 @Composable

@@ -930,6 +930,12 @@ private fun MoreMenuOrPage(
         else PropertyTaxUi2Screen(viewModel, monitor = true, onBack = back)
         return
     }
+    if (page == "rules") {
+        val accounts by viewModel.bankAccounts.collectAsStateWithLifecycle()
+        val properties by viewModel.properties.collectAsStateWithLifecycle()
+        BankRulesPage(viewModel, rules, accounts, properties, onLearnedKnowledge = { showLearnedRules = true }, onBack = back)
+        return
+    }
     androidx.activity.compose.BackHandler(enabled = page != null, onBack = back)
     // Each list sub-page starts at its own top with its back action visible.
     val pageListState = remember(page) { LazyListState() }
@@ -954,12 +960,6 @@ private fun MoreMenuOrPage(
                     OfflineBackupCard(viewModel, onExit = back, exitLabel = backLabel,
                         onPageChanged = { scope.launch { pageListState.scrollToItem(0) } })
                 }
-            }
-            if (page == "rules") {
-                item { Ui2Section("Regeln") {
-                    Ui2Destination("Gelerntes KI-Wissen", "Händler-Zuordnungen verwalten", Icons.Default.Settings) { showLearnedRules = true }
-                    BankRulesPanel(viewModel, rules)
-                } }
             }
         } else {
             // The More screen deliberately uses compact destination rows.  It mirrors the

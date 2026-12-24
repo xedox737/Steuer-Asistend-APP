@@ -103,7 +103,7 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | TAX_CALCULATOR | `TaxCalculatorScreen` | ReceiptAppUi.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | ImmobilienManagerFeature.kt |
-| BANK | `BankScreen` | BankFeature.kt |
+| BANK | `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
 | DOCUMENTS | `DocumentManagementScreen`; Seiten in `DocumentsScreen.kt`, Aufbereitung in `DocumentPresentation.kt` | DocumentFeature.kt |
 | LOGBOOK | `LogbookScreen` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen` | ReceiptAppUi.kt |

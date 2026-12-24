@@ -157,10 +157,7 @@ class MoreMenuComposeTest {
             else if (title == "AfA Gebäude") ui.onNodeWithContentDescription("Zurück").performClick()
             else if (title == "Sanierungs-Monitor") ui.onNodeWithContentDescription("Zurück").performClick()
             else if (title == "Backup & Cloud") ui.onNodeWithContentDescription("Zurück zu Mehr").performClick()
-            else {
-                scrollMenuTo(hasText("Zurück zu Mehr"))
-                ui.onNodeWithText("Zurück zu Mehr").performClick()
-            }
+            else ui.onNodeWithContentDescription("Zurück").performClick()
             assertMenu()
             assertEquals(
                 "$title must return to the same menu position",
