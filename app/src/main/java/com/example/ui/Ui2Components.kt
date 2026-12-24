@@ -1,8 +1,11 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -14,10 +17,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalStatusColors
@@ -201,6 +206,36 @@ private fun Ui2ButtonContent(text: String, icon: ImageVector?) {
         Spacer(Modifier.width(8.dp))
     }
     Text(text, style = MaterialTheme.typography.labelLarge)
+}
+
+/** Umschalter zwischen wenigen gleichrangigen Ansichten, z. B. „Aktiv“ und „Archiv“. */
+@Composable
+internal fun Ui2SegmentedControl(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(modifier, shape = Ui2.controlShape, color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        Row(Modifier.padding(3.dp).height(IntrinsicSize.Min).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.forEachIndexed { index, label ->
+                val active = index == selected
+                val tone = Ui2Tone.Info.colors
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(Ui2.controlShape)
+                        .background(if (active) tone.container else Color.Transparent)
+                        .selectable(active, role = Role.Tab) { onSelect(index) }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                        color = if (active) tone.content else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 /** Keep readable text width while preserving the existing two-column layout at normal font size. */

@@ -5342,6 +5342,16 @@ data class AiSearchUiState(
         }
     }
 
+    /** Holt eine archivierte Immobilie zurück; alle Daten und IDs sind beim Archivieren erhalten geblieben. */
+    fun reactivateProperty(propertyId: String) {
+        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
+            val result = com.example.app.immobilien.ImmobilieReaktivieren(
+                repository::getPropertyByPropertyId, repository::updatePropertyMetadata)(propertyId)
+            if (result == com.example.app.immobilien.ImmobilieReaktivieren.Ergebnis.REAKTIVIERT &&
+                _isDriveConnected.value && _autoDriveBackup.value) syncAllToDriveAutomatically()
+        }
+    }
+
     fun deleteReceipt(id: Int, deletedBy: String = "LocalUser", reason: String = "Vom Nutzer gelöscht") {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             val receipt = repository.getReceiptById(id) ?: return@launch

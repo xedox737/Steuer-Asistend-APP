@@ -54,7 +54,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,7 +65,6 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +91,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
 import com.example.data.ManagedDocument
 import com.example.data.Loan
 import com.example.data.PropertyMetadata
@@ -194,11 +193,10 @@ fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
     val bankAssignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
     val bankLinks by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
     val bankTransactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
-    val visibleProperties = remember(properties) { properties.filterNot { it.status == "Archiviert" } }
     var openedPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PropertySection.DASHBOARD) }
     var showWizard by remember { mutableStateOf(false) }
-    val opened = properties.firstOrNull { it.propertyId == openedPropertyId }
+    val opened = properties.firstOrNull { it.propertyId == openedPropertyId && it.status != IMMOBILIE_ARCHIVIERT }
 
     if (showWizard) {
         PropertyCreationWizard(
@@ -212,94 +210,37 @@ fun ImmobilienManagerScreen(viewModel: ReceiptViewModel) {
     }
 
     if (opened == null) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag("properties_overview"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Apartment, null, tint = AccentBlue, modifier = Modifier.size(28.dp))
-                        Text("Immobilien", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    }
-                    FloatingActionButton(
-                        onClick = { showWizard = true },
-                        modifier = Modifier.testTag("add_property_button"),
-                        containerColor = AccentBlue,
-                        contentColor = Color.White
-                    ) {
-                        Icon(Icons.Default.Add, "Immobilie hinzufügen")
-                    }
-                }
-            }
-            if (properties.isEmpty()) item { Text("Noch keine Immobilie vorhanden.", color = SlateGray) }
-            items(properties, key = { it.propertyId }) { property ->
-                val units = viewModel.getWohneinheitenForProperty(property)
-                val propertyReceipts = ImmobilienManagerProjection.receipts(property, units, allReceipts)
-                PropertyOverviewCard(
-                    property,
-                    ImmobilienManagerProjection.summary(
-                        context, property, units, propertyReceipts,
-                        bankAssignments, bankLinks, bankTransactions
-                    )
-                ) {
-                    viewModel.selectProperty(property.propertyId)
-                    openedPropertyId = property.propertyId
-                    section = PropertySection.DASHBOARD
-                }
-            }
-        }
+        PropertiesOverviewScreen(
+            properties,
+            unitsOf = viewModel::getWohneinheitenForProperty,
+            summaryOf = { property, units, month ->
+                ImmobilienManagerProjection.summary(
+                    context, property, units, ImmobilienManagerProjection.receipts(property, units, allReceipts),
+                    bankAssignments, bankLinks, bankTransactions, month
+                )
+            },
+            onOpen = { property ->
+                viewModel.selectProperty(property.propertyId)
+                openedPropertyId = property.propertyId
+                section = PropertySection.DASHBOARD
+            },
+            onReactivate = { viewModel.reactivateProperty(it.propertyId) },
+            onAdd = { showWizard = true }
+        )
     } else {
         LaunchedEffect(opened.propertyId) {
             if (selected?.propertyId != opened.propertyId) viewModel.selectProperty(opened.propertyId)
         }
-        PropertyDetailHost(
-            viewModel, opened, section,
-            bankAssignments, bankLinks, bankTransactions,
-            { section = it }
-        ) { openedPropertyId = null }
-    }
-}
-
-@Composable
-private fun PropertyOverviewCard(property: PropertyMetadata, summary: PropertyManagerSummary, onClick: () -> Unit) {
-    val addressParts = property.adresse.split(',').map { it.trim() }.filter { it.isNotBlank() }
-    val streetAndHouseNumber = addressParts.firstOrNull().orEmpty()
-    val postalCodeAndCity = addressParts.drop(1).joinToString(", ")
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).testTag("property_card_${property.propertyId}"),
-        shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(property.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                PropertyCoverImage(property, Modifier.size(96.dp), compactPlaceholder = true)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(streetAndHouseNumber, fontSize = 13.sp, color = SlateGray)
-                    if (postalCodeAndCity.isNotBlank()) Text(postalCodeAndCity, fontSize = 13.sp, color = SlateGray)
-                    Text("${summary.unitCount} Einheiten", fontSize = 12.sp, color = AccentBlue, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            HorizontalDivider(color = BorderColor)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                PropertyOverviewMetric("Soll", NumberFormatter.format(summary.expectedRent), SlateGray, Modifier.weight(1f).padding(end = 12.dp))
-                VerticalDivider(Modifier.height(52.dp), color = BorderColor)
-                PropertyOverviewMetric("Ist", NumberFormatter.format(summary.actualRent), EmeraldGreen, Modifier.weight(1f).padding(horizontal = 12.dp))
-                VerticalDivider(Modifier.height(52.dp), color = BorderColor)
-                PropertyOverviewMetric("Offen", NumberFormatter.format(summary.outstandingRent), if (summary.outstandingRent > 0) CrimsonRed else EmeraldGreen, Modifier.weight(1f).padding(start = 12.dp).testTag("property_outstanding"))
+        // Noch nicht neu gestaltete Detailseiten behalten ihre bisherige Höchstbreite.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
+                PropertyDetailHost(
+                    viewModel, opened, section,
+                    bankAssignments, bankLinks, bankTransactions,
+                    { section = it }
+                ) { openedPropertyId = null }
             }
         }
-    }
-}
-
-@Composable
-private fun PropertyOverviewMetric(label: String, value: String, valueColor: Color, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        Text(label, fontSize = 11.sp, color = SlateGray)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = valueColor, maxLines = 1)
     }
 }
 
@@ -431,15 +372,15 @@ private fun PropertyReferenceDetail(property: PropertyMetadata, summary: Propert
     }
 }
 
-@Composable private fun PropertyCoverImage(property: PropertyMetadata, modifier: Modifier = Modifier, compactPlaceholder: Boolean = false) {
+@Composable internal fun PropertyCoverImage(property: PropertyMetadata, modifier: Modifier = Modifier) {
     val bitmap = remember(property.bildPfad) { property.bildPfad.takeIf { it.isNotBlank() }?.let {
         runCatching { BitmapFactory.decodeFile(com.example.data.LocalOriginalPath.resolveCurrent(it).absolutePath) }.getOrNull()
     } }
     Card(modifier, shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF))) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), "Foto von ${property.name}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Default.HomeWork, null, Modifier.size(if (compactPlaceholder) 32.dp else 40.dp), tint = AccentBlue)
-            Text(if (compactPlaceholder) "Bild hinzufügen" else "Noch kein Objektbild", fontSize = if (compactPlaceholder) 9.sp else 11.sp, color = SlateGray, maxLines = 1)
+            Icon(Icons.Default.HomeWork, null, Modifier.size(40.dp), tint = AccentBlue)
+            Text("Noch kein Objektbild", fontSize = 11.sp, color = SlateGray, maxLines = 1)
         }
     }
 }

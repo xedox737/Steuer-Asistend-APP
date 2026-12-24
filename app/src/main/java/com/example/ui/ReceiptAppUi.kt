@@ -293,9 +293,9 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
-                // „Mehr“ begrenzt seine Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
+                // Diese Bereiche begrenzen ihre Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
                 modifier = Modifier
-                    .widthIn(max = if (currentScreen == AppScreen.MORE) Dp.Unspecified else 900.dp)
+                    .widthIn(max = if (currentScreen in setOf(AppScreen.MORE, AppScreen.PROPERTIES)) Dp.Unspecified else 900.dp)
                     .fillMaxSize()
             ) {
             // Recreate only screen-local navigation/dialog state on a primary click.
