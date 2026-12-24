@@ -9,8 +9,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ImmoPilotEmulatorSmokeTest : EmulatorTestSupport() {
     @Test fun appStartsWithDashboardAndAllFivePrimaryDestinationsAreUsable() {
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
-        ui.onNodeWithText("Aktueller Stand").assertIsDisplayed()
+        ui.onNodeWithTag("dashboard").assertIsDisplayed()
+        // Die Zahlen werden im Hintergrund berechnet.
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("dashboard_cashflow").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("dashboard_cashflow").assertIsDisplayed()
         capture("dashboard")
 
         clickTab(AppScreen.RECEIPTS_LIST)
@@ -24,7 +26,7 @@ class ImmoPilotEmulatorSmokeTest : EmulatorTestSupport() {
         clickTab(AppScreen.MORE)
         ui.onNodeWithTag("more_menu").assertIsDisplayed()
         clickTab(AppScreen.DASHBOARD)
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+        ui.onNodeWithTag("dashboard").assertIsDisplayed()
         ui.onNodeWithTag("bottom_navigation").assertIsDisplayed()
     }
 }

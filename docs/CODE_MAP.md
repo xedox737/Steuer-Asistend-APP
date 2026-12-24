@@ -94,7 +94,7 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 
 | AppScreen | Composable | Datei unter `ui/` |
 |---|---|---|
-| DASHBOARD | `DashboardScreen` | ReceiptAppUi.kt |
+| DASHBOARD | `DashboardScreen` | DashboardScreen.kt; Aufbereitung DashboardPresentation.kt, Monatsauswertung app/uebersicht/Monatsuebersicht.kt |
 | RECEIPTS_LIST | `ReceiptsListScreen` | ReceiptAppUi.kt |
 | RECEIPT_DETAIL | `ReceiptDetailScreen` | ReceiptDetailScreen.kt |
 | ADD_RECEIPT | `AddReceiptScreen` | ReceiptAppUi.kt |

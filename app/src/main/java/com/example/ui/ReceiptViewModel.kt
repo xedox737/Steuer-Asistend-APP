@@ -671,7 +671,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val allLoans: StateFlow<List<com.example.data.Loan>> =
+    internal val allLoans: StateFlow<List<com.example.data.Loan>> =
         database.loanDao().getAllLoansFlow()
             .stateIn(
                 scope = viewModelScope,

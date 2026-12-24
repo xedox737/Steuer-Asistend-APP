@@ -97,6 +97,10 @@ data class StatusColors(
   val danger: ToneColors,
   val ai: ToneColors,
   val neutral: ToneColors,
+  // Diagramme: Zufluss, Abfluss, Anteilsring.
+  val chartIncome: Color,
+  val chartExpense: Color,
+  val chartRing: Color,
 )
 
 internal val LightStatusColors =
@@ -107,6 +111,9 @@ internal val LightStatusColors =
     danger = ToneColors(ImmoPalette.RedContainer, ImmoPalette.Red),
     ai = ToneColors(ImmoPalette.PurpleContainer, ImmoPalette.OnPurpleContainer),
     neutral = ToneColors(ImmoPalette.Subtle, ImmoPalette.InkMuted),
+    chartIncome = ImmoPalette.Blue,
+    chartExpense = ImmoPalette.Orange,
+    chartRing = ImmoPalette.Green,
   )
 
 internal val DarkStatusColors =
@@ -117,6 +124,9 @@ internal val DarkStatusColors =
     danger = ToneColors(ImmoPalette.DarkRedContainer, ImmoPalette.DarkRed),
     ai = ToneColors(ImmoPalette.DarkPurpleContainer, ImmoPalette.DarkPurple),
     neutral = ToneColors(ImmoPalette.DarkSubtle, ImmoPalette.DarkInkMuted),
+    chartIncome = ImmoPalette.DarkChartBlue,
+    chartExpense = ImmoPalette.Orange,
+    chartRing = ImmoPalette.DarkGreen,
   )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }

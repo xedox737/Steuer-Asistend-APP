@@ -261,7 +261,8 @@ class Phase5BComposeWorkflowTest {
         runBlocking(Dispatchers.IO) { db.receiptDao().insertReceipt(expense(901, 100.0, "").copy(pruefstatus = "UNGEPRUEFT")) }
         ui.waitUntilAndroidState(10000) { vm.receipts.value.size == 1 }
         ui.runOnIdle { vm.setScreen(AppScreen.DASHBOARD) }
-        ui.onNodeWithText("Belege prüfen").assertExists()
+        ui.waitUntilAndroidState(10000) { ui.onAllNodesWithTag("dashboard_task_receipts").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("1 Beleg prüfen").assertExists()
         ui.onNodeWithText("Offene Belege").assertDoesNotExist()
         ui.runOnIdle { vm.setScreen(AppScreen.RECEIPTS_LIST) }
         ui.onNodeWithText("Belege mit KI durchsuchen").assertExists()

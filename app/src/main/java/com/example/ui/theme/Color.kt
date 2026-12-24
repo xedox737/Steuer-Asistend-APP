@@ -33,6 +33,7 @@ internal object ImmoPalette {
   val DarkBlue = Color(0xFF93B4FF)
   val OnDarkBlue = Color(0xFF0B1638)
   val DarkBlueContainer = Color(0xFF1E3A6E)
+  val DarkChartBlue = Color(0xFF3B82F6)
   val DarkGreen = Color(0xFF34D399)
   val DarkOrange = Color(0xFFFDBA74)
   val DarkOrangeContainer = Color(0xFF43230F)

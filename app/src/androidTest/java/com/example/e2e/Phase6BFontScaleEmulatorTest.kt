@@ -25,9 +25,11 @@ abstract class Phase6BFontScaleMatrix : EmulatorTestSupport() {
         }
         scenario.onActivity { assertEquals(fontScale, it.resources.configuration.fontScale, .01f) }
         completeText("Immobilien. Finanzen. Steuern.")
-        completeText("Schön, dass du da bist!")
+        completeText("Übersicht")
         completeText("Immobilien")
-        completeText("Fehlende Bankbelege", scroll = true)
+        // Die Zahlen werden im Hintergrund berechnet.
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("dashboard_cashflow").fetchSemanticsNodes().isNotEmpty() }
+        completeText("Zu erledigen", scroll = true)
         capture("phase6b-dashboard-bankbelege-font-$fontScale")
         completeText("Kontoauszüge importieren", scroll = true)
         capture("phase6b-dashboard-font-$fontScale")

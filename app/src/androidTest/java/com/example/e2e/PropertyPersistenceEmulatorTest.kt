@@ -62,7 +62,7 @@ class PropertyPersistenceEmulatorTest : EmulatorTestSupport() {
         // recreate() alone retains the ViewModel. Close and launch to prove disk reload.
         scenario.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+        ui.onNodeWithTag("dashboard").assertIsDisplayed()
         val reloadedModel = vm
         assertNotSame(originalModel, reloadedModel)
         ui.waitUntil(10_000) { reloadedModel.properties.value.any { it.propertyId == saved.propertyId } &&

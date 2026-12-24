@@ -15,8 +15,10 @@ class FontScaleEmulatorTest : EmulatorTestSupport() {
 
     @Test fun realLargeFontKeepsDashboardDatevEntryAndPrimaryNavigationUsable() {
         scenario.onActivity { assertEquals(1.5f, it.resources.configuration.fontScale, .01f) }
-        visibleTextWithoutOverflow("Willkommen bei ImmoPilot")
-        visibleTextWithoutOverflow("Aktueller Stand")
+        visibleTextWithoutOverflow("Übersicht")
+        // Die Zahlen werden im Hintergrund berechnet.
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("dashboard_cashflow").fetchSemanticsNodes().isNotEmpty() }
+        visibleTextWithoutOverflow("Einnahmen")
         capture("dashboard-font-1.5")
         clickMore("DATEV Export")
         visibleTextWithoutOverflow("DATEV Export")
@@ -28,7 +30,7 @@ class FontScaleEmulatorTest : EmulatorTestSupport() {
         capture("datev-font-1.5")
         listOf(AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.PROPERTIES,
             AppScreen.MORE, AppScreen.DASHBOARD).forEach { clickTab(it) }
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+        ui.onNodeWithTag("dashboard").assertIsDisplayed()
     }
 
     private fun visibleTextWithoutOverflow(text: String) {

@@ -39,7 +39,7 @@ class NavigationBackstackEmulatorTest : EmulatorTestSupport() {
     private fun assertUnitsInsteadOfDashboard() {
         ui.onNodeWithTag("property_units_overview").assertIsDisplayed()
         ui.onNodeWithTag("unit_detail_list").assertDoesNotExist()
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertDoesNotExist()
+        ui.onNodeWithTag("dashboard").assertDoesNotExist()
         ui.onNodeWithTag("nav_item_properties").assertIsSelected()
         assertEquals(AppScreen.PROPERTIES, vm.currentScreen.value)
     }

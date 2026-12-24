@@ -64,7 +64,7 @@ private fun estimatedAnnualInterest(loan: Loan): Double =
     loan.restschuld.coerceAtLeast(0.0) * (loan.sollzinsProzent.coerceAtLeast(0.0) / 100.0) *
         (loan.vermietungsanteilProzent.coerceIn(0.0, 100.0) / 100.0)
 
-private fun isInterestReceipt(receipt: Receipt): Boolean =
+internal fun isInterestReceipt(receipt: Receipt): Boolean =
     receipt.hauptkategorie == "Finanzierung, Kredite & Versicherungen" &&
         (receipt.unterkategorie.equals("Kreditzinsen", ignoreCase = true) ||
             receipt.beschreibung.contains("zins", ignoreCase = true) ||

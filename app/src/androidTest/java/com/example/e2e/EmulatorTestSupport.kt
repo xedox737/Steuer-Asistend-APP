@@ -134,7 +134,7 @@ abstract class EmulatorTestSupport {
                 throw failure
             }
             scenario = ActivityScenario.launch(MainActivity::class.java)
-            ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+            ui.onNodeWithTag("dashboard").assertIsDisplayed()
             // Semantics can remain readable behind another Android window. Real key
             // input requires the launched activity to own focus, not just Compose roots.
             try {

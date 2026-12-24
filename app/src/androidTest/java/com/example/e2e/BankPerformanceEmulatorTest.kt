@@ -120,7 +120,7 @@ class BankPerformanceEmulatorTest : EmulatorTestSupport() {
                 val startupGap: Long
                 try {
                     scenario = ActivityScenario.launch(MainActivity::class.java)
-                    ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+                    ui.onNodeWithTag("dashboard").assertIsDisplayed()
                     val model = vm
                     ui.waitUntil(10_000) { model.bankTransactions.value.size == count && model.receipts.value.size == 40 }
                     startupMs = SystemClock.uptimeMillis() - startupAt
@@ -234,7 +234,7 @@ class BankPerformanceEmulatorTest : EmulatorTestSupport() {
         // from turning the sampled matching phase into a cache-hit profile.
         scenario.close()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        ui.onNodeWithText("Willkommen bei ImmoPilot").assertIsDisplayed()
+        ui.onNodeWithTag("dashboard").assertIsDisplayed()
         val model = vm
         ui.waitUntil(10_000) { model.bankTransactions.value.size == count && model.receipts.value.size == 40 }
         prepareBankEntry()
