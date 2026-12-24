@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Stammdaten</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&amp;display=swap">
+<style>body{margin:0}a{color:#2563EB}a:hover{color:#2563EB}</style>
+</helmet>
+<div style="width:390px;height:844px;overflow:hidden;position:relative;display:flex;flex-direction:column;background:#F8FAFC;color:#0F172A;font-family:Roboto,sans-serif">
+
+<sc-if value="{{ sheetOpen }}"><div style="position:absolute;inset:0;z-index:5;background:#F8FAFC;display:flex;flex-direction:column"><div role="dialog" aria-label="{{ sheetTitle }}" style="flex:1;min-height:0;overflow-y:auto;box-sizing:border-box;padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px"><div style="flex:none;display:flex;align-items:center;gap:4px;min-height:44px"><button type="button" onClick="{{ close }}" aria-label="Zurück" style="width:44px;height:44px;border:0;padding:0;background:transparent;color:#0F172A;display:flex;align-items:center;cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></button><h2 style="margin:0;flex:1;font-size:20px">{{ sheetTitle }}</h2></div><sc-for list="{{ fields }}" as="f"><label style="flex:none;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#475569">{{ f.label }}<input value="{{ f.value }}" onChange="{{ f.change }}" style="height:44px;box-sizing:border-box;padding:0 12px;border:1px solid #64748B;border-radius:12px;background:#FFFFFF;color:#0F172A;font:400 14px Roboto,sans-serif"></label></sc-for><button type="button" onClick="{{ save }}" style="flex:none;height:48px;border:0;border-radius:12px;background:#2563EB;color:#FFFFFF;font:700 14px Roboto,sans-serif;cursor:pointer">Stammdaten speichern</button></div></div></sc-if>
+<div style="flex:1;min-height:0;overflow-y:auto;box-sizing:border-box;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px">
+<div style="flex:none;display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;flex:none;border-radius:12px;background:#DBEAFE;color:#1E40AF;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"></path><path d="M5 9.5V21h5v-6h4v6h5V9.5"></path></svg></div><div><div style="font-size:18px;line-height:1.3;font-weight:800">ImmoPilot</div><div style="font-size:12px;line-height:1.3;color:#475569">Immobilien. Finanzen. Steuern.</div></div></div>
+<div style="flex:none;display:flex;align-items:center;gap:4px;min-height:40px"><a href="Objekt.dc.html" aria-label="Zurück" style="width:36px;height:40px;display:flex;align-items:center;color:#0F172A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a><div style="flex:1"><h1 style="margin:0;font-size:20px;line-height:1.2">Stammdaten</h1><div style="font-size:12px;line-height:1.3;color:#475569">Mehrfamilienhaus A</div></div></div>
+<img src="/_blob/72fbbdc7c97cfe47459bc3a839f35013" alt="Mehrfamilienhaus A" style="flex:none;width:100%;height:128px;object-fit:cover;border-radius:12px;display:block">
+<div style="flex:none;display:flex;gap:6px"><div style="flex:1;padding:8px 10px;border-radius:12px;background:#ECFDF5"><div style="font-size:12px;color:#475569">Wohnfläche</div><div style="font-size:17px;font-weight:800">476 m²</div></div><div style="flex:1;padding:8px 10px;border-radius:12px;background:#ECFDF5"><div style="font-size:12px;color:#475569">Einheiten</div><div style="font-size:17px;font-weight:800">8</div></div><div style="flex:1;padding:8px 10px;border-radius:12px;background:#ECFDF5"><div style="font-size:12px;color:#475569">Baujahr</div><div style="font-size:17px;font-weight:800">{{ baujahr }}</div></div></div>
+<sc-for list="{{ groups }}" as="g"><div style="flex:none;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:8px 14px 12px;display:flex;flex-direction:column"><div style="display:flex;align-items:center;gap:10px;min-height:44px"><h2 style="margin:0;flex:1;font-size:15px">{{ g.title }}</h2><button type="button" onClick="{{ g.edit }}" aria-label="{{ g.editLabel }}" style="height:44px;padding:0 4px;border:0;background:transparent;color:#1E40AF;font:700 13px Roboto,sans-serif;cursor:pointer">Bearbeiten</button></div><sc-for list="{{ g.rows }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;padding:5px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.label }}</span><span style="font-weight:600;text-align:right">{{ r.value }}</span></div></sc-for></div></sc-for>
+<a href="AfA.dc.html" style="text-decoration:none;flex:none;box-sizing:border-box;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font:700 14px Roboto,sans-serif;background:#D1FAE5;color:#064E3B">AfA-Berechnung ansehen</a>
+</div><nav aria-label="Hauptnavigation" style="flex:none;height:68px;box-sizing:border-box;padding:8px 4px;display:flex;background:#FFFFFF;border-top:1px solid #E2E8F0"><a href="Main.dc.html" style="all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:12px;color:#475569;font-weight:500"><span style="width:52px;height:30px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"></path><path d="M5 9.5V21h5v-6h4v6h5V9.5"></path></svg></span><span>Start</span></a><a href="Belege.dc.html" style="all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:12px;color:#475569;font-weight:500"><span style="width:52px;height:30px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M9 11h7M9 15h7"></path></svg></span><span>Belege</span></a><a href="Scannen.dc.html" style="all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:12px;color:#475569;font-weight:500"><span style="width:40px;height:40px;margin-top:-6px;border-radius:50%;background:#2563EB;color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span>Scannen</span></a><a href="Immobilien.dc.html" style="all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:12px;color:#0F172A;font-weight:700"><span style="width:52px;height:30px;border-radius:12px;background:#DBEAFE;color:#1E40AF;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h10v17M14 10h6v11M2 21h20M8 8h2M8 12h2M8 16h2"></path></svg></span><span>Immobilien</span></a><a href="Mehr.dc.html" style="all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;font-size:12px;color:#475569;font-weight:500"><span style="width:52px;height:30px;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></span><span>Mehr</span></a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const saved = s.saved || {};
+const typed = s.typed || {};
+const data = [
+['Adresse und Gebäude', [['Straße','Musterstraße 12'],['PLZ und Ort','00000 Musterstadt'],['Objektart','Mehrfamilienhaus'],['Baujahr','1972'],['Grundstücksfläche','640 m²'],['Geschosse','EG bis Dachgeschoss'],['Stellplätze','6']]],
+['Energie und Technik', [['Heizung','Gas-Zentralheizung'],['Energieausweis','gültig bis 2031'],['Heizungswartung','fällig seit 12.11.2026']]],
+['Kauf und Steuer', [['Kaufdatum','01.03.2017'],['Kaufpreis','275.000,00 €'],['Kaufnebenkosten','25.000,00 €'],['Anteil Grund und Boden','78.000,00 €'],['Anteil Gebäude','222.000,00 €'],['AfA pro Jahr (2 %)','4.440,00 €']]],
+['Grundbuch und Grundsteuer', [['Amtsgericht','Musterstadt'],['Grundbuchblatt','0000'],['Flurstück','00/0'],['Aktenzeichen Finanzamt','000/000/0000'],['Grundsteuer pro Jahr','1.120,00 €']]],
+['Versicherung und Kontakte', [['Gebäudeversicherung','Muster Versicherung'],['Vertragsnummer','VS-0000'],['Verwaltung','Selbstverwaltung'],['Hausmeister','Muster Service'],['Notfall Heizung','0000 000000']]],
+['Notizen', [['Notiz','Hauptwasserhahn im Keller']]]
+];
+const value = (label, v) => saved[label] === undefined ? v : saved[label];
+const open = s.sheet === undefined || s.sheet === null ? null : data[s.sheet];
+return {
+baujahr: value('Baujahr', '1972'),
+groups: data.map(([title, rows], i) => ({ title, editLabel: title + ' bearbeiten', edit: () => this.setState({ sheet: i, typed: {} }), rows: rows.map(([label, v]) => ({ label, value: value(label, v) })) })),
+sheetOpen: !!open,
+sheetTitle: open ? open[0] : '',
+fields: open ? open[1].map(([label, v]) => ({ label, value: typed[label] === undefined ? value(label, v) : typed[label], change: (e) => this.setState({ typed: Object.assign({}, typed, { [label]: e.target.value }) }) })) : [],
+close: () => this.setState({ sheet: null }),
+save: () => this.setState({ sheet: null, saved: Object.assign({}, saved, typed) })
+};
+}
+}
+</script>
+</body>
+</html>

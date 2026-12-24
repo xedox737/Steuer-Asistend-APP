@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Bank Tablet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1280px;height:800px;overflow:hidden;display:flex;background:#F8FAFC;color:#0F172A;font-family:Roboto,sans-serif">
+<nav aria-label="Hauptnavigation" style="flex:none;width:92px;box-sizing:border-box;padding:18px 0;display:flex;flex-direction:column;align-items:center;gap:18px;background:#FFFFFF;border-right:1px solid #E2E8F0"><a href="Main-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/></svg></span>Start</a><a href="Belege-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg></span>Belege</a><a href="Scannen-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 5v14M5 12h14"/></svg></span>Scannen</a><a href="Immobilien-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 21V4h10v17M14 10h6v11M2 21h20M8 8h2M8 12h2M8 16h2"/></svg></span>Immobilien</a><a href="Mehr-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:700;color:#0F172A"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#DBEAFE;color:#1E40AF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></span>Mehr</a></nav>
+<section style="flex:none;width:420px;box-sizing:border-box;padding:18px 16px;display:flex;flex-direction:column;gap:10px;border-right:1px solid #E2E8F0;min-height:0">
+<div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><h1 style="margin:0;font-size:22px">Bank</h1><div style="font-size:12px;color:#475569">Vermietung · DE00 1234 5678 9012 3456 78</div></div><a href="Bank-Konten-Tablet.dc.html" style="text-decoration:none;height:46px;padding:0 20px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;height:40px;padding:0 14px;background:#FFFFFF;border:1px solid #E2E8F0;color:#1E40AF">Konten und Import</a></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><sc-for list="{{ filter }}" as="f"><button type="button" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}" style="flex:1;height:40px;border-radius:12px;border:1px solid #E2E8F0;font:600 13px Roboto,sans-serif;cursor:pointer;background:{{ f.bg }};color:{{ f.fg }}">{{ f.name }}</button></sc-for></div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px"><sc-for list="{{ items }}" as="u"><button type="button" aria-pressed="{{ u.on }}" onClick="{{ u.pick }}" style="flex:none;display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 12px;border-radius:12px;border:2px solid {{ u.border }};background:{{ u.rowBg }};text-align:left;font-family:Roboto,sans-serif;color:#0F172A;cursor:pointer"><span style="width:40px;height:40px;flex:none;border-radius:12px;background:#F1F5F9;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#475569">{{ u.day }}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:800">{{ u.title }}</span><span style="font-size:12px;color:#475569">{{ u.sub }}</span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span style="font-size:14px;font-weight:800">{{ u.amount }}</span><span style="padding:2px 9px;border-radius:12px;background:{{ u.bg }};color:{{ u.fg }};font-size:12px;font-weight:700;white-space:nowrap">{{ u.status }}</span></span></button></sc-for></div>
+</section>
+<main style="flex:1;min-width:0;box-sizing:border-box;padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px">
+<div style="flex:none;border-radius:20px;padding:18px 20px;background:linear-gradient(135deg,#1E40AF,#2563EB);color:#FFFFFF;display:flex;align-items:center;gap:16px"><div style="flex:1;min-width:0"><div style="font-size:12px;opacity:0.85">{{ sel.sub }}</div><h2 style="margin:2px 0 0;font-size:24px">{{ sel.title }}</h2><div style="font-size:28px;font-weight:800;margin-top:6px">{{ sel.amount }}</div></div><span style="padding:5px 12px;border-radius:12px;background:{{ sel.bg }};color:{{ sel.fg }};font-size:13px;font-weight:700">{{ sel.badge }}</span></div><div style="flex:none;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:15px">Buchung</h3><sc-for list="{{ sel.rows }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;line-height:1.4;padding:9px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.k }}</span><span style="font-weight:600;text-align:right">{{ r.v }}</span></div></sc-for></div><sc-if value="{{ sel.action }}"><a href="{{ sel.href }}" style="text-decoration:none;height:46px;padding:0 20px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none;background:#2563EB;color:#FFFFFF">{{ sel.action }}</a></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const look = { offen: ['#FFEDD5','#9A3412','Offen'], teil: ['#FEF3C7','#854D0E','Teilweise'], ok: ['#D1FAE5','#064E3B','Bestätigt'], privat: ['#F1F5F9','#475569','Privat'], um: ['#DBEAFE','#1E40AF','Umbuchung'] };
+const tx = (id, kind, day, title, note, amount, assign, action, href) => ({ id, kind, day, title, sub: day + '2026 · ' + note, amount, action, href, rows: [['Buchungsdatum', day + '2026'],['Konto','Vermietung'],['Verwendung', note],['Zuordnung', assign]] });
+const data = [
+tx(1,'offen','03.11.','Miete WE02','Miete · Mehrfamilienhaus A','+500,00 €','Mehrfamilienhaus A · WE02','Zuordnung prüfen','Buchung-Tablet.dc.html'),
+tx(2,'offen','04.11.','Handwerker','Instandhaltung','−245,00 €','noch zu prüfen','Zuordnung prüfen','Buchung-Tablet.dc.html'),
+tx(3,'ok','05.11.','Versicherung','Gebäudeversicherung','−120,00 €','Mehrfamilienhaus A','',''),
+tx(4,'teil','06.11.','Baumarkt','120,00 € zugeordnet','−180,00 €','60,00 € noch offen','Betrag aufteilen','Aufteilen-Tablet.dc.html'),
+tx(5,'privat','07.11.','Supermarkt','Zählt nicht zur Vermietung','−64,30 €','privat','',''),
+tx(6,'um','08.11.','Übertrag Rücklage','Zwischen eigenen Konten','−300,00 €','Konto Rücklage','','')
+];
+const chips = [['alle','Alle (6)'],['offen','Offen (2)'],['teil','Teilweise (1)'],['ok','Bestätigt (1)']];
+const filter = s.filter || 'alle';
+const list = data.filter((d) => filter === 'alle' || d.kind === filter);
+const id = list.some((d) => d.id === s.id) ? s.id : (list[0] || data[0]).id;
+const items = list.map((d) => { const c = look[d.kind], on = d.id === id; return Object.assign({}, d, { bg: c[0], fg: c[1], status: c[2], on: on ? 'true' : 'false', border: on ? '#2563EB' : '#E2E8F0', rowBg: on ? '#EFF6FF' : '#FFFFFF', pick: () => this.setState({ id: d.id }) }); });
+const d = data.find((x) => x.id === id);
+const chip = chips.map(([k, name]) => ({ name, on: filter === k ? 'true' : 'false', bg: filter === k ? '#D1FAE5' : '#FFFFFF', fg: filter === k ? '#064E3B' : '#0F172A', pick: () => this.setState({ filter: k, id: null }) }));
+const sel = Object.assign({}, d, { badge: look[d.kind][2], bg: look[d.kind][0], fg: look[d.kind][1], rows: d.rows.map(([k, v]) => ({ k, v })) });
+return { items, filter: chip, sel };
+}
+}
+</script>
+</body>
+</html>

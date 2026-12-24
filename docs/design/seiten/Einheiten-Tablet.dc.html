@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Einheiten Tablet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700;800&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1280px;height:800px;overflow:hidden;display:flex;background:#F8FAFC;color:#0F172A;font-family:Roboto,sans-serif">
+<nav aria-label="Hauptnavigation" style="flex:none;width:92px;box-sizing:border-box;padding:18px 0;display:flex;flex-direction:column;align-items:center;gap:18px;background:#FFFFFF;border-right:1px solid #E2E8F0"><a href="Main-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/></svg></span>Start</a><a href="Belege-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg></span>Belege</a><a href="Scannen-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 5v14M5 12h14"/></svg></span>Scannen</a><a href="Immobilien-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:700;color:#0F172A"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#DBEAFE;color:#1E40AF"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M4 21V4h10v17M14 10h6v11M2 21h20M8 8h2M8 12h2M8 16h2"/></svg></span>Immobilien</a><a href="Mehr-Tablet.dc.html" style="text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:#475569"><span style="width:52px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:transparent;color:#475569"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></span>Mehr</a></nav>
+<section style="flex:none;width:400px;box-sizing:border-box;padding:18px 16px;display:flex;flex-direction:column;gap:10px;border-right:1px solid #E2E8F0;min-height:0">
+<div><h1 style="margin:0;font-size:22px">Einheiten</h1><div style="font-size:12px;color:#475569">Mehrfamilienhaus A · 8 Einheiten, 7 vermietet</div></div>
+<div style="display:flex;gap:8px"><sc-for list="{{ filter }}" as="f"><button type="button" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}" style="flex:1;height:40px;border-radius:12px;border:1px solid #E2E8F0;font:600 13px Roboto,sans-serif;cursor:pointer;background:{{ f.bg }};color:{{ f.fg }}">{{ f.name }}</button></sc-for></div>
+<div style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px"><sc-for list="{{ units }}" as="u"><button type="button" aria-pressed="{{ u.on }}" onClick="{{ u.pick }}" style="flex:none;display:flex;align-items:center;gap:10px;min-height:60px;padding:6px 12px;border-radius:12px;border:2px solid {{ u.border }};background:{{ u.rowBg }};text-align:left;font-family:Roboto,sans-serif;color:#0F172A;cursor:pointer"><span style="width:40px;height:40px;flex:none;border-radius:12px;background:{{ u.bg }};color:{{ u.fg }};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800">{{ u.nr }}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column"><span style="font-size:14px;font-weight:800">{{ u.name }}</span><span style="font-size:12px;color:#475569">{{ u.short }}</span></span><span style="padding:3px 9px;border-radius:12px;background:{{ u.bg }};color:{{ u.fg }};font-size:12px;font-weight:700;white-space:nowrap">{{ u.status }}</span></button></sc-for></div>
+</section>
+<main style="flex:1;min-width:0;box-sizing:border-box;padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:12px">
+<div style="flex:none;border-radius:20px;padding:18px 20px;background:linear-gradient(135deg,#1E40AF,#2563EB);color:#FFFFFF;display:flex;align-items:center;gap:16px"><div style="flex:1;min-width:0"><div style="font-size:12px;opacity:0.85">{{ sel.title }}</div><h2 style="margin:2px 0 0;font-size:24px">{{ sel.name }}</h2><div style="font-size:13px;margin-top:4px">{{ sel.facts }}</div></div><a href="{{ sel.href }}" style="text-decoration:none;height:44px;padding:0 18px;border-radius:12px;background:#FFFFFF;color:#1E40AF;font-weight:700;font-size:14px;display:flex;align-items:center">Ganze Akte öffnen</a></div>
+<div style="flex:none;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start">
+<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:15px">Miete</h3><sc-for list="{{ rent }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;padding:5px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.k }}</span><span style="font-weight:600;text-align:right">{{ r.v }}</span></div></sc-for></div>
+<sc-if value="{{ sel.rented }}"><div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:15px">Mietvertrag</h3><sc-for list="{{ contract }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;padding:5px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.k }}</span><span style="font-weight:600;text-align:right">{{ r.v }}</span></div></sc-for></div></sc-if>
+<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:15px">Wohnung</h3><sc-for list="{{ flat }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;padding:5px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.k }}</span><span style="font-weight:600;text-align:right">{{ r.v }}</span></div></sc-for></div>
+<sc-if value="{{ sel.rented }}"><div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-size:15px">Mieter</h3><sc-for list="{{ tenant }}" as="r"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;padding:5px 0;border-top:1px solid #F1F5F9"><span style="color:#475569">{{ r.k }}</span><span style="font-weight:600;text-align:right">{{ r.v }}</span></div></sc-for></div></sc-if>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const filter = s.filter || 'alle', nr = s.nr || 'WE02';
+const data = [['WE01','Erdgeschoss','A. Muster',62,2,'01.04.2021',2],['WE02','Obergeschoss','M. Beispiel',68,3,'01.09.2022',3],['WE03','Obergeschoss','S. Probe',54,2,'01.02.2020',1],['WE04','2. Obergeschoss','J. Vorlage',68,3,'15.06.2023',2],['WE05','2. Obergeschoss','K. Test',54,2,'01.11.2019',1],['WE06','3. Obergeschoss','L. Demo',68,3,'01.03.2024',4],['WE07','3. Obergeschoss','R. Entwurf',54,2,'01.08.2025',2],['WE08','Dachgeschoss','',48,2,'',0]];
+const kind = (u) => !u[2] ? 'leer' : u[0] === 'WE02' ? 'offen' : 'ok';
+const look = { ok: ['#D1FAE5','#064E3B','Bezahlt'], offen: ['#FFEDD5','#9A3412','100 € offen'], leer: ['#F1F5F9','#475569','Leer'] };
+const units = data.filter((u) => filter === 'alle' || kind(u) === filter).map((u) => { const c = look[kind(u)], on = u[0] === nr; return { nr: u[0], name: u[2] || 'Leerstand', short: u[3] + ' m² · ' + u[4] + ' Zi. · ' + u[1], bg: c[0], fg: c[1], status: c[2], on: on ? 'true' : 'false', border: on ? '#2563EB' : '#E2E8F0', rowBg: on ? '#EFF6FF' : '#FFFFFF', pick: () => this.setState({ nr: u[0] }) }; });
+const u = data.find((x) => x[0] === nr);
+const rows = (list) => list.map(([k, v]) => ({ k, v }));
+const rented = !!u[2];
+return {
+units,
+filter: [['alle','Alle (8)','WE02'],['offen','Offen (1)','WE02'],['leer','Leer (1)','WE08']].map(([id, name, first]) => ({ name, on: filter === id ? 'true' : 'false', bg: filter === id ? '#D1FAE5' : '#FFFFFF', fg: filter === id ? '#064E3B' : '#0F172A', pick: () => this.setState(id === 'alle' ? { filter: id } : { filter: id, nr: first }) })),
+sel: { title: u[0] + ' · ' + u[1], name: u[2] || 'Leerstand', facts: u[3] + ' m² · ' + u[4] + ' Zimmer' + (rented ? ' · seit ' + u[5] : ''), rented, href: u[0] === 'WE02' ? 'Einheit-Tablet.dc.html' : 'Einheit-WE01-Tablet.dc.html' },
+rent: rows([[rented ? 'Warmmiete' : 'Geplante Warmmiete','600,00 €'],['Kaltmiete','500,00 €'],['Nebenkosten','100,00 €'],['Kaltmiete je m²',(500 / u[3]).toFixed(2).replace('.', ',') + ' €']].concat(rented ? [['Erhalten im November', u[0] === 'WE02' ? '500,00 €' : '600,00 €']] : [])),
+contract: rows([['Mietbeginn', u[5]],['Laufzeit','unbefristet'],['Kaution','1.500,00 €'],['Fällig','3. Werktag im Monat']]),
+flat: rows([['Lage', u[1]],['Wohnfläche', u[3] + ' m²'],['Zimmer', u[4]],['Heizung','Gas-Zentralheizung']]),
+tenant: rows([['Personen im Haushalt', u[6]],['Telefon','0000 000000'],['E-Mail','mieter@example.com']])
+};
+}
+}
+</script>
+</body>
+</html>
