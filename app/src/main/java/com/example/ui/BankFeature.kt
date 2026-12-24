@@ -103,8 +103,6 @@ import com.example.data.Receipt
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private enum class BankToolsMode { NONE, RULES, RENT, LOAN_RECURRING, REVIEW_COMBINATIONS, REVERSE_RECEIPT, DATEV_PRECHECK }
 
@@ -186,7 +184,7 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
         initialValue = BankAccountListState(emptyList(), BankCompactUiPolicy.counts(emptyList()), BankCompactUiPolicy.summary(emptyList())),
         transactions, selectedAccountId
     ) {
-        value = withContext(Dispatchers.Default) {
+        value = calculateInBackground {
             val rows = BankCompactUiPolicy.account(transactions, selectedAccountId)
             BankAccountListState(rows, BankCompactUiPolicy.counts(rows), BankCompactUiPolicy.summary(rows))
         }
@@ -197,7 +195,7 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     val today = LocalDate.now()
     val groups by produceState(emptyList<BankDateGroup>(), accountTransactions, filter, searchText, today) {
         // A superseded search cannot publish results after its replacement.
-        value = withContext(Dispatchers.Default) {
+        value = calculateInBackground {
             BankCompactUiPolicy.group(
                 BankCompactUiPolicy.search(BankCompactUiPolicy.filter(accountTransactions, filter), searchText), today
             )
@@ -1342,7 +1340,7 @@ private fun BankReverseReceiptPanel(
 ) {
     val suggestions by key(transactions, receipts, links) {
         produceState<Map<Int, BankMatchSuggestion>?>(null) {
-            value = withContext(Dispatchers.Default) {
+            value = calculateInBackground {
                 receipts.take(30).mapNotNull { receipt ->
                     BankReceiptMatcher.bestForReceipt(receipt, transactions, links)?.let { receipt.id to it }
                 }.toMap()
@@ -1501,7 +1499,7 @@ private fun BankTransactionPickerDialog(
 ) {
     val ranked by key(receipt, transactions, links) {
         produceState<List<BankMatchSuggestion>?>(null) {
-            value = withContext(Dispatchers.Default) {
+            value = calculateInBackground {
                 BankReceiptMatcher.rankTransactionsForReceipt(receipt, transactions, links)
             }
         }

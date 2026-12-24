@@ -432,3 +432,18 @@ internal fun Ui2Destination(
             Modifier.padding(horizontal = Ui2.padding, vertical = Ui2.spacing)) { Ui2Chevron() }
     }
 }
+
+/** Hinweis, wenn eine Liste leer ist, mit der naheliegenden nächsten Aktion. */
+@Composable
+internal fun Ui2EmptyState(icon: ImageVector, title: String, text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val tone = Ui2Tone.Success.colors
+        Surface(Modifier.size(64.dp), shape = Ui2.shape, color = tone.container, contentColor = tone.content) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(28.dp)) }
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onBackground)
+        Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Ui2PrimaryButton(action, onAction, Modifier.fillMaxWidth())
+    }
+}

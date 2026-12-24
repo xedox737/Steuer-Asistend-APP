@@ -127,6 +127,18 @@ class DashboardComposeTest {
             ui.runOnIdle { vm.setScreen(AppScreen.DASHBOARD) }; ui.waitForIdle()
         }
     }
+    /** Ohne sofort sichtbare Zahlen springt die Seite nach, und ein Tipp trifft das falsche Feld. */
+    @Test fun returningShowsTheLastFiguresInTheFirstFrame() {
+        seed(); ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; ui.waitForIdle()
+        ui.mainClock.autoAdvance = false
+        ui.runOnUiThread { vm.setScreen(AppScreen.DASHBOARD) }
+        // Genau bis zum ersten Bild der Übersicht; spätere Ergebnisse der Berechnung sind hier noch nicht sichtbar.
+        var frames = 0
+        while (ui.onAllNodesWithTag("dashboard").fetchSemanticsNodes().isEmpty()) { check(++frames < 100); ui.mainClock.advanceTimeByFrame() }
+        ui.onNodeWithTag("dashboard_cashflow_amount").assertTextEquals("+1.130 €")
+        ui.onNodeWithTag("dashboard_rent").assertExists(); ui.onNodeWithTag("dashboard_task_rent").assertExists()
+        ui.mainClock.autoAdvance = true
+    }
     @Test fun emptyInventoryIsShownHonestly() {
         show(); capture("leer")
         ui.onNodeWithTag("dashboard_cashflow_amount").assertTextEquals("0 €")

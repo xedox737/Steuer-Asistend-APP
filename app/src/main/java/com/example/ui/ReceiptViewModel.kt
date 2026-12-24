@@ -506,6 +506,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     val currentUser: StateFlow<com.google.firebase.auth.FirebaseUser?> = _currentUser.asStateFlow()
 
     // All receipts
+    internal val dashboardSnapshot = DashboardSnapshot()
+
     val receipts: StateFlow<List<Receipt>> = repository.allReceipts
         .stateIn(
             scope = viewModelScope,
@@ -3252,6 +3254,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     private val _selectedReceiptDetailId = MutableStateFlow<Int?>(null)
     val selectedReceiptDetailId: StateFlow<Int?> = _selectedReceiptDetailId.asStateFlow()
+    private val _receiptReviewId = MutableStateFlow<Int?>(null)
+    /** Beleg, der über „Beleg prüfen“ geöffnet wurde; sonst null. */
+    val receiptReviewId: StateFlow<Int?> = _receiptReviewId.asStateFlow()
+    private val _receiptReviewFilter = MutableStateFlow(ReceiptReviewFilter.ALL)
+    internal val receiptReviewFilter: StateFlow<ReceiptReviewFilter> = _receiptReviewFilter.asStateFlow()
     private var receiptDetailReturnScreen: AppScreen = AppScreen.RECEIPTS_LIST
 
     // Scanner UI state
@@ -3431,6 +3438,19 @@ data class AiSearchUiState(
 
     fun clearAiSearch() {
         _aiSearchState.value = AiSearchUiState()
+    }
+
+    internal fun setReceiptReviewFilter(filter: ReceiptReviewFilter) {
+        _receiptReviewFilter.value = filter
+    }
+
+    /** Setzt Suche und alle Filter der Belegliste zurück. */
+    fun resetReceiptFilters() {
+        setSearchQuery("")
+        setCategoryFilter(null)
+        setDateRangeFilter(null, null)
+        clearAiSearch()
+        _receiptReviewFilter.value = ReceiptReviewFilter.ALL
     }
 
     fun setCategoryFilter(filter: String?) {
@@ -4109,7 +4129,14 @@ data class AiSearchUiState(
             _bankTransactionDetailsReturnId.value = bankTransactionId
         }
         _selectedReceiptDetailId.value = receiptId
+        _receiptReviewId.value = null
         _currentScreen.value = AppScreen.RECEIPT_DETAIL
+    }
+
+    /** Öffnet den Beleg direkt auf der Seite „Beleg prüfen“. */
+    fun openReceiptReview(receiptId: Int, returnTo: AppScreen = _currentScreen.value) {
+        openReceiptDetail(receiptId, returnTo)
+        _receiptReviewId.value = receiptId
     }
 
     fun closeReceiptDetail() {
@@ -5279,6 +5306,27 @@ data class AiSearchUiState(
             // Auto drive backup if enabled
             if (_isDriveConnected.value && _autoDriveBackup.value && !receiptToSave.isArchivedToDrive) {
                 uploadReceiptToDriveInternal(receiptToSave)
+            }
+        }
+    }
+
+    /** Bestätigt die Angaben eines Belegs; [onResult] erhält eine Fehlermeldung oder null bei Erfolg. */
+    fun confirmReceiptData(receiptId: Int, onResult: (String?) -> Unit) {
+        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
+            var saved: Receipt? = null
+            val message = try {
+                when (com.example.app.belege.BelegBestaetigen(repository::getReceiptById) { repository.insert(it); saved = it }(receiptId)) {
+                    com.example.app.belege.BelegBestaetigen.Ergebnis.BESTAETIGT,
+                    com.example.app.belege.BelegBestaetigen.Ergebnis.SCHON_BESTAETIGT -> null
+                    com.example.app.belege.BelegBestaetigen.Ergebnis.ANGABEN_FEHLEN -> "Bitte zuerst Betrag und Datum ergänzen."
+                    com.example.app.belege.BelegBestaetigen.Ergebnis.NICHT_GEFUNDEN -> "Dieser Beleg ist nicht mehr vorhanden."
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { "Der Beleg konnte nicht gespeichert werden. Bitte noch einmal versuchen." }
+            onResult(message)
+            saved?.let { receipt ->
+                if (FirestoreService.isCloudActive()) FirestoreService.saveReceipt(receipt)
+                if (_isDriveConnected.value && _autoDriveBackup.value && !receipt.isArchivedToDrive) uploadReceiptToDriveInternal(receipt)
             }
         }
     }

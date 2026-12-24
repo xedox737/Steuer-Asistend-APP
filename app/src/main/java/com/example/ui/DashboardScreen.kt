@@ -57,8 +57,6 @@ import com.example.data.Receipt
 import com.example.ui.theme.LocalStatusColors
 import com.example.util.DateFormatUtils
 import java.time.YearMonth
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Startseite nach Vorlage: Cashflow, Mieteingang, Vermietung, offene Aufgaben, Ausgaben und letzte Belege. */
 @Composable
@@ -80,10 +78,12 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
     var showBankAlerts by remember { mutableStateOf(false) }
     if (showBankAlerts) KiPowerCenterDialog(viewModel) { showBankAlerts = false }
 
-    // Große Bankbestände: nicht im Hauptthread rechnen. Bis zum Ergebnis bleibt der letzte Stand sichtbar.
-    val figures by produceState<DashboardFigures?>(null, receipts, bankTransactions, bankLinks, rentAssignments,
+    // Große Bankbestände: nicht im Hauptthread rechnen. Bis zum Ergebnis bleibt der letzte Stand sichtbar,
+    // auch nach der Rückkehr von einer anderen Seite. Sonst springt der Inhalt unter dem Finger weg.
+    val shown = viewModel.dashboardSnapshot
+    val figures by produceState(shown.figures, receipts, bankTransactions, bankLinks, rentAssignments,
         loanAssignments, loans, properties) {
-        value = withContext(Dispatchers.Default) {
+        value = calculateInBackground {
             DashboardFigures(
                 Monatsuebersicht(DashboardPresentation.payments(receipts, rentAssignments, bankLinks, bankTransactions, loanAssignments)),
                 properties.count { it.status != IMMOBILIE_ARCHIVIERT },
@@ -92,23 +92,25 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
                 loans.any { it.aktiv && it.monatlicheRate > 0.0 }
             )
         }
+        shown.figures = value
     }
-    val units by produceState<Map<YearMonth, List<DashboardUnit>>>(emptyMap(), receipts, bankTransactions, bankLinks,
+    val units by produceState(shown.units, receipts, bankTransactions, bankLinks,
         rentAssignments, properties, month) {
-        value = withContext(Dispatchers.Default) {
-            setOf(month, today).associateWith { shown ->
+        value = calculateInBackground {
+            setOf(month, today).associateWith { at ->
                 properties.filter { it.status != IMMOBILIE_ARCHIVIERT }.flatMap { property ->
                     val propertyUnits = viewModel.getWohneinheitenForProperty(property)
                     val scoped = ImmobilienManagerProjection.receipts(property, propertyUnits, receipts)
                     propertyUnits.map { unit ->
                         DashboardUnit(property.name, unitMonthRow(unit,
                             PropertyUnitScopedData.stableUnitId(property.propertyId, unit), "",
-                            RentTrackingLogic.month(context, property.propertyId, unit, scoped, shown,
-                                rentAssignments, bankLinks, bankTransactions, propertyUnits), shown, today))
+                            RentTrackingLogic.month(context, property.propertyId, unit, scoped, at,
+                                rentAssignments, bankLinks, bankTransactions, propertyUnits), at, today))
                     }
                 }
             }
         }
+        shown.units = value
     }
 
     val window = LocalConfiguration.current
@@ -134,7 +136,9 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
             val tasks: @Composable ColumnScope.() -> Unit = {
                 figures?.let { current ->
                     DashboardTasks(current, statement?.rentArrearsCount ?: 0,
-                        DashboardPresentation.openRents(units[today].orEmpty()), viewModel::setScreen) { showBankAlerts = true }
+                        DashboardPresentation.openRents(units[today].orEmpty()),
+                        { viewModel.setReceiptReviewFilter(ReceiptReviewFilter.REVIEW); viewModel.setScreen(AppScreen.RECEIPTS_LIST) },
+                        viewModel::setScreen) { showBankAlerts = true }
                     SpendingCard(current.overview, month)
                     Ui2Card(Modifier.testTag("dashboard_year")) {
                         Ui2FactRow(if (month.monthValue == 1) "Cashflow Januar ${month.year}"
@@ -345,13 +349,13 @@ private const val VISIBLE_RENTS = 3
 
 @Composable
 private fun DashboardTasks(figures: DashboardFigures, statementArrears: Int, openRents: List<DashboardUnit>,
-    onScreen: (AppScreen) -> Unit, onBankAlerts: () -> Unit) {
+    onReviewReceipts: () -> Unit, onScreen: (AppScreen) -> Unit, onBankAlerts: () -> Unit) {
     val review = figures.review
     val rows = buildList<@Composable () -> Unit> {
         if (review.receiptsToReview > 0) add {
             Ui2ListRow(if (review.receiptsToReview == 1) "1 Beleg prüfen" else "${review.receiptsToReview} Belege prüfen",
                 Modifier.testTag("dashboard_task_receipts"), "Angaben noch nicht bestätigt", Icons.Outlined.Description,
-                Ui2Tone.Warning, onClick = { onScreen(AppScreen.RECEIPTS_LIST) })
+                Ui2Tone.Warning, onClick = onReviewReceipts)
         }
         openRents.take(VISIBLE_RENTS).forEach { unit -> add {
             Ui2ListRow("${unit.name} · ${NumberFormatter.format(unit.row.missing)} offen",

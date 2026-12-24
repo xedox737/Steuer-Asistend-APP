@@ -28,18 +28,19 @@ class ReceiptOverviewAssignmentEmulatorTest : EmulatorTestSupport() {
         ui.waitUntil(10_000) { model.receipts.value.size == 1 && model.bankReceiptLinks.value.size == 1 }
         clickTab(AppScreen.RECEIPTS_LIST)
         showAssignment()
-        ui.onNodeWithText("Raster").performScrollTo().performClick()
+        chooseView("Raster")
         showAssignment()
-        ui.onNodeWithText("Tabelle").performScrollTo().performClick()
+        chooseView("Tabelle")
         showAssignment()
-        ui.onNodeWithText("Liste").performScrollTo().performClick()
+        chooseView("Liste")
         scenario.recreate()
         showAssignment()
         capture("receipt-overview-assigned")
         ui.runOnIdle { vm.removeBankReceiptLink(link.linkId, link.transactionId) }
         ui.waitUntil(10_000) { vm.bankReceiptLinks.value.isEmpty() }
         assignedBadge().assertDoesNotExist()
-        ui.onNodeWithTag("receipt_item_${receipt.id}").performScrollTo().assertIsDisplayed()
+        overview().performScrollToNode(hasTestTag("receipt_item_${receipt.id}"))
+        ui.onNodeWithTag("receipt_item_${receipt.id}").assertIsDisplayed()
         runBlocking(Dispatchers.IO) {
             assertEquals(receipt, db.receiptDao().getReceiptById(receipt.id))
         }
@@ -47,10 +48,16 @@ class ReceiptOverviewAssignmentEmulatorTest : EmulatorTestSupport() {
 
     private fun assignedBadge() = ui.onNodeWithText("Zugeordnet", useUnmergedTree = true)
 
+    private fun overview() = ui.onNode(hasTestTag("receipts_list") or hasTestTag("receipts_grid") or hasTestTag("receipts_table"))
+
+    private fun chooseView(name: String) {
+        overview().performScrollToNode(hasTestTag("receipts_filter"))
+        if (ui.onAllNodesWithTag("receipts_filter_panel").fetchSemanticsNodes().isEmpty()) ui.onNodeWithTag("receipts_filter").performClick()
+        ui.onNodeWithText(name).performClick()
+    }
+
     private fun showAssignment() {
-        // The table also scrolls horizontally. Scroll the overview vertically first.
-        ui.onNode(hasScrollAction() and hasAnyDescendant(hasText("Liste")))
-            .performScrollToNode(hasText("Zugeordnet"))
+        overview().performScrollToNode(hasText("Zugeordnet"))
         assignedBadge().assertIsDisplayed()
     }
 }

@@ -17,6 +17,12 @@ internal data class DashboardUnit(val propertyName: String, val row: UnitMonthRo
     val name: String get() = listOf(propertyName, row.label).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+/** Zuletzt gezeigter Stand der Übersicht, nur im Arbeitsspeicher. */
+internal class DashboardSnapshot {
+    var figures: DashboardFigures? = null
+    var units: Map<YearMonth, List<DashboardUnit>> = emptyMap()
+}
+
 internal data class DashboardFigures(
     val overview: Monatsuebersicht,
     val propertyCount: Int,

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.app.belege.BelegPruefung
 import com.example.data.Receipt
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -222,7 +224,14 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = !editing) { onBack() }
+    // „Beleg prüfen“ ist die erste Seite, wenn der Beleg darüber geöffnet wurde, sonst eine Unterseite der Details.
+    val directReview = viewModel.receiptReviewId.collectAsStateWithLifecycle().value == receiptId
+    var reviewing by rememberSaveable(receiptId) { mutableStateOf(directReview) }
+    var leaveAfterReview by rememberSaveable(receiptId) { mutableStateOf(directReview) }
+    var savingReview by remember { mutableStateOf(false) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
+    val closeReview = { if (leaveAfterReview) onBack() else reviewing = false }
+    BackHandler(enabled = !editing) { if (reviewing) closeReview() else onBack() }
 
     val savePdf = rememberReceiptPdfSave(current, viewModel) { message = it }
     val replace = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -254,9 +263,24 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
         loading = false
     }
 
-    ReceiptDetailLayout(
+    val propertyName = properties.firstOrNull { it.propertyId == current.propertyId }?.name
+    if (reviewing && !editing) ReceiptReviewPage(
+        current, propertyName, BelegPruefung.hinweise(current, propertyName != null, LocalDate.now()), bitmap,
+        loading || status?.state == DocumentState.DOWNLOADING, status?.message ?: "Keine Vorschau verfügbar", savingReview, reviewError,
+        ReceiptReviewActions(closeReview, { fullScreen = true }, { reviewError = null; editing = true },
+            { reviewing = false; leaveAfterReview = false }) {
+            savingReview = true
+            reviewError = null
+            viewModel.confirmReceiptData(current.id) { problem ->
+                savingReview = false
+                reviewError = problem
+                // Wer inzwischen woanders ist, bleibt dort.
+                if (problem == null && viewModel.selectedReceiptDetailId.value == current.id) closeReview()
+            }
+        }
+    ) else ReceiptDetailLayout(
         receipt = current,
-        propertyName = properties.firstOrNull { it.propertyId == current.propertyId }?.name ?: "Nicht zugeordnet",
+        propertyName = propertyName ?: "Nicht zugeordnet",
         entries = entries,
         bitmap = bitmap,
         loading = loading || status?.state == DocumentState.DOWNLOADING,
@@ -288,8 +312,14 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
         onDelete = { delete = true },
         onUnlink = { link, transaction -> viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) },
         editor = { done -> ReceiptInlineEditor(current, viewModel, done) },
-        renovationCard = { RenovationReceiptCard(viewModel, current) },
-            additionalData = { ReceiptAdditionalData(current, viewModel) },
+        renovationCard = {
+            if (BelegPruefung.istZuPruefen(current)) Ui2Card(Modifier.testTag("receipt_review_hint")) {
+                Text("Angaben noch nicht bestätigt", style = MaterialTheme.typography.titleSmall)
+                Ui2PrimaryButton("Beleg prüfen", { reviewing = true }, Modifier.fillMaxWidth().testTag("receipt_review_open"))
+            }
+            RenovationReceiptCard(viewModel, current)
+        },
+        additionalData = { ReceiptAdditionalData(current, viewModel) },
         embeddedInAppScaffold = true
     )
 

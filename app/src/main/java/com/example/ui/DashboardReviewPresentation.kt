@@ -5,8 +5,7 @@ import com.example.data.*
 internal data class DashboardReviewCounts(val receiptsToReview: Int, val missingBankReceipts: Int, val uncheckedBankEntries: Int)
 
 internal object DashboardReviewPresentation {
-    fun needsReview(receipt: Receipt): Boolean = receipt.pruefstatus !in setOf("GEPRUEFT", "KORRIGIERT") ||
-        receipt.exportStatus in setOf("ENTWURF", "KI_VORSCHLAG", "ZU_PRUEFEN")
+    fun needsReview(receipt: Receipt): Boolean = com.example.app.belege.BelegPruefung.istZuPruefen(receipt)
 
     fun counts(receipts: List<Receipt>, transactions: List<BankTransaction>, links: List<BankReceiptLink>,
         assignments: List<BankRentAssignment>): DashboardReviewCounts {
