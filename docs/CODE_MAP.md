@@ -104,7 +104,7 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | ImmobilienManagerFeature.kt |
 | BANK | `BankScreen` | BankFeature.kt |
-| DOCUMENTS | `DocumentManagementScreen` | DocumentFeature.kt |
+| DOCUMENTS | `DocumentManagementScreen`; Seiten in `DocumentsScreen.kt`, Aufbereitung in `DocumentPresentation.kt` | DocumentFeature.kt |
 | LOGBOOK | `LogbookScreen` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen` | ReceiptAppUi.kt |
 

@@ -12,32 +12,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,10 +55,8 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.example.data.DocumentFieldDecision
-import com.example.data.DocumentFieldProposal
 import com.example.data.ManagedDocument
 import com.example.data.ManagedDocumentType
-import java.io.File
 
 @Composable
 fun DocumentManagementScreen(
@@ -90,16 +76,18 @@ fun DocumentManagementScreen(
     val units by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
     val property by viewModel.propertyMetadata.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var activeFilter by remember { mutableStateOf("Alle") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var activeFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Alle") }
+    // Nur Ansichtsfilter: Die in der App gewählte Immobilie bleibt unverändert.
+    var filterPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var importPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var importPropertyMenuOpen by remember { mutableStateOf(false) }
     val importProperty = properties.firstOrNull { it.propertyId == importPropertyId }
     val importUnits = importProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty()
     var importUnitId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var importUnitMenuOpen by remember { mutableStateOf(false) }
-    var assignmentRequest by remember { mutableStateOf<String?>(null) }
-    var selectedDocumentId by remember { mutableStateOf<String?>(null) }
+    var assignmentRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDocumentId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
@@ -140,7 +128,9 @@ fun DocumentManagementScreen(
         Unit
     }
 
-    val propertyFilter = if (propertyScoped) property?.propertyId.orEmpty() else ""
+    val propertyFilter = if (propertyScoped) property?.propertyId.orEmpty() else filterPropertyId
+    val scopedProperty = if (propertyScoped) property else properties.firstOrNull { it.propertyId == propertyFilter }
+    val scopeName = scopedProperty?.let { it.name.ifBlank { it.adresse } } ?: if (propertyScoped) "Immobilie" else "Alle Immobilien"
     val propertyDocuments = documents.filter { propertyFilter.isBlank() || it.propertyId == propertyFilter }
     val shown = propertyDocuments.filter { document ->
         val matchesQuery = query.isBlank() || listOf(document.title, document.originalFilename, document.ocrText)
@@ -201,111 +191,28 @@ fun DocumentManagementScreen(
         return
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
-    ) {
-        if (propertyScoped && onBack != null) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy)
-                    }
-                    Text("Dokumentenakte", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                }
-            }
-        } else {
-            item { Text("Dokumentenakte", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DarkNavy) }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (propertyScoped) property?.name ?: "Immobilie" else "Alle Immobilien",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13.sp,
-                    color = SlateGray
-                )
-                OutlinedButton(onClick = { activeFilter = "Alle" }, shape = Ui2.controlShape) { Text("Alle Dokumente") }
-            }
-        }
-        item {
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-                border = BorderStroke(1.dp, BorderColor),
-                shape = Ui2.shape
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(Ui2.padding),
-                    horizontalArrangement = Arrangement.spacedBy(Ui2.spacing)
-                ) {
-                    OutlinedButton(
-                        onClick = { importPropertyId = property?.propertyId.orEmpty(); importUnitId = ""; assignmentRequest = "import" },
-                        modifier = Modifier.weight(1f).testTag("document_import_button"),
-                        shape = Ui2.controlShape
-                    ) { Icon(Icons.Default.UploadFile, null); Text(" Importieren") }
-                    Button(
-                        onClick = { importPropertyId = property?.propertyId.orEmpty(); importUnitId = ""; assignmentRequest = "scan" },
-                        modifier = Modifier.weight(1f).testTag("document_scan_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
-                        shape = Ui2.controlShape
-                    ) { Icon(Icons.Default.Description, null); Text(" Scannen") }
-                }
-            }
-        }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Dokumente durchsuchen") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                singleLine = true,
-                shape = Ui2.controlShape,
-                modifier = Modifier.fillMaxWidth().testTag("document_search_query")
-            )
-        }
-        item {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Ui2.spacing)
-            ) {
-                listOf("Alle", "Exposés", "Mietverträge", "Rechnungen", "Unterlagen").forEach { label ->
-                    if (activeFilter == label) {
-                        Button(
-                            onClick = { activeFilter = label },
-                            shape = Ui2.controlShape,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) { Text(label, fontSize = 10.sp) }
-                    } else {
-                        OutlinedButton(
-                            onClick = { activeFilter = label },
-                            shape = Ui2.controlShape,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) { Text(label, fontSize = 10.sp) }
-                    }
-                }
-            }
-        }
-        operationStatus?.let { status ->
-            item { Text(status, fontSize = 11.sp, color = SlateGray) }
-        }
-        if (shown.isEmpty()) {
-            item {
-                Text(if (propertyDocuments.isEmpty()) "Noch keine Dokumente vorhanden." else "Keine Dokumente für diese Suche oder Filter.", color = SlateGray)
-                if (query.isNotBlank() || activeFilter != "Alle") TextButton(onClick = { query = ""; activeFilter = "Alle" }) { Text("Suche/Filter zurücksetzen") }
-            }
-        } else {
-            items(shown, key = { it.documentId }) { document ->
-                val cardProperty = DocumentReviewPresentation.propertyFor(document, properties, property)
-                ManagedDocumentCard(
-                    document = document,
-                    property = cardProperty,
-                    units = cardProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty(),
-                    onClick = { selectedDocumentId = document.documentId }
-                )
-            }
-        }
+    val systemBack = rememberSystemBack()
+    DocumentList(
+        title = scopeName, subtitle = when {
+            scopedProperty == null -> if (propertyDocuments.size == 1) "1 Dokument" else "${propertyDocuments.size} Dokumente"
+            else -> "${viewModel.getWohneinheitenForProperty(scopedProperty).size} Einheiten · ${propertyDocuments.size} Dokumente"
+        },
+        properties = if (propertyScoped) emptyList() else properties,
+        onProperty = { filterPropertyId = it },
+        query = query, onQuery = { query = it }, filter = activeFilter, onFilter = { activeFilter = it },
+        status = operationStatus, documents = shown, hasDocuments = propertyDocuments.isNotEmpty(),
+        onReset = { query = ""; activeFilter = "Alle" },
+        onImport = { importPropertyId = propertyFilter.ifBlank { property?.propertyId.orEmpty() }; importUnitId = ""; assignmentRequest = "import" },
+        onScan = { importPropertyId = propertyFilter.ifBlank { property?.propertyId.orEmpty() }; importUnitId = ""; assignmentRequest = "scan" },
+        onBack = onBack ?: systemBack
+    ) { document ->
+        val cardProperty = DocumentReviewPresentation.propertyFor(document, properties, property)
+        ManagedDocumentCard(
+            document = document,
+            property = cardProperty,
+            units = cardProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty(),
+            onClick = { selectedDocumentId = document.documentId }
+        )
     }
 
     assignmentRequest?.let { request ->

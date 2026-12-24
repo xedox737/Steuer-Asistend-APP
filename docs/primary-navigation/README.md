@@ -29,7 +29,7 @@ Jede Zeile wird gegen **alle fünf Ziele Start / Belege / Scannen / Immobilien /
 | Belegdetail | alle fünf | Belege-Reselect, Detail-ID geschlossen |
 | Belegdetail → Inline-Editor | alle fünf | Editor wird verlassen |
 | Bank → Buchungsdetails | alle fünf | keine Bankdetails im Root |
-| Dokumentenakte → Dokumentendetail | alle fünf | keine Dokumentdetails im Root |
+| Dokumentenakte → Dokumentdetail | alle fünf | keine Dokumentdetails im Root |
 | Mieteingänge | alle fünf | Mehr korrekt aktiv |
 | Einnahmen & Ausgaben | alle fünf | Mehr korrekt aktiv |
 | DATEV | alle fünf | bestehender Exportbereich verlassen |

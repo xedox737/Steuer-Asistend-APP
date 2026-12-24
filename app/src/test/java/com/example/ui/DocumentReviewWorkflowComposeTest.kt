@@ -123,7 +123,7 @@ class DocumentReviewWorkflowComposeTest {
             assertEquals("Adresse A", database.propertyDao().getPropertyByPropertyId("review-property-a")!!.adresse)
         }
         assertTrue(documentB.documentId in vm.documentAiReviewState.value.pending)
-        ui.onNodeWithText("Dokumentendetail").assertIsDisplayed()
+        ui.onNodeWithText("Dokumentdetail").assertIsDisplayed()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Dokumentenakte").assertIsDisplayed()
         ui.onNodeWithText("Dokument B").performScrollTo().performClick()
@@ -140,7 +140,7 @@ class DocumentReviewWorkflowComposeTest {
         waitForModel { vm.documentAiReviewState.value.messages[documentA.documentId]?.contains("Immobilie ist nicht mehr verfügbar") == true }
         ui.onNodeWithTag("document_review_message").assertTextContains("Immobilie ist nicht mehr verfügbar", substring = true)
         ui.onNodeWithText("Abbrechen").performClick()
-        ui.onNodeWithText("Dokumentendetail").assertIsDisplayed()
+        ui.onNodeWithText("Dokumentdetail").assertIsDisplayed()
         ui.onNodeWithTag("document_detail_operation_status").performScrollTo().assertTextContains("Immobilie ist nicht mehr verfügbar", substring = true)
         assertTrue(documentA.documentId in vm.documentAiReviewState.value.pending)
         ui.onNodeWithTag("review_managed_document_ai").performScrollTo().assertIsDisplayed()
