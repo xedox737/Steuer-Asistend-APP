@@ -2,61 +2,27 @@ package com.example.ui
 
 import com.example.util.DateFormatUtils
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.Loan
 import com.example.data.PropertyMetadata
 import com.example.data.Receipt
 import com.example.data.TaxPropertyCalculator
-import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 import kotlin.math.abs
 
-private enum class TaxIssueSeverity { RED, YELLOW }
-private enum class ClosingCheckState { OK, REVIEW, BLOCKED }
+internal enum class TaxIssueSeverity { RED, YELLOW }
+internal enum class ClosingCheckState { OK, REVIEW, BLOCKED }
 
-private data class TaxIssue(
+internal data class TaxIssue(
     val title: String,
     val message: String,
     val severity: TaxIssueSeverity,
     val receipts: List<Receipt> = emptyList()
 )
 
-private data class TaxBucket(
+internal data class TaxBucket(
     val title: String,
     val amount: Double,
     val receipts: List<Receipt> = emptyList(),
@@ -64,7 +30,7 @@ private data class TaxBucket(
     val warning: Boolean = false
 )
 
-private data class AnnualTaxSummary(
+internal data class AnnualTaxSummary(
     val year: Int,
     val totalIncome: Double,
     val totalExpenses: Double,
@@ -77,7 +43,7 @@ private data class AnnualTaxSummary(
     val yellowCount: Int get() = issues.count { it.severity == TaxIssueSeverity.YELLOW }
 }
 
-private data class UnitAnnualSummary(
+internal data class UnitAnnualSummary(
     val name: String,
     val label: String,
     val income: Double,
@@ -88,7 +54,7 @@ private data class UnitAnnualSummary(
     val result: Double get() = income - expenses
 }
 
-private data class AnnualRentRow(
+internal data class AnnualRentRow(
     val unit: WohneinheitStatus,
     val expected: Double,
     val actual: Double,
@@ -99,13 +65,13 @@ private data class AnnualRentRow(
     val missing: Double get() = (expected - actual).coerceAtLeast(0.0)
 }
 
-private data class AnnualClosingCheck(
+internal data class AnnualClosingCheck(
     val title: String,
     val detail: String,
     val state: ClosingCheckState
 )
 
-private data class AnlageVPreviewValue(
+internal data class AnlageVPreviewValue(
     val label: String,
     val amount: Double,
     val source: String,
@@ -113,9 +79,13 @@ private data class AnlageVPreviewValue(
     val note: String = ""
 )
 
-private const val ANNUAL_APPROVAL_PREFS = "annual_tax_approval_prefs"
+internal const val ANNUAL_APPROVAL_PREFS = "annual_tax_approval_prefs"
 
-private fun annualApprovalFingerprint(
+/** Freigaben des Jahresabschlusses; Übersicht und Assistent lesen denselben Speicher. */
+internal fun annualApprovalPrefs(context: android.content.Context) =
+    com.example.data.PersistentPreferenceInventory.open(context, ANNUAL_APPROVAL_PREFS)
+
+internal fun annualApprovalFingerprint(
     summary: AnnualTaxSummary,
     closingChecks: List<AnnualClosingCheck>,
     rentRows: List<AnnualRentRow>,
@@ -162,7 +132,7 @@ private fun annualApprovalFingerprint(
     return digest.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 }
 
-private fun Receipt.yearOrNull(): Int? = datum.take(4).toIntOrNull()
+internal fun Receipt.yearOrNull(): Int? = datum.take(4).toIntOrNull()
 
 private fun receiptText(r: Receipt): String =
     (r.hauptkategorie + " " + r.unterkategorie + " " + r.beschreibung + " " + r.kontoNr).lowercase()
@@ -228,7 +198,7 @@ private fun classifyGenericExpense(r: Receipt): String {
     }
 }
 
-private fun buildUnitAnnualSummaries(
+internal fun buildUnitAnnualSummaries(
     year: Int,
     all: List<Receipt>,
     units: List<WohneinheitStatus>,
@@ -263,7 +233,7 @@ private fun fallbackTenantPeriod(unit: WohneinheitStatus, nk: Double, other: Dou
 private fun expectedInMonth(period: TenantPeriod, month: YearMonth): Double =
     TenantHistoryStore.expectedInMonth(period, month)
 
-private fun buildAnnualRentRows(
+internal fun buildAnnualRentRows(
     context: Context,
     year: Int,
     all: List<Receipt>,
@@ -301,7 +271,7 @@ private fun buildAnnualRentRows(
     }.filter { it.expected > 0.01 || it.actual > 0.01 }
 }
 
-private fun buildAnnualTaxSummary(
+internal fun buildAnnualTaxSummary(
     context: Context,
     year: Int,
     all: List<Receipt>,
@@ -519,7 +489,7 @@ private fun buildAnnualTaxSummary(
     )
 }
 
-private fun buildAnnualClosingChecks(
+internal fun buildAnnualClosingChecks(
     summary: AnnualTaxSummary,
     rentRows: List<AnnualRentRow>,
     metadata: PropertyMetadata,
@@ -598,7 +568,7 @@ private fun buildAnnualClosingChecks(
     )
 }
 
-private fun buildAnlageVPreview(
+internal fun buildAnlageVPreview(
     summary: AnnualTaxSummary,
     closingChecks: List<AnnualClosingCheck>
 ): Pair<List<AnlageVPreviewValue>, List<AnlageVPreviewValue>> {
@@ -676,7 +646,7 @@ internal fun buildAdvisorAnnualSummary(
         metadata,
         loans
     )
-    val approvalPrefs = com.example.data.PersistentPreferenceInventory.open(context, ANNUAL_APPROVAL_PREFS)
+    val approvalPrefs = annualApprovalPrefs(context)
     val approvalScope = metadata.propertyId.takeIf(String::isNotBlank)
     val scopedFingerprintKey = approvalScope?.let { "fingerprint_${it}_$year" }
     val scopedApprovedAtKey = approvalScope?.let { "approved_at_${it}_$year" }
@@ -942,740 +912,4 @@ internal fun buildAdvisorPortfolioAnnualSummary(
         openIssues = summaries.flatMap { prefixed(it, it.openIssues) },
         attachedOriginalDocuments = summaries.flatMap { it.attachedOriginalDocuments }.distinct()
     )
-}
-
-@Composable
-fun AnnualTaxAssistantScreen(viewModel: ReceiptViewModel) {
-    val context = LocalContext.current
-    val receipts by viewModel.propertyReceipts.collectAsStateWithLifecycle()
-    val propertyState by viewModel.propertyMetadata.collectAsStateWithLifecycle()
-    val units by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
-    val loans by viewModel.loans.collectAsStateWithLifecycle()
-    val metadata = propertyState ?: PropertyMetadata()
-    val availableYears = remember(receipts) {
-        receipts.mapNotNull { it.yearOrNull() }.distinct().sortedDescending()
-    }
-    var year by remember(availableYears) {
-        mutableIntStateOf(availableYears.firstOrNull() ?: LocalDate.now().year)
-    }
-    var details by remember { mutableStateOf<TaxBucket?>(null) }
-    var issueDetails by remember { mutableStateOf<TaxIssue?>(null) }
-    var unitDetails by remember { mutableStateOf<UnitAnnualSummary?>(null) }
-    var rentDetails by remember { mutableStateOf<AnnualRentRow?>(null) }
-    var approvalVersion by remember(year) { mutableIntStateOf(0) }
-
-    val summary = remember(context, year, receipts, metadata, loans) {
-        buildAnnualTaxSummary(context, year, receipts, metadata, loans)
-    }
-    val previous = remember(context, year, receipts, metadata, loans) {
-        buildAnnualTaxSummary(context, year - 1, receipts, metadata, loans)
-    }
-    val unitSummaries = remember(year, receipts, units, metadata.propertyId) {
-        buildUnitAnnualSummaries(year, receipts, units, metadata.propertyId)
-    }
-    val rentRows = remember(context, year, receipts, units, metadata.propertyId) {
-        buildAnnualRentRows(context, year, receipts, units, metadata.propertyId)
-    }
-    val closingChecks = remember(summary, rentRows, metadata, receipts) {
-        buildAnnualClosingChecks(summary, rentRows, metadata, receipts)
-    }
-    val preview = remember(summary, closingChecks) { buildAnlageVPreview(summary, closingChecks) }
-    val approvalFingerprint = remember(summary, closingChecks, rentRows, receipts, metadata, loans) {
-        annualApprovalFingerprint(summary, closingChecks, rentRows, receipts, metadata, loans)
-    }
-    val approvalPrefs = remember(context) { com.example.data.PersistentPreferenceInventory.open(context, ANNUAL_APPROVAL_PREFS) }
-    val scopedApprovalFingerprintKey = remember(metadata.propertyId, year) {
-        metadata.propertyId.takeIf(String::isNotBlank)?.let { "fingerprint_${it}_$year" }
-    }
-    val scopedApprovalAtKey = remember(metadata.propertyId, year) {
-        metadata.propertyId.takeIf(String::isNotBlank)?.let { "approved_at_${it}_$year" }
-    }
-    val storedApprovalFingerprint = remember(year, approvalFingerprint, approvalVersion, scopedApprovalFingerprintKey) {
-        (scopedApprovalFingerprintKey?.let { approvalPrefs.getString(it, null) }
-            ?: approvalPrefs.getString("fingerprint_$year", "")).orEmpty()
-    }
-    val approvedAt = remember(year, approvalFingerprint, approvalVersion, scopedApprovalAtKey) {
-        (scopedApprovalAtKey?.let { approvalPrefs.getString(it, null) }
-            ?: approvalPrefs.getString("approved_at_$year", "")).orEmpty()
-    }
-    val approvalIsCurrent = storedApprovalFingerprint.isNotBlank() && storedApprovalFingerprint == approvalFingerprint
-    val approvalWasSet = storedApprovalFingerprint.isNotBlank()
-    val approvalBlocked = closingChecks.any { it.state == ClosingCheckState.BLOCKED }
-
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("anlage_v_annual_assistant"),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Anlage-V-Jahresassistent", fontSize = 21.sp, fontWeight = FontWeight.Black, color = DarkNavy)
-                Text(
-                    "Jahresübersicht mit Einnahmen, Werbungskosten, Mietprüfung, Abschlusscheck und Anlage-V-Vorschau",
-                    fontSize = 11.sp,
-                    color = SlateGray
-                )
-            }
-        }
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(onClick = { year-- }) { Text("‹") }
-                Text("Steuerjahr $year", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                OutlinedButton(onClick = { year++ }) { Text("›") }
-            }
-        }
-        item { AnnualStatusCard(summary) }
-        item { AnnualClosingCheckCard(closingChecks, year) }
-        item {
-            AnnualManualApprovalCard(
-                year = year,
-                isCurrent = approvalIsCurrent,
-                wasSet = approvalWasSet,
-                approvedAt = approvedAt,
-                blocked = approvalBlocked,
-                reviewCount = closingChecks.count { it.state == ClosingCheckState.REVIEW },
-                onApprove = {
-                    approvalPrefs.edit().apply {
-                        val fingerprintKey = scopedApprovalFingerprintKey ?: "fingerprint_$year"
-                        val approvedAtKey = scopedApprovalAtKey ?: "approved_at_$year"
-                        putString(fingerprintKey, approvalFingerprint)
-                        putString(approvedAtKey, java.time.OffsetDateTime.now().toString())
-                    }.apply()
-                    approvalVersion++
-                },
-                onRevoke = {
-                    approvalPrefs.edit().apply {
-                        remove(scopedApprovalFingerprintKey ?: "fingerprint_$year")
-                        remove(scopedApprovalAtKey ?: "approved_at_$year")
-                    }.apply()
-                    approvalVersion++
-                }
-            )
-        }
-        item { AnlageVPreviewCard(summary, closingChecks, preview.first, preview.second) }
-
-        if (summary.issues.isNotEmpty()) {
-            item { SectionTitle("Offene Prüfpunkte") }
-            items(summary.issues, key = { "issue_${it.severity}_${it.title}" }) {
-                AnnualTaxIssueCard(it) { issueDetails = it }
-            }
-        }
-
-        item { AnnualYearComparisonCard(summary, previous) }
-        item { AnnualRentCheckCard(rentRows, year) }
-        items(
-            rentRows.filter { abs(it.difference) > 0.01 || it.missingMonths.isNotEmpty() },
-            key = { "rent_${metadata.propertyId}_${it.unit.unitId}" }
-        ) { row ->
-            AnnualRentRowCard(row) { rentDetails = row }
-        }
-
-        if (unitSummaries.isNotEmpty()) {
-            item { SectionTitle("Wohneinheiten – direkte Zuordnung") }
-            item {
-                Text(
-                    "Nur direkt zugeordnete Belege; AfA und allgemeine Objektkosten bleiben im Gesamtobjekt.",
-                    fontSize = 9.sp,
-                    color = SlateGray
-                )
-            }
-            items(unitSummaries, key = { "unit_${metadata.propertyId}_${it.unitId}" }) {
-                AnnualUnitCard(it) { unitDetails = it }
-            }
-        }
-
-        item { SectionTitle("Einnahmen – Anlage V") }
-        items(summary.incomeBuckets, key = { "income_${it.title}" }) {
-            AnnualTaxBucketCard(it) { details = it }
-        }
-        item { SectionTitle("Werbungskosten – Anlage V") }
-        items(summary.expenseBuckets, key = { "expense_${it.title}" }) {
-            AnnualTaxBucketCard(it) { details = it }
-        }
-        item { AnnualResultCard(summary) }
-    }
-
-    details?.let {
-        AnnualTaxReceiptDialog(it.title, it.amount, it.note, it.warning, it.receipts) { details = null }
-    }
-    issueDetails?.let {
-        AnnualTaxReceiptDialog(it.title, null, it.message, it.severity == TaxIssueSeverity.RED, it.receipts) {
-            issueDetails = null
-        }
-    }
-    unitDetails?.let {
-        AnnualTaxReceiptDialog(
-            it.label,
-            it.result,
-            "Einnahmen ${NumberFormatter.format(it.income)} · direkt zugeordnete Ausgaben ${NumberFormatter.format(it.expenses)}",
-            it.result < 0,
-            it.receipts
-        ) { unitDetails = null }
-    }
-    rentDetails?.let { row ->
-        AnnualTaxReceiptDialog(
-            "Mietprüfung ${row.unit.label}",
-            row.actual,
-            "Jahres-Soll ${NumberFormatter.format(row.expected)} · Differenz ${(if (row.difference >= 0) "+" else "") + NumberFormatter.format(row.difference)}" +
-                if (row.missingMonths.isNotEmpty())
-                    " · Auffällige Monate: ${row.missingMonths.joinToString(", ") { it.toString().padStart(2, '0') }}"
-                else "",
-            row.missing > 0.01,
-            row.receipts
-        ) { rentDetails = null }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-}
-
-@Composable
-private fun AnnualStatusCard(summary: AnnualTaxSummary) {
-    val status = when {
-        summary.redCount > 0 -> "KRITISCH · ${summary.redCount} rote Punkte"
-        summary.yellowCount > 0 -> "PRÜFEN · ${summary.yellowCount} gelbe Punkte"
-        else -> "BEREIT · keine offenen automatischen Prüfpunkte"
-    }
-    val color = when {
-        summary.redCount > 0 -> CrimsonRed
-        summary.yellowCount > 0 -> WarmOrange
-        else -> EmeraldGreen
-    }
-    Card(
-        Modifier.fillMaxWidth().testTag("annual_tax_review_status"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, color.copy(alpha = .5f)),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Jahres-Prüfstatus", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text(status, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
-        }
-    }
-}
-
-@Composable
-private fun AnnualClosingCheckCard(checks: List<AnnualClosingCheck>, year: Int) {
-    val blocked = checks.count { it.state == ClosingCheckState.BLOCKED }
-    val review = checks.count { it.state == ClosingCheckState.REVIEW }
-    val ready = blocked == 0 && review == 0
-    val statusColor = when {
-        blocked > 0 -> CrimsonRed
-        review > 0 -> WarmOrange
-        else -> EmeraldGreen
-    }
-    val statusText = when {
-        blocked > 0 -> "NICHT BEREIT · $blocked kritische Abschlussprüfung(en)"
-        review > 0 -> "PRÜFEN · $review Punkt(e) vor Jahresabschluss"
-        else -> "BEREIT · Anlage-V-Vorbereitung kann abgeschlossen werden"
-    }
-
-    Card(
-        Modifier.fillMaxWidth().testTag("annual_closing_check"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, statusColor.copy(alpha = .55f)),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Jahresabschluss-Check $year", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text(statusText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor)
-            HorizontalDivider(color = BorderColor)
-            checks.forEach { AnnualClosingCheckRow(it) }
-            Text(
-                if (ready)
-                    "Alle automatischen Abschlussprüfungen sind erfüllt. Die Werte bleiben eine Vorbereitungshilfe und sollten vor Abgabe fachlich geprüft werden."
-                else
-                    "Offene Punkte zuerst in den jeweiligen Bereichen korrigieren. Der Abschlussstatus aktualisiert sich automatisch.",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnnualClosingCheckRow(check: AnnualClosingCheck) {
-    val marker = when (check.state) {
-        ClosingCheckState.OK -> "✓"
-        ClosingCheckState.REVIEW -> "!"
-        ClosingCheckState.BLOCKED -> "×"
-    }
-    val color = when (check.state) {
-        ClosingCheckState.OK -> EmeraldGreen
-        ClosingCheckState.REVIEW -> WarmOrange
-        ClosingCheckState.BLOCKED -> CrimsonRed
-    }
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(marker, fontSize = 12.sp, fontWeight = FontWeight.Black, color = color)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(check.title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text(check.detail, fontSize = 9.sp, color = SlateGray)
-        }
-    }
-}
-
-@Composable
-private fun AnnualManualApprovalCard(
-    year: Int,
-    isCurrent: Boolean,
-    wasSet: Boolean,
-    approvedAt: String,
-    blocked: Boolean,
-    reviewCount: Int,
-    onApprove: () -> Unit,
-    onRevoke: () -> Unit
-) {
-    val color = when {
-        blocked -> CrimsonRed
-        isCurrent -> EmeraldGreen
-        wasSet -> WarmOrange
-        else -> AccentBlue
-    }
-    val status = when {
-        blocked -> "NICHT FREIGEBBAR · kritische Punkte offen"
-        isCurrent -> "MANUELL GEPRÜFT · Freigabe aktuell"
-        wasSet -> "FREIGABE VERALTET · relevante Jahresdaten wurden geändert"
-        else -> "NOCH NICHT MANUELL FREIGEGEBEN"
-    }
-    Card(
-        Modifier.fillMaxWidth().testTag("annual_manual_approval"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, color.copy(alpha = .55f)),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Manuelle Jahres-Freigabe $year", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text(status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
-            if (isCurrent && approvedAt.isNotBlank()) {
-                Text("Freigegeben: ${DateFormatUtils.displayText(approvedAt.replace('T', ' ').take(16))}", fontSize = 9.sp, color = SlateGray)
-            }
-            if (!blocked && reviewCount > 0) {
-                Text("$reviewCount gelbe Prüfpunkt(e) bleiben sichtbar. Die Freigabe bestätigt, dass sie bewusst geprüft wurden.", fontSize = 9.sp, color = WarmOrange)
-            }
-            Text(
-                "Die Freigabe ist an einen Fingerabdruck der Jahreswerte, Belege, Mietprüfung, Objekt- und Darlehensdaten gekoppelt. Relevante Änderungen machen sie automatisch ungültig.",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!isCurrent) {
-                    OutlinedButton(onClick = onApprove, enabled = !blocked, modifier = Modifier.weight(1f)) {
-                        Text(if (wasSet) "Erneut freigeben" else "Als geprüft freigeben", fontSize = 10.sp)
-                    }
-                } else {
-                    OutlinedButton(onClick = onRevoke, modifier = Modifier.weight(1f)) {
-                        Text("Freigabe aufheben", fontSize = 10.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnlageVPreviewCard(
-    summary: AnnualTaxSummary,
-    closingChecks: List<AnnualClosingCheck>,
-    incomeValues: List<AnlageVPreviewValue>,
-    expenseValues: List<AnlageVPreviewValue>
-) {
-    val blocked = closingChecks.count { it.state == ClosingCheckState.BLOCKED }
-    val review = closingChecks.count { it.state == ClosingCheckState.REVIEW }
-    val statusColor = when {
-        blocked > 0 -> CrimsonRed
-        review > 0 -> WarmOrange
-        else -> EmeraldGreen
-    }
-    val statusText = when {
-        blocked > 0 -> "Vorschau mit kritischen offenen Punkten"
-        review > 0 -> "Vorschau – Werte vor Übernahme prüfen"
-        else -> "Vorschau – automatische Prüfungen ohne offenen Punkt"
-    }
-
-    Card(
-        Modifier.fillMaxWidth().testTag("anlage_v_preview"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, statusColor.copy(alpha = .5f)),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Anlage-V-Vorschau ${summary.year}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text(statusText, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = statusColor)
-            Text(
-                "Vorbereitete Übernahmewerte aus den aktuellen App-Daten. Keine festen ELSTER-Zeilennummern, da Formularfelder je Steuerjahr abweichen können.",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-
-            HorizontalDivider(color = BorderColor)
-            Text("Einnahmen", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            if (incomeValues.isEmpty()) {
-                Text("Keine auswertbaren Einnahmen erfasst.", fontSize = 9.sp, color = SlateGray)
-            } else {
-                incomeValues.forEach { AnlageVPreviewRow(it, EmeraldGreen) }
-            }
-            AnnualTaxAmountRow("Einnahmen gesamt", summary.totalIncome, EmeraldGreen)
-
-            HorizontalDivider(color = BorderColor)
-            Text("Werbungskosten", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            if (expenseValues.isEmpty()) {
-                Text("Keine auswertbaren Werbungskosten erfasst.", fontSize = 9.sp, color = SlateGray)
-            } else {
-                expenseValues.forEach { AnlageVPreviewRow(it, DarkNavy) }
-            }
-            AnnualTaxAmountRow("Werbungskosten gesamt", summary.totalExpenses, CrimsonRed)
-
-            HorizontalDivider(color = BorderColor)
-            AnnualTaxAmountRow(
-                if (summary.result >= 0) "Vorläufiger Überschuss" else "Vorläufiger Verlust",
-                abs(summary.result),
-                if (summary.result >= 0) EmeraldGreen else CrimsonRed
-            )
-            if (blocked > 0 || review > 0) {
-                Text(
-                    "$blocked kritische und $review zu prüfende Abschlussposition(en) sind noch offen. Diese Vorschau nicht ungeprüft in ELSTER übernehmen.",
-                    fontSize = 9.sp,
-                    color = statusColor
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnlageVPreviewRow(value: AnlageVPreviewValue, amountColor: androidx.compose.ui.graphics.Color) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(value.label, fontSize = 10.sp, color = DarkNavy)
-            Text("Quelle: ${value.source}", fontSize = 8.sp, color = SlateGray)
-            if (value.note.isNotBlank()) Text(value.note, fontSize = 8.sp, color = SlateGray)
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                NumberFormatter.format(value.amount),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
-            )
-            val checkColor = when (value.checkStatus) {
-                "KRITISCH" -> CrimsonRed
-                "PRÜFEN" -> WarmOrange
-                else -> EmeraldGreen
-            }
-            Text(value.checkStatus, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = checkColor)
-        }
-    }
-}
-
-@Composable
-private fun AnnualRentCheckCard(rows: List<AnnualRentRow>, year: Int) {
-    val expected = rows.sumOf { it.expected }
-    val actual = rows.sumOf { it.actual }
-    val missing = rows.sumOf { it.missing }
-    val affected = rows.count { it.missing > 0.01 || it.missingMonths.isNotEmpty() }
-    Card(
-        Modifier.fillMaxWidth().testTag("annual_rent_check"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, if (missing > .01) WarmOrange else BorderColor),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Jahres-Mietprüfung $year", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            AnnualTaxAmountRow("Soll laut Mietverlauf", expected, DarkNavy)
-            AnnualTaxAmountRow("Ist laut Belegen", actual, EmeraldGreen)
-            AnnualTaxAmountRow("Offener Unterschied", missing, if (missing > .01) CrimsonRed else EmeraldGreen)
-            Text(
-                if (affected > 0) "$affected Wohneinheit(en) mit Abweichung – Details unten."
-                else "Alle erwarteten Jahreszahlungen sind anhand der erfassten Belege abgedeckt.",
-                fontSize = 9.sp,
-                color = if (affected > 0) WarmOrange else EmeraldGreen
-            )
-            Text(
-                "Soll berücksichtigt Mieterwechsel zeitanteilig. Die Anlage-V-Einnahmen bleiben die tatsächlich erfassten Zahlungen.",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnnualRentRowCard(row: AnnualRentRow, onClick: () -> Unit) {
-    val warning = row.missing > .01 || row.missingMonths.isNotEmpty()
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, if (warning) WarmOrange else BorderColor),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(row.unit.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text(
-                    (if (row.difference >= 0) "+" else "") + NumberFormatter.format(row.difference),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (row.difference >= 0) EmeraldGreen else CrimsonRed
-                )
-            }
-            Text(
-                "Soll ${NumberFormatter.format(row.expected)} · Ist ${NumberFormatter.format(row.actual)}",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-            if (row.missingMonths.isNotEmpty()) {
-                Text(
-                    "Monate mit Unterdeckung: ${row.missingMonths.joinToString(", ") { it.toString().padStart(2, '0') }}",
-                    fontSize = 9.sp,
-                    color = CrimsonRed
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnnualYearComparisonCard(current: AnnualTaxSummary, previous: AnnualTaxSummary) {
-    Card(
-        Modifier.fillMaxWidth().testTag("annual_tax_year_comparison"),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, BorderColor),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(
-                "Vorjahresvergleich ${previous.year} → ${current.year}",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy
-            )
-            AnnualComparisonRow("Einnahmen", previous.totalIncome, current.totalIncome)
-            AnnualComparisonRow("Werbungskosten", previous.totalExpenses, current.totalExpenses)
-            AnnualComparisonRow("Ergebnis", previous.result, current.result)
-        }
-    }
-}
-
-@Composable
-private fun AnnualComparisonRow(label: String, previous: Double, current: Double) {
-    val delta = current - previous
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(
-            "$label: ${NumberFormatter.format(previous)} → ${NumberFormatter.format(current)}",
-            fontSize = 10.sp,
-            color = SlateGray
-        )
-        Text(
-            (if (delta >= 0) "+" else "") + NumberFormatter.format(delta),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (delta >= 0) EmeraldGreen else CrimsonRed
-        )
-    }
-}
-
-@Composable
-private fun AnnualUnitCard(unit: UnitAnnualSummary, onClick: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, BorderColor),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(unit.label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text(
-                    (if (unit.result >= 0) "+" else "") + NumberFormatter.format(unit.result),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (unit.result >= 0) EmeraldGreen else CrimsonRed
-                )
-            }
-            Text(
-                "Einnahmen ${NumberFormatter.format(unit.income)} · Ausgaben ${NumberFormatter.format(unit.expenses)}",
-                fontSize = 9.sp,
-                color = SlateGray
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnnualTaxIssueCard(issue: TaxIssue, onClick: () -> Unit) {
-    val color = if (issue.severity == TaxIssueSeverity.RED) CrimsonRed else WarmOrange
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, color.copy(alpha = .55f)),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                (if (issue.severity == TaxIssueSeverity.RED) "ROT · " else "GELB · ") + issue.title,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = color
-            )
-            Text(issue.message, fontSize = 9.sp, color = SlateGray)
-        }
-    }
-}
-
-@Composable
-private fun AnnualTaxBucketCard(bucket: TaxBucket, onClick: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, if (bucket.warning) CrimsonRed.copy(alpha = .5f) else BorderColor),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(11.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(bucket.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                if (bucket.note.isNotBlank()) {
-                    Text(
-                        bucket.note,
-                        fontSize = 9.sp,
-                        color = if (bucket.warning) CrimsonRed else SlateGray
-                    )
-                }
-            }
-            Text(
-                NumberFormatter.format(bucket.amount),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (bucket.warning) CrimsonRed else DarkNavy
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnnualResultCard(summary: AnnualTaxSummary) {
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, BorderColor),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Vorläufiges Jahresergebnis", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            AnnualTaxAmountRow("Einnahmen gesamt", summary.totalIncome, EmeraldGreen)
-            AnnualTaxAmountRow("Werbungskosten gesamt", summary.totalExpenses, CrimsonRed)
-            HorizontalDivider(color = BorderColor)
-            AnnualTaxAmountRow(
-                if (summary.result >= 0) "Überschuss" else "Verlust",
-                abs(summary.result),
-                if (summary.result >= 0) EmeraldGreen else CrimsonRed
-            )
-            Text("Vorbereitungshilfe, keine Steuerberatung.", fontSize = 9.sp, color = SlateGray)
-        }
-    }
-}
-
-@Composable
-private fun AnnualTaxReceiptDialog(
-    title: String,
-    amount: Double?,
-    note: String,
-    warning: Boolean,
-    receipts: List<Receipt>,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 480.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                if (amount != null) {
-                    item {
-                        Text(
-                            "Summe: ${NumberFormatter.format(amount)}",
-                            fontWeight = FontWeight.Bold,
-                            color = DarkNavy
-                        )
-                    }
-                }
-                if (note.isNotBlank()) {
-                    item {
-                        Text(note, fontSize = 10.sp, color = if (warning) CrimsonRed else SlateGray)
-                    }
-                }
-                if (receipts.isEmpty()) {
-                    item {
-                        Text(
-                            "Kein einzelner Beleg hinterlegt – Wert stammt aus Stammdaten oder Berechnung.",
-                            fontSize = 10.sp,
-                            color = SlateGray
-                        )
-                    }
-                } else {
-                    items(receipts, key = { "annual_detail_${it.id}_${it.internalId}" }) { r ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = SoftBackground),
-                            border = BorderStroke(1.dp, BorderColor)
-                        ) {
-                            Column(Modifier.padding(9.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(r.getEffectiveDisplayId(), fontSize = 9.sp, color = SlateGray)
-                                    Text(
-                                        NumberFormatter.format(r.bruttobetrag),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DarkNavy
-                                    )
-                                }
-                                Text(r.aussteller, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                                Text("${DateFormatUtils.safeFormat(r.datum)} · ${r.unterkategorie}", fontSize = 9.sp, color = SlateGray)
-                                if (r.wohneinheit.isNotBlank()) {
-                                    Text(r.wohneinheit, fontSize = 9.sp, color = SlateGray)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
-    )
-}
-
-@Composable
-private fun AnnualTaxAmountRow(
-    label: String,
-    amount: Double,
-    color: androidx.compose.ui.graphics.Color
-) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 11.sp, color = SlateGray)
-        Text(
-            NumberFormatter.format(amount),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = color
-        )
-    }
 }

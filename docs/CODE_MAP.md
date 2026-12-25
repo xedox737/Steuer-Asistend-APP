@@ -100,13 +100,13 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | ADD_RECEIPT | `AddReceiptScreen` | ReceiptCaptureScreen.kt |
 | LEDGER | `LedgerScreen`; Seite in `LedgerOverview.kt`, Aufbereitung in `LedgerPresentation.kt` | ReceiptAppUi.kt |
 | RENT_OVERVIEW | `RentIncomeWithTenantHistoryScreen`; Monat in `RentMonthScreen.kt`, Jahr in `RentIncomeFeature.kt`, Mietverlauf in `RentPlanScreen.kt` | RentTenantWrapper.kt |
-| TAX_CALCULATOR | `TaxCalculatorScreen` | ReceiptAppUi.kt |
+| TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt` | TaxScreens.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | ImmobilienManagerFeature.kt |
 | BANK | `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
 | DOCUMENTS | `DocumentManagementScreen`; Seiten in `DocumentsScreen.kt`, Aufbereitung in `DocumentPresentation.kt` | DocumentFeature.kt |
 | LOGBOOK | `LogbookScreen` | LogbookFeature.kt |
-| DATEV_EXPORT | `DatevExportScreen` | ReceiptAppUi.kt |
+| DATEV_EXPORT | `DatevExportScreen`; Prüfprotokoll in `DatevAuditHistory.kt` | DatevExportScreen.kt |
 
 Weitere Screens: Einstellungen `AppSettingsScreen.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Wiederherstellungsstatus `RestoreStatusScreen.kt`.
 

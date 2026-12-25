@@ -43,8 +43,8 @@ class DatevCsvEmulatorTest : EmulatorTestSupport() {
         }
         val previousZips = context.cacheDir.walkTopDown().filter { it.extension == "zip" }.map { it.absolutePath }.toSet()
         clickMore("DATEV Export")
-        ui.onNodeWithText("DATEV Export erstellen").performScrollTo().performClick()
-        repeat(3) { ui.onNodeWithText("Weiter").assertIsDisplayed().performClick() }
+        ui.onNodeWithText("Vorprüfung öffnen").performScrollTo().performClick()
+        repeat(2) { ui.onNodeWithText("Weiter").assertIsDisplayed().performClick() }
         ui.onNodeWithText("Reiner EXTF Buchungsstapel (.csv)").performScrollTo().performClick()
         ui.onNodeWithText("Buchungsstapel jetzt erzeugen").performScrollTo().assertIsEnabled().performClick()
         val resultTitle = "Buchungsstapel erfolgreich erstellt!"

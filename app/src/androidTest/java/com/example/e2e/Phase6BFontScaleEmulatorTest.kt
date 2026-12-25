@@ -71,8 +71,8 @@ abstract class Phase6BFontScaleMatrix : EmulatorTestSupport() {
         assertEquals(AppScreen.RECEIPTS_LIST, model.currentScreen.value)
         clickMore("DATEV Export")
         completeText("DATEV Export")
-        completeText("Export prüfen", scroll = true)
-        ui.onNodeWithText("Export vorbereiten").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        completeText("Buchungsdaten für deine Steuerkanzlei")
+        ui.onNodeWithTag("datev_precheck").performScrollTo().assertIsDisplayed().assertIsEnabled()
         capture("phase6b-datev-font-$fontScale")
         listOf(AppScreen.ADD_RECEIPT, AppScreen.PROPERTIES, AppScreen.MORE, AppScreen.DASHBOARD).forEach { clickTab(it) }
         completeText("Immobilien")

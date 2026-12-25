@@ -257,7 +257,9 @@ class RentOverviewComposeTest {
     }
     @Test fun noRentalDataHasAUsefulEmptyState() {
         ui.onNodeWithTag("nav_item_more").performClick(); ui.onNodeWithText("Mieteingänge").performClick()
-        ui.onNodeWithTag("rent_month").performScrollToNode(hasTestTag("rent_month_empty")); ui.onNodeWithTag("rent_month_empty").assert(hasAnyDescendant(hasText("Kein Miet-Soll in diesem Monat")))
+        // Die Monatswerte entstehen im Hintergrund; der leere Zustand erscheint erst danach.
+        ui.waitUntilAndroidState(10000) { runCatching { ui.onNodeWithTag("rent_month").performScrollToNode(hasTestTag("rent_month_empty")) }.isSuccess }
+        ui.onNodeWithTag("rent_month_empty").assert(hasAnyDescendant(hasText("Kein Miet-Soll in diesem Monat")))
         ui.onNodeWithTag("rent_month").performScrollToIndex(0); openYear()
         scroll("rent_empty")
         ui.onNodeWithText("Noch keine Mieteingänge vorhanden").assertIsDisplayed()

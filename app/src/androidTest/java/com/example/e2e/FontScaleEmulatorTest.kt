@@ -22,11 +22,12 @@ class FontScaleEmulatorTest : EmulatorTestSupport() {
         capture("dashboard-font-1.5")
         clickMore("DATEV Export")
         visibleTextWithoutOverflow("DATEV Export")
-        visibleTextWithoutOverflow("Export prüfen")
-        visibleTextWithoutOverflow("Noch keine Buchungen vorhanden")
-        ui.onNodeWithText("Export vorbereiten").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        visibleTextWithoutOverflow("Buchungsdaten für deine Steuerkanzlei")
+        ui.onNodeWithText("0 Datensätze bereit").performScrollTo()
+        visibleTextWithoutOverflow("0 Datensätze bereit")
+        ui.onNodeWithTag("datev_precheck").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         ui.onNodeWithContentDescription("Zurück").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Export prüfen").assertIsDisplayed()
+        ui.onNodeWithText("Buchungsdaten für deine Steuerkanzlei").assertIsDisplayed()
         capture("datev-font-1.5")
         listOf(AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.PROPERTIES,
             AppScreen.MORE, AppScreen.DASHBOARD).forEach { clickTab(it) }

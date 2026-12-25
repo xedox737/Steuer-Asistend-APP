@@ -285,7 +285,7 @@ private fun PropertyDetailHost(
     }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
-        if (!rentPlanOpen && section != PropertySection.FINANCE && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS) {
+        if (!rentPlanOpen && section != PropertySection.FINANCE && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS && section != PropertySection.TAX) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { goBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy)
@@ -309,7 +309,7 @@ private fun PropertyDetailHost(
             PropertySection.FINANCE -> LoansScreen(viewModel, property.propertyId) { onSection(PropertySection.DASHBOARD) }
             PropertySection.RENOVATIONS -> RenovationReviewScreen(viewModel, property) { onSection(PropertySection.DASHBOARD) }
             PropertySection.DOCUMENTS -> DocumentManagementScreen(viewModel, propertyScoped = true, onBack = { onSection(PropertySection.DASHBOARD) })
-            PropertySection.TAX -> AnnualTaxAssistantScreen(viewModel)
+            PropertySection.TAX -> PropertyTaxAssistant(viewModel) { onSection(PropertySection.DASHBOARD) }
             PropertySection.TASKS -> PropertyTasksScreen(property.propertyId, units)
             PropertySection.UTILITIES_PREP -> PropertyUtilitiesPreparation()
             PropertySection.DATA -> PropertyData(viewModel, property)
