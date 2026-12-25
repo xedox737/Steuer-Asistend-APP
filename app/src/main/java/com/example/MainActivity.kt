@@ -4,7 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import com.example.app.darstellung.DarstellungStore
 import com.example.ui.RestoreStatusScreen
 import com.example.ui.RestoreStatusDialog
 import com.example.ui.LocalFreezeDashboard
@@ -28,6 +32,10 @@ import com.example.ui.ReceiptAppUi
 import com.example.ui.ReceiptViewModel
 import com.example.ui.theme.MyApplicationTheme
 
+// Dieselben Werte wie der Standard von enableEdgeToEdge.
+private val NAVIGATION_SCRIM_LIGHT = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val NAVIGATION_SCRIM_DARK = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -36,8 +44,21 @@ class MainActivity : ComponentActivity() {
     // Read before constructing ReceiptViewModel: it opens Room and starts sync work.
     // A malformed or unreadable marker is treated as pending, never as absent.
     val initialRestorePending = OfflineBackupCoordinator.shared.observeRestoreJournal(applicationContext)
+    val displayStore = DarstellungStore(applicationContext)
+    val initialColorScheme = displayStore.laden().farbschema
     setContent {
-      MyApplicationTheme {
+      val colorSchemeFlow = remember { displayStore.farbschema() }
+      val colorSchemeChoice by colorSchemeFlow.collectAsStateWithLifecycle(initialColorScheme)
+      val dark = colorSchemeChoice.istDunkel(isSystemInDarkTheme())
+      // Die Symbole der Systemleisten müssen zur App passen, nicht zur Geräteeinstellung.
+      DisposableEffect(dark) {
+        enableEdgeToEdge(
+          SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+          SystemBarStyle.auto(NAVIGATION_SCRIM_LIGHT, NAVIGATION_SCRIM_DARK) { dark }
+        )
+        onDispose {}
+      }
+      MyApplicationTheme(darkTheme = dark) {
         var restorePending by remember { mutableStateOf(initialRestorePending) }
         val restoreGuardPending by OfflineBackupCoordinator.shared.restorePending.collectAsStateWithLifecycle()
         var recoveryFailed by remember { mutableStateOf(false) }

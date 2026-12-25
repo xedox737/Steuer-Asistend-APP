@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.api.AiProviderState
 import com.example.api.ReceiptAnalysisProvider
+import com.example.app.darstellung.Farbschema
 import com.example.app.darstellung.Vorschaugroesse
 import com.example.data.PropertyMetadata
 import kotlin.math.roundToInt
@@ -68,6 +71,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
     var providerName by rememberSaveable { mutableStateOf(SettingsProvider.OPENAI.name) }
     var providerReturn by rememberSaveable { mutableStateOf("overview") }
     var selectionReturn by rememberSaveable { mutableStateOf("overview") }
+    val display by viewModel.darstellung.collectAsStateWithLifecycle()
     val provider = SettingsProvider.valueOf(providerName)
     val back = {
         when (page) {
@@ -88,7 +92,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
     // Form input is deliberately not saveable and is disposed on navigation/reset.
     key(page, providerName) {
         when (page) {
-            "overview" -> SettingsOverview(state, onBack = back, onProvider = { openProvider(it, "overview") }, onPage = { if (it == "selection") selectionReturn = "overview"; page = it })
+            "overview" -> SettingsOverview(state, display.farbschema, onBack = back, onProvider = { openProvider(it, "overview") }, onPage = { if (it == "selection") selectionReturn = "overview"; page = it })
             "keys" -> SettingsPage("API-Schlüssel", "Konfigurierte Anbieter auf diesem Gerät", back, "keys", left = {
                 Ui2Section("Anbieter") { ProviderRows(state) { openProvider(it, "keys") } }
             })
@@ -97,6 +101,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
             "model" -> OpenAiModelEditor(viewModel, state, back)
             "selection" -> AnalysisProviderSelection(viewModel, state, back)
             "addresses" -> SettingsAddresses(viewModel, back)
+            "colors" -> ColorSchemePage(viewModel, back)
             "display" -> DisplaySettingsPage(viewModel, back)
             "management" -> DataCareScreen(viewModel, onRecycleBin = { page = "recycle" }, onBack = back)
             "recycle" -> RecycleBinScreen(viewModel, back)
@@ -111,7 +116,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
 }
 
 @Composable
-private fun SettingsOverview(state: AiProviderState, onBack: () -> Unit, onProvider: (SettingsProvider) -> Unit, onPage: (String) -> Unit) =
+private fun SettingsOverview(state: AiProviderState, colorScheme: Farbschema, onBack: () -> Unit, onProvider: (SettingsProvider) -> Unit, onPage: (String) -> Unit) =
     SettingsPage("App-Einstellungen", "Alles passend zu deiner Nutzung", onBack, "overview", left = {
         Ui2Section("KI & Anbieter") {
             ProviderRows(state, onProvider)
@@ -120,6 +125,8 @@ private fun SettingsOverview(state: AiProviderState, onBack: () -> Unit, onProvi
         }
     }, right = {
         Ui2Section("Darstellung") {
+            SettingsRow("Hell oder dunkel", colorScheme.label, Icons.Outlined.DarkMode, Ui2Tone.Info, "colors") { onPage("colors") }
+            Ui2RowDivider()
             SettingsRow("Bilder & Vorschauen", "Ansicht und Größe anpassen", Icons.Outlined.Image, Ui2Tone.Success, "display") { onPage("display") }
         }
         Ui2Section("Sicherheit") {
@@ -346,6 +353,29 @@ private fun SettingsAddresses(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             OutlinedTextField(address, { address = it; saved = false }, label = { Text("Immobilien-Adresse (Zielobjekt)") }, modifier = Modifier.fillMaxWidth().testTag("menu_property_address_input"), singleLine = true, shape = Ui2.controlShape)
             Ui2PrimaryButton("Adressen speichern", onClick = { viewModel.updatePropertyMetadata(metadata.copy(wohnort = home, adresse = address)); saved = true }, modifier = Modifier.fillMaxWidth().testTag("save_menu_addresses_button"))
             if (saved && current?.wohnort == home && current?.adresse == address) Text("Adressen gespeichert", style = MaterialTheme.typography.bodySmall, color = Ui2Tone.Success.colors.content)
+        }
+    })
+}
+
+/** Farbschema der App. Wirkt sofort und gilt nur auf diesem Gerät. */
+@Composable
+private fun ColorSchemePage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
+    val current by viewModel.darstellung.collectAsStateWithLifecycle()
+    SettingsPage("Hell oder dunkel", "Gilt auf diesem Gerät", onBack, "colors", left = {
+        Ui2Card {
+            Column(Modifier.selectableGroup()) {
+                Farbschema.entries.forEachIndexed { index, scheme ->
+                    if (index > 0) Ui2RowDivider()
+                    val selected = scheme == current.farbschema
+                    Ui2ListRow(scheme.label, Modifier.testTag("color_scheme_${scheme.name}").selectable(selected, role = Role.RadioButton) {
+                        viewModel.setDarstellung(current.copy(farbschema = scheme))
+                    }, scheme.beschreibung, when (scheme) {
+                        Farbschema.SYSTEM -> Icons.Outlined.Smartphone
+                        Farbschema.HELL -> Icons.Outlined.LightMode
+                        Farbschema.DUNKEL -> Icons.Outlined.DarkMode
+                    }, Ui2Tone.Info, trailing = { RadioButton(selected, null) })
+                }
+            }
         }
     })
 }

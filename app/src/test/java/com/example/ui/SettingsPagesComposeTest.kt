@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
@@ -12,6 +13,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import com.example.MainActivity
 import com.example.app.darstellung.DarstellungStore
+import com.example.app.darstellung.Farbschema
 import com.example.app.darstellung.Vorschaugroesse
 import com.example.data.AppDatabase
 import com.example.data.PropertyMetadata
@@ -105,6 +107,42 @@ class SettingsPagesComposeTest {
         assertTrue("Originale bleiben unberührt", File(ui.activity.filesDir, "original-804.jpg").isFile)
     }
 
+    private fun surfaceIsDark(): Boolean {
+        ui.mainClock.advanceTimeBy(400); ui.waitForIdle()
+        var pixel = 0
+        ui.runOnIdle {
+            val view = ui.activity.window.decorView
+            val image = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(image))
+            // Seitenrand auf halber Höhe: nur Hintergrund.
+            pixel = image.getPixel(4, view.height / 2)
+        }
+        return android.graphics.Color.luminance(pixel) < .5f
+    }
+    private fun assertAppearance(dark: Boolean) {
+        ui.waitUntilAndroidState(15_000) { surfaceIsDark() == dark }
+        val bars = WindowCompat.getInsetsController(ui.activity.window, ui.activity.window.decorView)
+        ui.runOnIdle { assertEquals(!dark, bars.isAppearanceLightStatusBars); assertEquals(!dark, bars.isAppearanceLightNavigationBars) }
+    }
+
+    @Test fun colorSchemeSwitchesImmediatelyAndSurvivesRestart() {
+        settings(); tap("settings_row_colors"); waitFor("settings_colors")
+        ui.onNodeWithTag("color_scheme_SYSTEM").assertIsSelected(); assertAppearance(dark = false)
+        tap("color_scheme_DUNKEL"); assertAppearance(dark = true); capture("handy-farbschema-dunkel")
+        assertEquals(Farbschema.DUNKEL, DarstellungStore(ui.activity).laden().farbschema)
+        ui.activityRule.scenario.recreate(); waitFor("settings_colors")
+        ui.onNodeWithTag("color_scheme_DUNKEL").assertIsSelected(); assertAppearance(dark = true)
+        tap("color_scheme_SYSTEM"); assertAppearance(dark = false)
+        back(); ui.onNodeWithTag("settings_row_colors").assertTextContains("Wie das Gerät", substring = true)
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-port-night-320dpi")
+    fun lightChoiceWinsOverADarkDevice() {
+        settings(); tap("settings_row_colors"); waitFor("settings_colors"); assertAppearance(dark = true)
+        tap("color_scheme_HELL"); assertAppearance(dark = false); capture("handy-farbschema-hell")
+        tap("color_scheme_SYSTEM"); assertAppearance(dark = true)
+    }
+
     @Test fun dataCareListsOnlyReceiptsWithoutAnyOriginal() {
         seed(); care(); waitFor("originals_missing"); capture("handy-datenpflege")
         ui.onNodeWithText("1 Originaldatei prüfen").assertExists()
@@ -155,6 +193,7 @@ class SettingsPagesComposeTest {
         settings(); capture("tablet-einstellungen"); assertTrue(left("settings_row_display") > left("settings_row_OPENAI"))
         tap("settings_row_GEMINI"); capture("tablet-anbieter"); back()
         tap("settings_row_display"); capture("tablet-darstellung"); back()
+        tap("settings_row_colors"); capture("tablet-farbschema"); back()
         tap("settings_row_management"); waitFor("originals_missing"); capture("tablet-datenpflege")
         tap("settings_row_recycle"); waitFor("recycle_806"); tap("recycle_806"); capture("tablet-papierkorb")
         assertTrue(left("recycle_restore") > left("recycle_806"))
@@ -168,6 +207,7 @@ class SettingsPagesComposeTest {
         ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu"); ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen")); capture("klein-dunkel-mehr")
         settings(); capture("klein-dunkel-einstellungen"); tap("settings_row_GEMINI"); capture("klein-dunkel-anbieter"); back()
         tap("settings_row_display"); ui.onNodeWithTag("display_size_GROSS").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-darstellung"); back()
+        tap("settings_row_colors"); ui.onNodeWithTag("color_scheme_DUNKEL").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-farbschema"); back()
         tap("settings_row_management"); waitFor("originals_missing"); ui.onNodeWithTag("replace_original_805").performScrollTo(); capture("klein-dunkel-datenpflege")
         tap("settings_row_recycle"); waitFor("settings_recycle")
         // Bei großer Schrift liegt die Liste unterhalb des Bildschirms und entsteht erst beim Blättern.
