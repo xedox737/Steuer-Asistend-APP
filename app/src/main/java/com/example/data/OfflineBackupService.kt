@@ -277,7 +277,8 @@ internal class OfflineBackupService(private val context: Context, private val da
             val root = JSONObject(String(data, Charsets.UTF_8))
             requireBackup(root.getString("format") == "ImmoPilotOfflineBackup" && root.getInt("version") == 1) { "Dieses Sicherungsformat wird nicht unterstützt." }
             val db = database.openHelper.writableDatabase
-            requireBackup(root.getInt("databaseVersion") == db.version) { "Die Sicherung benötigt dieselbe Datenbankversion. Bitte zuerst die App-Versionen abgleichen." }
+            requireBackup(OfflineBackupCompatibility.accepts(root.getLong("databaseVersion"), db.version)) { "Die Sicherung passt nicht zu dieser App-Version. Bitte zuerst die App-Versionen abgleichen." }
+            OfflineBackupCompatibility.upgradeSnapshot(root, db.version)
             validateTables(root, db)
             PersistentPreferenceInventory.validatePayload(root.getJSONObject("preferences"))
             val files = root.getJSONArray("files"); val paths = mutableSetOf<String>()

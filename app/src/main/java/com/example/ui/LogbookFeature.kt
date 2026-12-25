@@ -599,7 +599,7 @@ internal fun LogbookEntryScreen(
                             if (correctionReason == "Sonstiges") "Beschreibung (erforderlich)" else "Korrekturhinweis (optional)")
                     }
                     Ui2FactRow("Quelle", decision.source?.let { kilometerSourceLabel(it.name) } ?: "Noch nicht bestätigt")
-                    decision.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Ui2Tone.Warning.colors.content) }
+                    decision.warnings.filter { it != distanceInputError }.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Ui2Tone.Warning.colors.content) }
                     Ui2SecondaryButton("Als Standardstrecke speichern", {
                         val km = routeResult?.distanceKm
                         if (km == null) message = "Zuerst eine Straßenroute berechnen."

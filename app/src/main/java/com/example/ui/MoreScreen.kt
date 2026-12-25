@@ -52,9 +52,9 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
             val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
             val accounts by viewModel.bankAccounts.collectAsStateWithLifecycle()
             val properties by viewModel.properties.collectAsStateWithLifecycle()
-            var learned by remember { mutableStateOf(false) }
-            if (learned) KiLearnedRulesDialog(viewModel) { learned = false }
-            BankRulesPage(viewModel, rules, accounts, properties, onLearnedKnowledge = { learned = true }, onBack = back)
+            var learned by rememberSaveable { mutableStateOf(false) }
+            if (learned) LearnedKnowledgePage(viewModel) { learned = false }
+            else BankRulesPage(viewModel, rules, accounts, properties, onLearnedKnowledge = { learned = true }, onBack = back)
         }
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"

@@ -8,7 +8,8 @@ internal object LoanInputValidation {
     enum class Field(val label: String, val required: Boolean = false, val emptyValue: Double = 0.0) {
         AMOUNT("Darlehenssumme €*", true), BALANCE("Restschuld €*", true),
         INTEREST("Sollzins %*", true), REPAYMENT("Tilgung %"), MONTHLY("Monatliche Rate €"),
-        RENTED("Vermietungsanteil %", emptyValue = 100.0)
+        RENTED("Vermietungsanteil %", emptyValue = 100.0),
+        SPECIAL_ALLOWED("Erlaubt pro Jahr €"), SPECIAL_PAID("Geleistet €"), SPECIAL_PLANNED("Geplanter Betrag €")
     }
     enum class Status { EMPTY, VALID, INVALID_FORMAT, NON_FINITE, OUT_OF_RANGE, INVALID_STORED }
     data class Result(val status: Status, val value: Double? = null, val error: String? = null)
@@ -53,7 +54,9 @@ internal object LoanInputValidation {
     fun numbers(loan: Loan): Map<Field, Double> = mapOf(
         Field.AMOUNT to loan.darlehensbetrag, Field.BALANCE to loan.restschuld,
         Field.INTEREST to loan.sollzinsProzent, Field.REPAYMENT to loan.tilgungProzent,
-        Field.MONTHLY to loan.monatlicheRate, Field.RENTED to loan.vermietungsanteilProzent
+        Field.MONTHLY to loan.monatlicheRate, Field.RENTED to loan.vermietungsanteilProzent,
+        Field.SPECIAL_ALLOWED to loan.sondertilgungProJahr, Field.SPECIAL_PAID to loan.sondertilgungGeleistet,
+        Field.SPECIAL_PLANNED to loan.sondertilgungGeplant
     )
 
     fun validateWrite(loan: Loan) {
@@ -61,10 +64,16 @@ internal object LoanInputValidation {
             val error = parse(prefill(value), field).error
             require(error == null) { "${field.label}: $error" }
         }
-        require(dateErrors(loan.startDatum, loan.zinsbindungBis, loan.laufzeitBis).isEmpty()) {
+        require(loan.faelligkeitstag in 0..31) { "Fällig am: $DAY_ERROR" }
+        require(dateErrors(loan.startDatum, loan.zinsbindungBis, loan.laufzeitBis, loan.ersteRate, loan.sondertilgungGeplantAm).isEmpty()) {
             "Bitte die Darlehensdaten prüfen. Das Ende darf nicht vor dem Beginn liegen."
         }
     }
+
+    const val DAY_ERROR = "Bitte einen Tag von 1 bis 31 eingeben."
+
+    /** Tag im Monat; leer bedeutet 0 (nicht hinterlegt), null ist ungültig. */
+    fun dueDay(raw: String): Int? = if (raw.isBlank()) 0 else raw.trim().trimEnd('.').toIntOrNull()?.takeIf { it in 1..31 }
 
     fun dateWarning(bindingEnd: String, termEnd: String): String? {
         val binding = CalendarInput.parseIsoDate(bindingEnd) ?: return null
@@ -74,8 +83,8 @@ internal object LoanInputValidation {
         else null
     }
 
-    fun dateErrors(start: String, bindingEnd: String, termEnd: String): Map<String, String> = buildMap {
-        val dates = mapOf("start" to start, "binding" to bindingEnd, "end" to termEnd)
+    fun dateErrors(start: String, bindingEnd: String, termEnd: String, firstRate: String = "", planned: String = ""): Map<String, String> = buildMap {
+        val dates = mapOf("start" to start, "binding" to bindingEnd, "end" to termEnd, "first" to firstRate, "planned" to planned)
         dates.forEach { (key, raw) ->
             if (raw.isNotBlank() && CalendarInput.parseIsoDate(raw) == null) put(key, "Bitte ein gültiges Datum eingeben.")
         }
@@ -85,6 +94,7 @@ internal object LoanInputValidation {
                 put(key, "Das Enddatum darf nicht vor dem Beginn liegen.")
             }
         }
+        if (CalendarInput.parseIsoDate(firstRate)?.isBefore(beginning) == true) put("first", "Die erste Rate darf nicht vor dem Beginn liegen.")
         // Binding after planned repayment can occur; no hard rule between them.
     }
 }

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.first
 object SupplementalDriveBackup {
     private const val ENTITY_TYPE = "supplementalBackup"
     private const val FILE_NAME = "supplementalBackup.json"
-    internal const val SCHEMA_VERSION = 15
+    internal const val SCHEMA_VERSION = 16
     data class Result(val success: Boolean, val message: String)
 
     suspend fun backup(context: Context, database: AppDatabase, accessToken: String, systemFolderId: String): Result =
@@ -611,6 +611,11 @@ object SupplementalDriveBackup {
         put("zinsbindungBis", zinsbindungBis); put("laufzeitBis", laufzeitBis)
         put("vermietungsanteilProzent", vermietungsanteilProzent); put("notiz", notiz); put("aktiv", aktiv)
         put("propertyId", propertyId)
+        put("darlehensnummer", darlehensnummer); put("abbuchungskonto", abbuchungskonto)
+        put("faelligkeitstag", faelligkeitstag); put("ersteRate", ersteRate)
+        put("sondertilgungProJahr", sondertilgungProJahr); put("sondertilgungGeleistet", sondertilgungGeleistet)
+        put("sondertilgungJahr", sondertilgungJahr); put("sondertilgungGeplant", sondertilgungGeplant)
+        put("sondertilgungGeplantAm", sondertilgungGeplantAm)
     }
 
     private fun JSONObject.toLoan() = Loan(
@@ -621,7 +626,14 @@ object SupplementalDriveBackup {
         zinsbindungBis = optString("zinsbindungBis", ""), laufzeitBis = optString("laufzeitBis", ""),
         vermietungsanteilProzent = backupDouble("vermietungsanteilProzent", 100.0),
         notiz = optString("notiz", ""), aktiv = optBoolean("aktiv", true),
-        propertyId = optString("propertyId", StableDocumentIdentity.LEGACY_PROPERTY_ID)
+        propertyId = optString("propertyId", StableDocumentIdentity.LEGACY_PROPERTY_ID),
+        darlehensnummer = optString("darlehensnummer", ""), abbuchungskonto = optString("abbuchungskonto", ""),
+        faelligkeitstag = backupInt("faelligkeitstag", 0), ersteRate = optString("ersteRate", ""),
+        sondertilgungProJahr = backupDouble("sondertilgungProJahr", 0.0),
+        sondertilgungGeleistet = backupDouble("sondertilgungGeleistet", 0.0),
+        sondertilgungJahr = backupInt("sondertilgungJahr", 0),
+        sondertilgungGeplant = backupDouble("sondertilgungGeplant", 0.0),
+        sondertilgungGeplantAm = optString("sondertilgungGeplantAm", "")
     ).also(com.example.ui.LoanInputValidation::validateWrite)
 
     private fun PropertyMetadata.toBackupJson(context: Context) = JSONObject().apply {
@@ -640,6 +652,7 @@ object SupplementalDriveBackup {
         put("afaShorterYears", afaShorterYears); put("afaShorterStartDate", afaShorterStartDate)
         put("afaShorterReason", afaShorterReason); put("afaShorterDocumentId", afaShorterDocumentId)
         put("afaShorterConfirmed", afaShorterConfirmed)
+        putPropertyDetails(this@toBackupJson)
     }
 
     private fun JSONObject.toPropertyMetadata() = PropertyMetadata(
@@ -659,7 +672,7 @@ object SupplementalDriveBackup {
         afaShorterReason = optString("afaShorterReason", ""),
         afaShorterDocumentId = optString("afaShorterDocumentId", ""),
         afaShorterConfirmed = optBoolean("afaShorterConfirmed", false)
-    ).also(::validateBackupProperty)
+    ).withPropertyDetails(this).also(::validateBackupProperty)
 
     private fun LogbookTrip.toJson() = JSONObject().apply {
         put("id", id); put("date", date); put("time", time); put("purpose", purpose)

@@ -9,8 +9,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -57,6 +59,9 @@ internal class UnitDetailActions(
     val onBack: () -> Unit,
     val onEditUnit: () -> Unit,
     val onEditRental: () -> Unit,
+    val onEditContact: () -> Unit,
+    val onCall: () -> Unit,
+    val onMail: () -> Unit,
     val onTenantChange: () -> Unit,
     val onStatus: () -> Unit,
     val onMonthlyCheck: () -> Unit,
@@ -79,7 +84,7 @@ internal fun UnitDetailScreen(
     val window = LocalConfiguration.current
     val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
     val top: @Composable ColumnScope.() -> Unit = {
-        UnitHero(facts)
+        UnitHero(facts, actions)
         UnitActionTiles(facts.rented, actions)
         Ui2SegmentedControl(UnitDetailTab.entries.map { it.label }, tab.ordinal, { tab = UnitDetailTab.entries[it] },
             Modifier.testTag("unit_detail_tabs"))
@@ -93,6 +98,9 @@ internal fun UnitDetailScreen(
         }
     }
     val info: @Composable ColumnScope.() -> Unit = {
+        if (facts.leaseId != null) UnitInfoCard("Kontakt", listOf("Telefon" to facts.phone.ifBlank { NOT_SET }, "E-Mail" to facts.email.ifBlank { NOT_SET })) {
+            Ui2SecondaryButton("Kontakt bearbeiten", actions.onEditContact, Modifier.fillMaxWidth().testTag("unit_edit_contact"))
+        }
         if (facts.rented) UnitInfoCard("Mietvertrag", unitContractFacts(facts, withPayment = false))
         UnitInfoCard("Wohnung", unitHomeFacts(facts)) {
             Ui2SecondaryButton("Status ändern", actions.onStatus, Modifier.fillMaxWidth().testTag("unit_change_status"))
@@ -121,7 +129,7 @@ internal fun UnitDetailScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UnitHero(facts: UnitProfile) {
+private fun UnitHero(facts: UnitProfile, actions: UnitDetailActions) {
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(unitHeroBrush).padding(16.dp).testTag("unit_hero"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -138,6 +146,8 @@ private fun UnitHero(facts: UnitProfile) {
                 Text(if (facts.rented) "Aktueller Mieter" else "Mietverhältnis", style = MaterialTheme.typography.bodySmall, color = Color.White)
                 Text(facts.tenant, style = MaterialTheme.typography.titleLarge, color = Color.White)
             }
+            if (facts.phone.isNotBlank()) HeroIcon(Icons.Outlined.Call, "Mieter anrufen", "unit_call", actions.onCall)
+            if (facts.email.isNotBlank()) HeroIcon(Icons.Outlined.Email, "E-Mail an Mieter schreiben", "unit_mail", actions.onMail)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // Dieselben Angaben stehen darunter ausführlich; die Marken werden als ein Hinweis vorgelesen.
@@ -156,6 +166,10 @@ private fun UnitHero(facts: UnitProfile) {
         }
     }
 }
+
+@Composable
+private fun HeroIcon(icon: ImageVector, label: String, tag: String, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.testTag(tag), colors = IconButtonDefaults.iconButtonColors(Color.White.copy(alpha = .18f), Color.White)) { Icon(icon, label) }
 
 private class UnitTile(val label: String, val icon: ImageVector, val tag: String, val onClick: () -> Unit)
 

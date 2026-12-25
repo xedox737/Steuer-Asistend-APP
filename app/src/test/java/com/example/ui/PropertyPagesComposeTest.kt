@@ -112,6 +112,33 @@ class PropertyPagesComposeTest {
         back(); ui.onNodeWithTag("property_object").assertExists()
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun detailsAreEditedPerGroupAndSurviveRotation() {
+        seed(); openObject(); click("property_master_data"); waitFor("property_data")
+        val before = vm.properties.value.first { it.propertyId == "haus-71" }
+        fun input(name: String, text: String) = ui.onNodeWithTag("property_field_$name").performScrollTo().performTextReplacement(text)
+        click("property_edit_GRUNDBUCH"); waitFor("property_details_editor")
+        input("AMTSGERICHT", "Ulm"); input("GRUNDSTEUER", "abc"); click("property_details_save")
+        ui.onNodeWithTag("property_error_GRUNDSTEUER", useUnmergedTree = true).assertExists()
+        assertEquals(before, vm.properties.value.first { it.propertyId == "haus-71" })
+        input("GRUNDSTEUER", "612,75")
+        ui.activityRule.scenario.recreate(); waitFor("property_details_editor"); click("property_details_save"); waitFor("property_data")
+        ui.waitUntilAndroidState(15_000) { vm.properties.value.first { it.propertyId == "haus-71" } != before }
+        assertEquals(before.copy(amtsgericht = "Ulm", grundsteuerProJahr = 612.75), vm.properties.value.first { it.propertyId == "haus-71" })
+        click("property_edit_KONTAKTE"); waitFor("property_details_editor"); input("HAUSMEISTER", "verworfen"); back(); waitFor("property_data")
+        assertEquals("", vm.properties.value.first { it.propertyId == "haus-71" }.hausmeister)
+    }
+
+    @Test fun detailPagesFollowTheDesign() {
+        seed(); openObject(); click("property_master_data"); waitFor("property_data")
+        ui.onNodeWithTag("property_edit_GEBAEUDE").performScrollTo(); capture("handy-stammdaten-technik")
+        click("property_edit_GEBAEUDE"); waitFor("property_details_editor"); capture("handy-technik-bearbeiten")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsDetailFieldsInTwoColumns() {
+        seed(); openObject(); click("property_master_data"); waitFor("property_data"); click("property_edit_KONTAKTE"); waitFor("property_details_editor"); capture("tablet-kontakte-bearbeiten")
+        assertTrue(bounds("property_field_NOTFALL_HEIZUNG").left > bounds("property_field_VERSICHERUNG").right)
+    }
+
     @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun masterDataOpensTheEditorAndCancellingKeepsEverything() {
         seed(); openObject(); click("property_master_data"); waitFor("property_data")
         val before = vm.properties.value

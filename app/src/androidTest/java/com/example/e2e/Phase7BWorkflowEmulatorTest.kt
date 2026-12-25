@@ -109,6 +109,9 @@ abstract class Phase7BBatchMatrix : EmulatorTestSupport() {
         ui.waitUntil(10_000) { model.wohneinheitenStatus.value.size == 20 }
         val units = model.wohneinheitenStatus.value
         val first = units.first().unitId; val last = units.last().unitId
+        // Bei großer Schrift ist die Schaltfläche nicht angeheftet, sondern steht am Ende der Liste.
+        if (ui.onAllNodesWithTag("rent_batch_open").fetchSemanticsNodes().isEmpty())
+            ui.onNodeWithTag("property_units_overview").performScrollToNode(hasTestTag("rent_batch_open"))
         ui.onNodeWithTag("rent_batch_open").performClick()
         ui.onNodeWithTag("rent_batch_vertical_$first").assertExists()
         ui.onNodeWithTag("rent_batch_table_$first").assertDoesNotExist()

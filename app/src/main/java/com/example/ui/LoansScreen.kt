@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.app.darlehen.RestschuldVorschau
+import com.example.app.darlehen.Sondertilgung
 import com.example.data.AppDatabase
 import com.example.data.Loan
 import com.example.data.Receipt
@@ -96,11 +97,21 @@ internal fun LoansScreen(viewModel: ReceiptViewModel, propertyId: String, onBack
             }
             val right: @Composable ColumnScope.() -> Unit = {
                 loans.forEachIndexed { index, loan -> LoanCard(loan, interest, loanColor(active.indexOf(loan).takeIf { it >= 0 } ?: index)) { editingId = loan.id } }
-                RestschuldVorschau.naechstesZinsende(loans)?.let { (loan, end) ->
-                    Ui2Card(Modifier.testTag("loan_next_step")) {
-                        Text("Als Nächstes", style = MaterialTheme.typography.titleMedium)
+                val interestEnd = RestschuldVorschau.naechstesZinsende(loans)
+                val currentYear = java.time.LocalDate.now().year
+                val special = Sondertilgung.offen(loans, currentYear)
+                if (interestEnd != null || special.isNotEmpty()) Ui2Card(Modifier.testTag("loan_next_step")) {
+                    Text("Als Nächstes", style = MaterialTheme.typography.titleMedium)
+                    interestEnd?.let { (loan, end) ->
                         Text("${loanName(loan)}: Zinsbindung endet ${end.format(monthYear)}", style = MaterialTheme.typography.titleSmall)
                         LoanNote("Anschlussfinanzierung rechtzeitig prüfen")
+                    }
+                    special.forEachIndexed { index, (loan, amount) ->
+                        if (index > 0 || interestEnd != null) Ui2RowDivider()
+                        Text("Sondertilgung $currentYear – ${loanName(loan)}", style = MaterialTheme.typography.titleSmall)
+                        LoanNote("Noch ${unitMoney(amount)} möglich" + (loan.sondertilgungGeplant.takeIf { it > 0.0 }?.let { planned ->
+                            " · geplant ${unitMoney(planned)}" + (CalendarInput.parseIsoDate(loan.sondertilgungGeplantAm)?.let { " am ${DateFormatUtils.format(it)}" } ?: "")
+                        } ?: ""))
                     }
                 }
                 add()
@@ -222,7 +233,8 @@ private fun LoanCard(loan: Loan, interest: LoanInterest, color: Color, onOpen: (
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(loanName(loan), style = MaterialTheme.typography.titleSmall)
-                LoanNote(loan.bank.ifBlank { "Bank nicht angegeben" })
+                LoanNote(listOfNotNull(loan.bank.ifBlank { "Bank nicht angegeben" }, loan.darlehensnummer.takeIf { it.isNotBlank() }?.let { "Nr. $it" },
+                    loan.faelligkeitstag.takeIf { it > 0 }?.let { "fällig am $it." }).joinToString(" · "))
             }
             if (!loan.aktiv) Ui2Badge("Beendet", Ui2Tone.Neutral)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

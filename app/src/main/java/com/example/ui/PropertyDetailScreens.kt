@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
+import com.example.app.objekt.Angabenart
+import com.example.app.objekt.Angabengruppe
+import com.example.app.objekt.Objektangabe
 import com.example.data.PropertyMetadata
 import com.example.util.DateFormatUtils
 import java.time.YearMonth
@@ -146,11 +150,28 @@ internal fun PropertyPickerCard(
 
 /** „Stammdaten“ nach Vorlage. Gezeigt wird nur, was die App tatsächlich speichert. */
 @Composable
-internal fun PropertyDataScreen(viewModel: ReceiptViewModel, property: PropertyMetadata, unitCount: Int, onBack: () -> Unit) =
+internal fun PropertyDataScreen(viewModel: ReceiptViewModel, property: PropertyMetadata, unitCount: Int, onBack: () -> Unit) {
+    var group by rememberSaveable(property.propertyId) { mutableStateOf<Angabengruppe?>(null) }
+    group?.let { editing ->
+        PropertyDetailsEditPage(property, editing, onDismiss = { group = null }) { updated ->
+            if (updated != property) viewModel.updatePropertyMetadata(updated)
+            group = null
+        }
+        return
+    }
     Ui2Page("Stammdaten", property.name, onBack, "property_data") { twoColumns ->
         var edit by remember { mutableStateOf(false) }
         if (edit) PropertyMetadataFormDialog(viewModel = viewModel, property = property, onDismiss = { edit = false })
         val onEdit = { edit = true }
+        val details: @Composable (Angabengruppe) -> Unit = { item ->
+            PropertyFacts(item.titel, "property_edit_${item.name}", { group = item }, Objektangabe.entries.filter { it.gruppe == item }.map { field ->
+                field.titel to when (field.art) {
+                    Angabenart.DATUM -> field.lesen(property).date()
+                    Angabenart.BETRAG -> property.grundsteuerProJahr.money()
+                    else -> field.lesen(property)
+                }
+            })
+        }
         val left: @Composable ColumnScope.() -> Unit = {
             PropertyCoverImage(property, Modifier.fillMaxWidth().height(170.dp))
             Ui2Grid(listOf(
@@ -162,6 +183,7 @@ internal fun PropertyDataScreen(viewModel: ReceiptViewModel, property: PropertyM
             PropertyFacts("Adresse und Gebäude", "property_edit_address", onEdit, listOf(
                 "Name" to property.name, "Adresse" to property.adresse, "Objektart" to property.objektart, "Status" to property.status,
                 "Startadresse Fahrtenbuch" to property.wohnort))
+            details(Angabengruppe.GEBAEUDE)
         }
         val right: @Composable ColumnScope.() -> Unit = {
             PropertyFacts("Kauf und Steuer", "property_edit_purchase", onEdit, listOf(
@@ -175,6 +197,8 @@ internal fun PropertyDataScreen(viewModel: ReceiptViewModel, property: PropertyM
                     "ABGELEITET" -> "Abgeleitet"
                     else -> property.kaufpreisAufteilungQuelle
                 }))
+            details(Angabengruppe.GRUNDBUCH)
+            details(Angabengruppe.KONTAKTE)
             Ui2Card {
                 PropertyFactsHeader("Notizen", "property_edit_notes", onEdit)
                 Text(property.notizen.ifBlank { "Keine Notizen hinterlegt." }, style = MaterialTheme.typography.bodyMedium,
@@ -183,6 +207,7 @@ internal fun PropertyDataScreen(viewModel: ReceiptViewModel, property: PropertyM
         }
         if (twoColumns) Ui2Columns(left, right) else { left(); right() }
     }
+}
 
 private fun Double.squareMetres() = if (this > 0) "${GermanNumberInput.formatQuantity(this)} m²" else "–"
 private fun Double.money() = if (this > 0) NumberFormatter.format(this) else ""

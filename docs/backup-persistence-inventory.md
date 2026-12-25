@@ -29,6 +29,7 @@ neuen, nicht klassifizierten `getSharedPreferences`-Aufrufen fehl.
 | property_tasks_prefs | Aufgabenlisten je propertyId, taskId und unitId | BACKUP |
 | unit_status_meta_prefs | Status und Wirksamkeitsdatum je Objekt/Einheit | BACKUP |
 | unit_rental_detail_prefs | Zahlungsart, Fälligkeit, Kaution und Zimmer je Objekt/Einheit | BACKUP |
+| utility_statement_prefs | Gespeicherte Nebenkostenabrechnungen und Verbrauchswerte je Objekt, Jahr und Mietverhältnis | BACKUP |
 | bank_transaction_notes | Notizen unter unveränderter transactionId | BACKUP |
 | ki_learned_rules_prefs | Gelernte fachliche Vendor-Regeln | BACKUP (zusätzlich zum bisherigen Stammdatenpfad) |
 | logbook_drafts | Lokale Fahrtenentwürfe und Wiederholkennungen | BACKUP |
@@ -461,6 +462,7 @@ beim Lesen und beim Entfernen anderer Werte.
 | util/DatevProfileService.kt / saveActiveProfile | datev_kanzleiprofil_prefs, active_profile_json | PREF |
 | ui/UnifiedUnitsFeature.kt / UnitStatusMetaStore.save | unit_status_meta_prefs | PREF |
 | ui/UnifiedUnitsFeature.kt / UnitRentalDetailStore.save | unit_rental_detail_prefs | PREF |
+| app/nebenkosten/Abrechnungsablage.kt / speichern, loeschen, verbrauchSpeichern | utility_statement_prefs | PREF |
 | ui/TenantHistoryFeature.kt / TenantHistoryStore.read | tenant_history_prefs; übernimmt gültige Legacy-Werte beim Lesen | PREF, auch dieser Lesepfad schreibt |
 | ui/TenantHistoryFeature.kt / TenantHistoryStore.save, saveInitialPeriods | tenant_history_prefs, neue und Legacy-Schlüssel | PREF; einen Editor vollständig erfassen |
 | ui/PropertyUnitScopedData.kt / rentValue | rent_plan_prefs; Migration beim Lesen | PREF |

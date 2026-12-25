@@ -4,12 +4,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.app.mietverhaeltnis.Mieterkontakt
 import java.time.LocalDate
 
 @Composable
@@ -330,5 +334,34 @@ internal fun UnitMonthlyCheckDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
+    )
+}
+
+/** Telefon und E-Mail des laufenden Mietverhältnisses; [onSave] liefert eine Meldung, wenn nichts gespeichert wurde. */
+@Composable
+internal fun UnitContactDialog(tenant: String, phone: String, email: String, onDismiss: () -> Unit, onSave: (String, String) -> String?) {
+    var phoneText by rememberSaveable { mutableStateOf(phone) }
+    var emailText by rememberSaveable { mutableStateOf(email) }
+    var attempted by rememberSaveable { mutableStateOf(false) }
+    var problem by rememberSaveable { mutableStateOf<String?>(null) }
+    val phoneError = Mieterkontakt.telefonFehler(phoneText)?.takeIf { attempted }
+    val emailError = Mieterkontakt.emailFehler(emailText)?.takeIf { attempted }
+    AlertDialog(
+        onDismissRequest = onDismiss, shape = Ui2.shape,
+        title = { Text("Kontakt bearbeiten") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tenant, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(phoneText, { phoneText = it }, Modifier.fillMaxWidth().testTag("contact_phone"), label = { Text("Telefon") },
+                    singleLine = true, isError = phoneError != null, supportingText = phoneError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                OutlinedTextField(emailText, { emailText = it }, Modifier.fillMaxWidth().testTag("contact_email"), label = { Text("E-Mail") },
+                    singleLine = true, isError = emailError != null, supportingText = emailError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                if (phoneError == null && emailError == null) problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { Button({ attempted = true; problem = onSave(phoneText, emailText) }, Modifier.testTag("contact_save"), shape = Ui2.controlShape) { Text("Speichern") } },
+        dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } }
     )
 }

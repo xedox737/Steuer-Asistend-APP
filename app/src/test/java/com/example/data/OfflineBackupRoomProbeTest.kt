@@ -120,6 +120,45 @@ class OfflineBackupRoomProbeTest {
         }
     }
 
+    @Test fun archiveOfVersion34StaysReadableWhileOtherVersionsAreRejected() = runBlocking<Unit> {
+        fun toVersion34(root: JSONObject) {
+            val old = OfflineBackupCompatibility.addedColumns.filter { it.sinceVersion > 34 }.groupBy({ it.table }, { it.name })
+            root.put("databaseVersion", 34)
+            old.forEach { (name, added) ->
+                val table = root.getJSONObject("tables").getJSONObject(name)
+                val columns = table.getJSONArray("columns"); val rows = table.getJSONArray("rows")
+                repeat(added.size) {
+                    columns.remove(columns.length() - 1)
+                    for (row in 0 until rows.length()) rows.getJSONArray(row).let { it.remove(it.length() - 1) }
+                }
+            }
+        }
+        contents(::toVersion34).use { staged ->
+            OfflineBackupRoomProbe.prepare(context, staged).use { probe ->
+                assertEquals(database.propertyDao().getAllProperties(), probe.database.propertyDao().getAllProperties())
+                assertEquals("stable-receipt", probe.database.receiptDao().getAllReceiptsIncludingDeletedList().single().internalId)
+            }
+            noProbeLeft(staged)
+        }
+        listOf<(JSONObject) -> Unit>({ toVersion34(it); it.put("databaseVersion", 33) }, { toVersion34(it); it.put("databaseVersion", 35) },
+            { it.put("databaseVersion", 34) }, { it.put("databaseVersion", 36) }).forEach { change ->
+            contents(change).use { staged ->
+                assertThrows(OfflineBackupValidationException::class.java) { runBlocking { OfflineBackupRoomProbe.prepare(context, staged).close() } }
+                noProbeLeft(staged)
+            }
+        }
+    }
+
+    @Test fun onlyTheLaterAddedPreferenceStoreMayBeMissing() = runBlocking<Unit> {
+        contents({ it.getJSONObject("preferences").remove("utilityStatementPrefs"); Unit }).use { staged ->
+            OfflineBackupRoomProbe.prepare(context, staged).use { assertEquals("stable-receipt", it.database.receiptDao().getAllReceiptsIncludingDeletedList().single().internalId) }
+        }
+        contents({ it.getJSONObject("preferences").remove("bankTransactionNotes"); Unit }).use { staged ->
+            assertThrows(OfflineBackupValidationException::class.java) { runBlocking { OfflineBackupRoomProbe.prepare(context, staged).close() } }
+            noProbeLeft(staged)
+        }
+    }
+
     @Test fun schemaTypesDuplicateIdsAndRowCountMismatchRejectWithoutChangingLiveData() = runBlocking<Unit> {
         val variants = listOf<(JSONObject) -> Unit>(
             { it.getJSONObject("tables").getJSONObject("receipts").getJSONArray("columns").getJSONObject(0).put("type", "TEXT"); Unit },

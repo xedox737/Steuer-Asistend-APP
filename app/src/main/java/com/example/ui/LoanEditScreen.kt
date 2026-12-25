@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.Loan
 import com.example.util.DateFormatUtils
+import java.time.LocalDate
 
 /** „Darlehen bearbeiten“ und „Darlehen hinzufügen“. Regeln: [LoanInputValidation]. */
 @Composable
@@ -39,6 +40,16 @@ internal fun LoanEditPage(
     var vermietungsanteil by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(LoanInputValidation.prefill(initial.vermietungsanteilProzent, blankZero = false)) }
     var notiz by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.notiz) }
     var aktiv by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.aktiv) }
+    var darlehensnummer by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.darlehensnummer) }
+    var abbuchungskonto by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.abbuchungskonto) }
+    var faelligAm by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.faelligkeitstag.takeIf { it > 0 }?.toString().orEmpty()) }
+    var ersteRate by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.ersteRate) }
+    val year = LocalDate.now().year
+    var sonderErlaubt by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(LoanInputValidation.prefill(initial.sondertilgungProJahr, blankZero = true)) }
+    var sonderGeleistet by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(if (initial.sondertilgungJahr == year) LoanInputValidation.prefill(initial.sondertilgungGeleistet, blankZero = true) else "") }
+    val paidBefore = rememberSaveable(initial.id, initial.propertyId) { sonderGeleistet }
+    var sonderGeplant by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(LoanInputValidation.prefill(initial.sondertilgungGeplant, blankZero = true)) }
+    var sonderGeplantAm by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(initial.sondertilgungGeplantAm) }
     var validationError by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf<String?>(null) }
     var attemptedSave by rememberSaveable(initial.id, initial.propertyId) { mutableStateOf(false) }
     fun currentNumberResults() = mapOf(
@@ -47,13 +58,16 @@ internal fun LoanEditPage(
         LoanInputValidation.Field.INTEREST to LoanInputValidation.parse(sollzins, LoanInputValidation.Field.INTEREST),
         LoanInputValidation.Field.REPAYMENT to LoanInputValidation.parse(tilgung, LoanInputValidation.Field.REPAYMENT),
         LoanInputValidation.Field.MONTHLY to LoanInputValidation.parse(rate, LoanInputValidation.Field.MONTHLY),
-        LoanInputValidation.Field.RENTED to LoanInputValidation.parse(vermietungsanteil, LoanInputValidation.Field.RENTED)
+        LoanInputValidation.Field.RENTED to LoanInputValidation.parse(vermietungsanteil, LoanInputValidation.Field.RENTED),
+        LoanInputValidation.Field.SPECIAL_ALLOWED to LoanInputValidation.parse(sonderErlaubt, LoanInputValidation.Field.SPECIAL_ALLOWED),
+        LoanInputValidation.Field.SPECIAL_PAID to LoanInputValidation.parse(sonderGeleistet, LoanInputValidation.Field.SPECIAL_PAID),
+        LoanInputValidation.Field.SPECIAL_PLANNED to LoanInputValidation.parse(sonderGeplant, LoanInputValidation.Field.SPECIAL_PLANNED)
     )
     val numberResults = currentNumberResults()
     fun fieldError(field: LoanInputValidation.Field): String? = numberResults.getValue(field).let {
         if (attemptedSave || it.status == LoanInputValidation.Status.INVALID_STORED) it.error else null
     }
-    val chronologyErrors = LoanInputValidation.dateErrors(startDatum, zinsbindungBis, laufzeitBis)
+    val chronologyErrors = LoanInputValidation.dateErrors(startDatum, zinsbindungBis, laufzeitBis, ersteRate, sonderGeplantAm)
     val chronologyWarning = LoanInputValidation.dateWarning(zinsbindungBis, laufzeitBis)
 
     val numericKeyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal)
@@ -63,9 +77,10 @@ internal fun LoanEditPage(
         attemptedSave = true
         // Validate the latest state at the write boundary, even before the next UI frame.
         val currentNumbers = currentNumberResults()
-        val currentDateErrors = LoanInputValidation.dateErrors(startDatum, zinsbindungBis, laufzeitBis)
+        val currentDateErrors = LoanInputValidation.dateErrors(startDatum, zinsbindungBis, laufzeitBis, ersteRate, sonderGeplantAm)
+        val dueDay = LoanInputValidation.dueDay(faelligAm)
         if (!dateFields.isValid) { validationError = DateFormatUtils.INPUT_ERROR; return }
-        if (currentNumbers.values.any { it.error != null } || currentDateErrors.isNotEmpty()) {
+        if (currentNumbers.values.any { it.error != null } || currentDateErrors.isNotEmpty() || dueDay == null) {
             validationError = "Bitte die markierten Felder korrigieren."
             return
         }
@@ -91,7 +106,18 @@ internal fun LoanEditPage(
                     laufzeitBis = laufzeitBis.trim(),
                     vermietungsanteilProzent = rented,
                     notiz = notiz.trim(),
-                    aktiv = aktiv
+                    aktiv = aktiv,
+                    darlehensnummer = darlehensnummer.trim(),
+                    abbuchungskonto = abbuchungskonto.trim(),
+                    faelligkeitstag = dueDay,
+                    ersteRate = ersteRate.trim(),
+                    sondertilgungProJahr = requireNotNull(currentNumbers.getValue(LoanInputValidation.Field.SPECIAL_ALLOWED).value),
+                    // Ein unverändertes Feld lässt auch die gespeicherte Zahlung eines Vorjahres stehen.
+                    sondertilgungGeleistet = if (sonderGeleistet == paidBefore) initial.sondertilgungGeleistet
+                        else requireNotNull(currentNumbers.getValue(LoanInputValidation.Field.SPECIAL_PAID).value),
+                    sondertilgungJahr = if (sonderGeleistet == paidBefore) initial.sondertilgungJahr else year,
+                    sondertilgungGeplant = requireNotNull(currentNumbers.getValue(LoanInputValidation.Field.SPECIAL_PLANNED).value),
+                    sondertilgungGeplantAm = sonderGeplantAm.trim()
                 )
             )
         }
@@ -101,7 +127,7 @@ internal fun LoanEditPage(
         BackHandler(onBack = onDismiss)
         val money: @Composable (LoanInputValidation.Field, String, Modifier, (String) -> Unit) -> Unit = { field, value, modifier, onValue ->
             val problem = fieldError(field)
-            OutlinedTextField(value, onValue, modifier.testTag("loan_field_${field.name}"), label = { Text(field.label) }, isError = problem != null, singleLine = true,
+            OutlinedTextField(value, onValue, modifier.testTag("loan_field_${field.name}"), label = { Text(if (field == LoanInputValidation.Field.SPECIAL_PAID) "$year geleistet €" else field.label) }, isError = problem != null, singleLine = true,
                 supportingText = problem?.let { { Text(it, Modifier.fillMaxWidth().testTag("loan_error_${field.name}")) } }, keyboardOptions = numericKeyboard)
         }
         val pair: @Composable (@Composable (Modifier) -> Unit, @Composable (Modifier) -> Unit) -> Unit = { first, second ->
@@ -113,6 +139,8 @@ internal fun LoanEditPage(
                 Text("Darlehen", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(bezeichnung, { bezeichnung = it }, Modifier.fillMaxWidth().testTag("loan_name"), label = { Text("Bezeichnung*") }, singleLine = true)
                 OutlinedTextField(bank, { bank = it }, Modifier.fillMaxWidth(), label = { Text("Bank / Kreditgeber") }, singleLine = true)
+                OutlinedTextField(darlehensnummer, { darlehensnummer = it }, Modifier.fillMaxWidth().testTag("loan_number"), label = { Text("Darlehensnummer") }, singleLine = true)
+                OutlinedTextField(abbuchungskonto, { abbuchungskonto = it }, Modifier.fillMaxWidth().testTag("loan_account"), label = { Text("Abbuchungskonto") }, singleLine = true)
             }
             Ui2Card {
                 Text("Betrag, Zins und Rate", style = MaterialTheme.typography.titleMedium)
@@ -120,16 +148,34 @@ internal fun LoanEditPage(
                     { m -> money(LoanInputValidation.Field.BALANCE, restschuld, m) { restschuld = it } })
                 pair({ m -> money(LoanInputValidation.Field.INTEREST, sollzins, m) { sollzins = it } },
                     { m -> money(LoanInputValidation.Field.REPAYMENT, tilgung, m) { tilgung = it } })
-                money(LoanInputValidation.Field.MONTHLY, rate, Modifier.fillMaxWidth()) { rate = it }
+                val dayError = LoanInputValidation.DAY_ERROR.takeIf { attemptedSave && LoanInputValidation.dueDay(faelligAm) == null }
+                pair({ m -> money(LoanInputValidation.Field.MONTHLY, rate, m) { rate = it } },
+                    { m -> OutlinedTextField(faelligAm, { faelligAm = it }, m.testTag("loan_due_day"), label = { Text("Fällig am (Tag)") }, isError = dayError != null, singleLine = true,
+                        supportingText = dayError?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) })
                 money(LoanInputValidation.Field.RENTED, vermietungsanteil, Modifier.fillMaxWidth()) { vermietungsanteil = it }
             }
         }
+        fun shown(key: String): String? = chronologyErrors[key]?.takeIf { attemptedSave }
         val right: @Composable ColumnScope.() -> Unit = {
+            Ui2Card(Modifier.testTag("loan_special")) {
+                Text("Sondertilgung", style = MaterialTheme.typography.titleMedium)
+                pair({ m -> money(LoanInputValidation.Field.SPECIAL_ALLOWED, sonderErlaubt, m) { sonderErlaubt = it } },
+                    { m -> money(LoanInputValidation.Field.SPECIAL_PAID, sonderGeleistet, m) { sonderGeleistet = it } })
+                money(LoanInputValidation.Field.SPECIAL_PLANNED, sonderGeplant, Modifier.fillMaxWidth()) { sonderGeplant = it }
+                AppDateField(sonderGeplantAm, { sonderGeplantAm = it }, "Geplant am", Modifier.fillMaxWidth(), isError = shown("planned") != null,
+                    supportingText = shown("planned")?.let { { Text(it) } }, onValidityChange = { dateFields.update("sonderGeplantAm", it) })
+                val allowed = numberResults.getValue(LoanInputValidation.Field.SPECIAL_ALLOWED).value
+                val paid = numberResults.getValue(LoanInputValidation.Field.SPECIAL_PAID).value
+                if (allowed != null && paid != null && allowed > 0.0) Ui2Badge(
+                    if (paid > allowed) "$year ${unitMoney(paid - allowed)} mehr als vereinbart" else "$year noch ${unitMoney(allowed - paid)} Sondertilgung möglich",
+                    if (paid > allowed) Ui2Tone.Warning else Ui2Tone.Success, Modifier.testTag("loan_special_left"))
+            }
             Ui2Card {
                 Text("Laufzeit und Termine", style = MaterialTheme.typography.titleMedium)
-                fun shown(key: String): String? = chronologyErrors[key]?.takeIf { attemptedSave }
                 AppDateField(startDatum, { startDatum = it }, "Start", Modifier.fillMaxWidth(), isError = shown("start") != null,
                     supportingText = shown("start")?.let { { Text(it) } }, onValidityChange = { dateFields.update("startDatum", it) })
+                AppDateField(ersteRate, { ersteRate = it }, "Erste Rate", Modifier.fillMaxWidth(), isError = shown("first") != null,
+                    supportingText = shown("first")?.let { { Text(it) } }, onValidityChange = { dateFields.update("ersteRate", it) })
                 AppDateField(zinsbindungBis, { zinsbindungBis = it }, "Zinsbindung bis", Modifier.fillMaxWidth(), isError = shown("binding") != null,
                     supportingText = shown("binding")?.let { { Text(it) } }, onValidityChange = { dateFields.update("zinsbindungBis", it) })
                 AppDateField(laufzeitBis, { laufzeitBis = it }, "Geplantes Laufzeitende", Modifier.fillMaxWidth(), isError = shown("end") != null,

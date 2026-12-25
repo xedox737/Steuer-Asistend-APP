@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ImmoPalette
 
 private val RailWidth = 92.dp
 
@@ -59,9 +58,9 @@ private fun navigationTarget(screen: AppScreen) = when (screen) {
 /** Untere Leiste auf dem Handy. */
 @Composable
 internal fun PrimaryBottomBar(selected: AppScreen, onSelect: (AppScreen) -> Unit) {
-    Surface(color = Color.White, modifier = Modifier.testTag("bottom_navigation")) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.testTag("bottom_navigation")) {
         Column(Modifier.windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-            HorizontalDivider(color = BorderColor)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // Die feste Höhe der Leiste begrenzt die Beschriftung auch bei viel Breite.
                 val slot = ((maxWidth - 8.dp) / PRIMARY_NAVIGATION_SCREENS.size).coerceAtMost(76.dp)
@@ -79,7 +78,7 @@ internal fun PrimaryBottomBar(selected: AppScreen, onSelect: (AppScreen) -> Unit
 /** Linke Leiste ab Tablet-Breite. */
 @Composable
 internal fun PrimaryNavigationRail(selected: AppScreen, onSelect: (AppScreen) -> Unit) {
-    Surface(color = Color.White, modifier = Modifier.fillMaxHeight().testTag("navigation_rail")) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxHeight().testTag("navigation_rail")) {
         Row(Modifier.windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))) {
             Column(
                 Modifier.width(RailWidth).fillMaxHeight().verticalScroll(rememberScrollState())
@@ -90,7 +89,7 @@ internal fun PrimaryNavigationRail(selected: AppScreen, onSelect: (AppScreen) ->
                         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(bottom = 4.dp))
                 }
             }
-            VerticalDivider(color = BorderColor)
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -119,17 +118,17 @@ private fun NavigationItem(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)
     ) {
         Box(
-            if (isPrimaryAction) Modifier.size(40.dp).background(AccentBlue, CircleShape)
+            if (isPrimaryAction) Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
             else Modifier.size(52.dp, 30.dp)
-                .background(if (selected) ImmoPalette.BlueContainer else Color.Transparent, Ui2.iconShape),
+                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, Ui2.iconShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 target.icon, contentDescription = null, modifier = Modifier.size(22.dp),
                 tint = when {
-                    isPrimaryAction -> Color.White
-                    selected -> ImmoPalette.OnBlueContainer
-                    else -> SlateGray
+                    isPrimaryAction -> MaterialTheme.colorScheme.onPrimary
+                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
         }
@@ -138,7 +137,7 @@ private fun NavigationItem(
             style = MaterialTheme.typography.labelMedium,
             fontSize = navigationLabelSize(slotWidthDp, LocalDensity.current.fontScale).sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) DarkNavy else SlateGray,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false
         )

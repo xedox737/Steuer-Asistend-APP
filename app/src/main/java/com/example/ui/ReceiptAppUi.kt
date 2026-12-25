@@ -54,7 +54,6 @@ import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Build
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,7 +74,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -117,8 +115,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.platform.LocalContext
@@ -157,7 +153,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -193,7 +188,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -259,7 +253,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
         bottomBar = {
             if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
         },
-        containerColor = SoftBackground
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -326,608 +320,6 @@ fun RentOverviewScreen(viewModel: ReceiptViewModel) {
 
 // --- SCREEN 1: DASHBOARD// --- SCREEN 1: DASHBOARD ---
 
-@Composable
-fun MonthlyIncomeExpenseChart(receipts: List<Receipt>) {
-    val monthlyIncome = receipts
-        .filter { it.datum.isNotEmpty() && (it.hauptkategorie == "Miete, Nebenkosten & Kaution" || it.hauptkategorie == "Sonstige Einnahmen") }
-        .groupBy { it.datum.substring(0, 7) }
-        .mapValues { entry -> entry.value.sumOf { it.bruttobetrag } }
-
-    val monthlyExpenses = receipts
-        .filter { it.datum.isNotEmpty() && !(it.hauptkategorie == "Miete, Nebenkosten & Kaution" || it.hauptkategorie == "Sonstige Einnahmen") }
-        .groupBy { it.datum.substring(0, 7) }
-        .mapValues { entry -> entry.value.sumOf { it.bruttobetrag } }
-
-    val allMonths = (monthlyIncome.keys + monthlyExpenses.keys).sorted()
-
-    if (allMonths.isEmpty()) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, BorderColor)
-        ) {
-            Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
-                Text("Keine Transaktionen für Diagramm vorhanden", color = Color.Gray, fontSize = 14.sp)
-            }
-        }
-        return
-    }
-
-    val maxAmount = allMonths.maxOf { month ->
-        maxOf(monthlyIncome[month] ?: 0.0, monthlyExpenses[month] ?: 0.0)
-    }.coerceAtLeast(1.0)
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                "Monatliche Einnahmen vs. Ausgaben",
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy,
-                fontSize = 14.sp
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                allMonths.forEach { month ->
-                    val income = monthlyIncome[month] ?: 0.0
-                    val expense = monthlyExpenses[month] ?: 0.0
-
-                    val incomeBarHeight = (income / maxAmount * 150).toFloat().coerceAtLeast(4f)
-                    val expenseBarHeight = (expense / maxAmount * 150).toFloat().coerceAtLeast(4f)
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.Bottom,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(incomeBarHeight.dp)
-                                    .background(
-                                        EmeraldGreen,
-                                        RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
-                                    )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(expenseBarHeight.dp)
-                                    .background(
-                                        CrimsonRed,
-                                        RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
-                                    )
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val displayMonth = if (month.length >= 7) {
-                            month.substring(5) + "/" + month.substring(2, 4)
-                        } else {
-                            month
-                        }
-                        Text(
-                            text = displayMonth,
-                            fontSize = 9.sp,
-                            color = SlateGray,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(EmeraldGreen, RoundedCornerShape(2.dp))
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Einnahmen", fontSize = 11.sp, color = DarkNavy, fontWeight = FontWeight.Medium)
-
-                Spacer(modifier = Modifier.width(24.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(CrimsonRed, RoundedCornerShape(2.dp))
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Ausgaben", fontSize = 11.sp, color = DarkNavy, fontWeight = FontWeight.Medium)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WohneinheitenStatusSection(
-    viewModel: ReceiptViewModel,
-    receipts: List<Receipt>
-) {
-    val wohneinheiten by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
-    var selectedUnitForEdit by remember { mutableStateOf<WohneinheitStatus?>(null) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Status der ${wohneinheiten.size} Wohneinheiten",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy
-            )
-            Text(
-                "Klick zum Editieren",
-                fontSize = 11.sp,
-                color = SlateGray,
-                fontStyle = FontStyle.Italic
-            )
-        }
-
-        wohneinheiten.forEach { unit ->
-            val unitIncome = receipts
-                .filter { ReceiptUnitResolver.belongs(it, viewModel.propertyMetadata.value?.propertyId.orEmpty(), unit, wohneinheiten) && (it.hauptkategorie == "Miete, Nebenkosten & Kaution" || it.hauptkategorie == "Sonstige Einnahmen") }
-                .sumOf { it.bruttobetrag }
-
-            val unitExpenses = receipts
-                .filter { ReceiptUnitResolver.belongs(it, viewModel.propertyMetadata.value?.propertyId.orEmpty(), unit, wohneinheiten) && !(it.hauptkategorie == "Miete, Nebenkosten & Kaution" || it.hauptkategorie == "Sonstige Einnahmen") }
-                .sumOf { it.bruttobetrag }
-
-            val unitNet = unitIncome - unitExpenses
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { selectedUnitForEdit = unit }
-                    .testTag("unit_card_${unit.name.lowercase().replace(" ", "_")}"),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = unit.label,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DarkNavy
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${unit.wohnflaeche} m²",
-                                    fontSize = 11.sp,
-                                    color = SlateGray
-                                )
-                                Text(
-                                    text = "•",
-                                    fontSize = 11.sp,
-                                    color = Color.LightGray
-                                )
-                                Text(
-                                    text = "Soll-Kaltmiete: ${NumberFormatter.format(unit.kaltmiete)}",
-                                    fontSize = 11.sp,
-                                    color = SlateGray
-                                )
-                            }
-                        }
-
-                        val badgeColor = when (unit.status) {
-                            "Vermietet" -> EmeraldGreen
-                            "Sanierung" -> WarmOrange
-                            else -> CrimsonRed
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(badgeColor.copy(alpha = 0.12f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = unit.status,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = badgeColor
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider(color = BorderColor.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Mieter",
-                                tint = SlateGray,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (unit.status == "Vermietet") unit.mieter else if (unit.status == "Sanierung") "Sanierungsphase" else "Leerstand",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (unit.status == "Vermietet") DarkNavy else Color.Gray,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Einn:", fontSize = 10.sp, color = Color.Gray)
-                                    Text(NumberFormatter.format(unitIncome), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Ausg:", fontSize = 10.sp, color = Color.Gray)
-                                    Text(NumberFormatter.format(unitExpenses), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(if (unitNet >= 0) EmeraldGreen.copy(alpha = 0.1f) else CrimsonRed.copy(alpha = 0.1f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = (if (unitNet >= 0) "+" else "") + NumberFormatter.format(unitNet),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (unitNet >= 0) EmeraldGreen else CrimsonRed
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    selectedUnitForEdit?.let { unit ->
-        var editLabel by remember { mutableStateOf(unit.label) }
-        var editStatus by remember { mutableStateOf(unit.status) }
-        var editMieter by remember { mutableStateOf(unit.mieter) }
-        var editRentStr by remember { mutableStateOf(NumberFieldInput.prefill(unit.kaltmiete)) }
-        var editAreaStr by remember { mutableStateOf(NumberFieldInput.prefill(unit.wohnflaeche)) }
-        var unitInputError by remember { mutableStateOf<String?>(null) }
-
-        var statusExpanded by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { selectedUnitForEdit = null },
-            title = {
-                Text(
-                    text = "Details bearbeiten: ${unit.name}",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkNavy
-                )
-            },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = editLabel,
-                        onValueChange = { editLabel = it },
-                        label = { Text("Bezeichnung") },
-                        modifier = Modifier.fillMaxWidth().testTag("edit_unit_label")
-                    )
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = editStatus,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Status") },
-                            trailingIcon = {
-                                IconButton(onClick = { statusExpanded = !statusExpanded }) {
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Dropdown")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().clickable { statusExpanded = !statusExpanded }.testTag("edit_unit_status")
-                        )
-                        DropdownMenu(
-                            expanded = statusExpanded,
-                            onDismissRequest = { statusExpanded = false }
-                        ) {
-                            listOf("Vermietet", "Leerstand", "Sanierung").forEach { s ->
-                                DropdownMenuItem(
-                                    text = { Text(s) },
-                                    onClick = {
-                                        editStatus = s
-                                        statusExpanded = false
-                                        if (s != "Vermietet") {
-                                            editMieter = if (s == "Sanierung") "Unbewohnt (Eigenleistung)" else "Keiner"
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = editMieter,
-                        onValueChange = { editMieter = it },
-                        label = { Text("Mieter") },
-                        enabled = editStatus == "Vermietet" || editStatus == "Sanierung",
-                        modifier = Modifier.fillMaxWidth().testTag("edit_unit_mieter")
-                    )
-
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        if (maxWidth < 360.dp) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = editRentStr,
-                                    onValueChange = { editRentStr = it },
-                                    label = { Text("Kaltmiete (€)") },
-                                    modifier = Modifier.fillMaxWidth().testTag("edit_unit_rent")
-                                )
-                                OutlinedTextField(
-                                    value = editAreaStr,
-                                    onValueChange = { editAreaStr = it },
-                                    label = { Text("Fläche (m²)") },
-                                    modifier = Modifier.fillMaxWidth().testTag("edit_unit_area")
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = editRentStr,
-                                    onValueChange = { editRentStr = it },
-                                    label = { Text("Kaltmiete (€)") },
-                                    modifier = Modifier.weight(1f).testTag("edit_unit_rent")
-                                )
-                                OutlinedTextField(
-                                    value = editAreaStr,
-                                    onValueChange = { editAreaStr = it },
-                                    label = { Text("Fläche (m²)") },
-                                    modifier = Modifier.weight(1f).testTag("edit_unit_area")
-                                )
-                            }
-                        }
-                    }
-                    unitInputError?.let { Text(it, color = CrimsonRed, fontSize = 10.sp) }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val rent = NumberFieldInput.nonNegative(editRentStr, floatTarget = true).value
-                        val area = NumberFieldInput.nonNegative(editAreaStr, floatTarget = true).value
-                        unitInputError = when {
-                            rent == null -> "Bitte einen gültigen Mietbetrag eingeben."
-                            area == null -> "Bitte eine gültige, nicht negative Fläche eingeben."
-                            else -> null
-                        }
-                        if (unitInputError != null) return@Button
-                        viewModel.updateWohneinheit(
-                            unit.copy(
-                                label = editLabel,
-                                status = editStatus,
-                                mieter = editMieter,
-                                kaltmiete = rent!!,
-                                wohnflaeche = area!!
-                            ),
-                            correctCurrentContract = true
-                        )
-                        selectedUnitForEdit = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SlateGray)
-                ) {
-                    Text("Speichern")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedUnitForEdit = null }) {
-                    Text("Abbrechen")
-                }
-            }
-        )
-    }
-}
-
-@Composable
-fun QuickActionCard(
-    modifier: Modifier = Modifier,
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier
-            .heightIn(min = 80.dp)
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.2f))
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val compactCard = maxWidth < 125.dp
-            if (compactCard) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(contentColor.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = title,
-                            tint = contentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        color = DarkNavy,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitle,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        color = Color.Gray,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(contentColor.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = title,
-                            tint = contentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = if (title.length > 12) 11.sp else 13.sp,
-                            lineHeight = 16.sp,
-                            color = DarkNavy,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            color = Color.Gray,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun InfoColumn(label: String, value: String) {
-    Column {
-        Text(label, fontSize = 11.sp, color = Color.Gray)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-    }
-}
-
-@Composable
-fun CategoryLegendRow(color: Color, label: String, value: Double) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-            Text(
-                label,
-                fontSize = 11.sp,
-                color = DarkNavy,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            NumberFormatter.format(value),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = DarkNavy
-        )
-    }
-}
-
 // --- SCREEN 2: RECEIPTS LIST ---
 
 @Composable
@@ -949,10 +341,10 @@ fun ReceiptThumbnailBox(
     val (bitmap, attachmentCount) = preview.value
 
     val categoryColor = when (receipt.hauptkategorie) {
-        "Anschaffungskosten" -> AccentBlue
-        "Finanzierung, Kredite & Versicherungen" -> WarmOrange
-        "Renovierungs- / Reparaturkosten & Investitionen" -> EmeraldGreen
-        else -> CrimsonRed
+        "Anschaffungskosten" -> MaterialTheme.colorScheme.primary
+        "Finanzierung, Kredite & Versicherungen" -> Ui2Tone.Warning.colors.content
+        "Renovierungs- / Reparaturkosten & Investitionen" -> Ui2Tone.Success.colors.content
+        else -> Ui2Tone.Danger.colors.content
     }
 
     Card(
@@ -978,7 +370,7 @@ fun ReceiptThumbnailBox(
                         .align(Alignment.TopEnd)
                         .padding(4.dp),
                     shape = RoundedCornerShape(4.dp),
-                    color = DarkNavy.copy(alpha = 0.75f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -1038,7 +430,7 @@ fun ReceiptThumbnailBox(
                             text = DateFormatUtils.safeFormat(receipt.datum),
                             fontSize = 8.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = SlateGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -1050,7 +442,7 @@ fun ReceiptThumbnailBox(
                             text = receipt.aussteller.ifEmpty { "Eigenbeleg" },
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = DarkNavy,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1058,7 +450,7 @@ fun ReceiptThumbnailBox(
                             text = NumberFormatter.format(receipt.bruttobetrag),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
-                            color = DarkNavy
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -1184,9 +576,9 @@ fun ReceiptPositionenEditor(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, BorderColor)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1204,13 +596,13 @@ fun ReceiptPositionenEditor(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .background(EmeraldGreen.copy(alpha = 0.15f), CircleShape),
+                            .background(Ui2Tone.Success.colors.content.copy(alpha = 0.15f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.List,
                             contentDescription = "Positionen",
-                            tint = EmeraldGreen,
+                            tint = Ui2Tone.Success.colors.content,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1218,7 +610,7 @@ fun ReceiptPositionenEditor(
                         text = "Einzelne Positionen / Artikel (${positionen.size})",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1226,12 +618,12 @@ fun ReceiptPositionenEditor(
                     onClick = { showAddItemDialog = true },
                     modifier = Modifier
                         .size(32.dp)
-                        .background(EmeraldGreen.copy(alpha = 0.15f), CircleShape)
+                        .background(Ui2Tone.Success.colors.content.copy(alpha = 0.15f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Position hinzufügen",
-                        tint = EmeraldGreen,
+                        tint = Ui2Tone.Success.colors.content,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1240,8 +632,8 @@ fun ReceiptPositionenEditor(
             if (positionen.isEmpty()) {
                 Text(
                     text = "Keine einzelnen Artikel erfasst. Tippe auf '+', um Posten manuell hinzuzufügen.",
-                    fontSize = 11.sp,
-                    color = SlateGray,
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontStyle = FontStyle.Italic
                 )
             } else {
@@ -1249,8 +641,8 @@ fun ReceiptPositionenEditor(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
-                            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -1259,13 +651,13 @@ fun ReceiptPositionenEditor(
                             Text(
                                 text = item.bezeichnung.ifEmpty { "Position #${index + 1}" },
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = DarkNavy
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "${item.menge}x @ ${NumberFormatter.format(item.einzelpreis)}",
-                                fontSize = 10.sp,
-                                color = SlateGray
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -1276,8 +668,8 @@ fun ReceiptPositionenEditor(
                             Text(
                                 text = NumberFormatter.format(item.gesamtpreis),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = EmeraldGreen
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = Ui2Tone.Success.colors.content
                             )
                             IconButton(
                                 onClick = {
@@ -1289,7 +681,7 @@ fun ReceiptPositionenEditor(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Löschen",
-                                    tint = CrimsonRed,
+                                    tint = Ui2Tone.Danger.colors.content,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -1326,7 +718,7 @@ fun ReceiptPositionenEditor(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    itemInputError?.let { Text(it, color = CrimsonRed, fontSize = 10.sp) }
+                    itemInputError?.let { Text(it, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) }
                 }
             },
             confirmButton = {
@@ -1360,14 +752,14 @@ fun ReceiptPositionenEditor(
                         newItemEinzelpreis = ""
                         showAddItemDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
                 ) {
                     Text("Hinzufügen", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddItemDialog = false }) {
-                    Text("Abbrechen", color = SlateGray)
+                    Text("Abbrechen", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -1381,7 +773,7 @@ internal fun ReceiptDeleteConfirmationDialog(onDismiss: () -> Unit, onConfirm: (
         title = { Text("Beleg in den Papierkorb?", fontWeight = FontWeight.Bold) },
         text = { Text("Der Beleg wird aus der Belegliste entfernt und in den Papierkorb verschoben. Er kann später wiederhergestellt werden.") },
         confirmButton = {
-            Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+            Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Danger.colors.content),
                 modifier = Modifier.testTag("confirm_delete_button")) { Text("Löschen") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Abbrechen") } }
@@ -1611,30 +1003,30 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Eigenleistung Sanierung?", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkNavy)
-                            Text("Arbeitsleistung ohne Handwerkerbeleg", fontSize = 11.sp, color = SlateGray)
+                            Text("Eigenleistung Sanierung?", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Arbeitsleistung ohne Handwerkerbeleg", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = editIsEigenleistung,
                             onCheckedChange = { editIsEigenleistung = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = EmeraldGreen, checkedTrackColor = EmeraldGreen.copy(alpha = 0.5f))
+                            colors = SwitchDefaults.colors(checkedThumbColor = Ui2Tone.Success.colors.content, checkedTrackColor = Ui2Tone.Success.colors.content.copy(alpha = 0.5f))
                         )
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
-                    positionWriteError?.let { Text(it, color = CrimsonRed) }
+                    positionWriteError?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
                     ReceiptPositionenEditor(
                         positionen = editPositionen,
                         onPositionenChanged = { editPositionen = it }
                     )
-                if (!unitAvailable) Text("Die bisherige Einheit ist nicht verfügbar. Bitte eine Einheit oder Gesamtobjekt auswählen.", color = CrimsonRed, fontSize = 12.sp)
+                if (!unitAvailable) Text("Die bisherige Einheit ist nicht verfügbar. Bitte eine Einheit oder Gesamtobjekt auswählen.", color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = { onDone() },
-                        colors = ButtonDefaults.buttonColors(containerColor = SlateGray),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurfaceVariant),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Text("Abbrechen", fontWeight = FontWeight.Bold)
@@ -1678,10 +1070,10 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                             onDone()
                         },
                         enabled = unitAvailable,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("save_edited_receipt_button")
                     ) {
-                        Text("Speichern", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Speichern", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surface)
                     }
                 }
     }
@@ -1690,10 +1082,10 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
 @Composable
 internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel) {
     val categoryColor = when (receipt.hauptkategorie) {
-        "Anschaffungskosten" -> AccentBlue
-        "Finanzierung, Kredite & Versicherungen" -> WarmOrange
-        "Renovierungs- / Reparaturkosten & Investitionen" -> EmeraldGreen
-        else -> CrimsonRed
+        "Anschaffungskosten" -> MaterialTheme.colorScheme.primary
+        "Finanzierung, Kredite & Versicherungen" -> Ui2Tone.Warning.colors.content
+        "Renovierungs- / Reparaturkosten & Investitionen" -> Ui2Tone.Success.colors.content
+        else -> Ui2Tone.Danger.colors.content
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1743,15 +1135,15 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         text = "Extrahierte Belegdaten",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(SoftBackground, RoundedCornerShape(8.dp))
-                            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                             .padding(12.dp)
                     ) {
                         DetailRow(label = "Aussteller", value = receipt.aussteller)
@@ -1784,7 +1176,7 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         text = "Google Drive Status",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Box(
@@ -1793,17 +1185,17 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 when (receipt.syncStatus) {
-                                    "SYNCED" -> EmeraldGreen.copy(alpha = 0.08f)
-                                    "ERROR" -> CrimsonRed.copy(alpha = 0.08f)
-                                    else -> WarmOrange.copy(alpha = 0.08f)
+                                    "SYNCED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.08f)
+                                    "ERROR" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.08f)
+                                    else -> Ui2Tone.Warning.colors.content.copy(alpha = 0.08f)
                                 }
                             )
                             .border(
                                 1.dp,
                                 when (receipt.syncStatus) {
-                                    "SYNCED" -> EmeraldGreen.copy(alpha = 0.3f)
-                                    "ERROR" -> CrimsonRed.copy(alpha = 0.3f)
-                                    else -> WarmOrange.copy(alpha = 0.3f)
+                                    "SYNCED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.3f)
+                                    "ERROR" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.3f)
+                                    else -> Ui2Tone.Warning.colors.content.copy(alpha = 0.3f)
                                 },
                                 RoundedCornerShape(8.dp)
                             )
@@ -1821,16 +1213,16 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                                 ) {
                                     when (receipt.syncStatus) {
                                         "SYNCED" -> {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(18.dp))
-                                            Text("✓ Beleg und Daten gespeichert", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Ui2Tone.Success.colors.content, modifier = Modifier.size(18.dp))
+                                            Text("✓ Beleg und Daten gespeichert", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Success.colors.content)
                                         }
                                         "ERROR" -> {
-                                            Icon(Icons.Default.Warning, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(18.dp))
-                                            Text("✕ Synchronisationsfehler", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
+                                            Icon(Icons.Default.Warning, contentDescription = null, tint = Ui2Tone.Danger.colors.content, modifier = Modifier.size(18.dp))
+                                            Text("✕ Synchronisationsfehler", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Danger.colors.content)
                                         }
                                         else -> {
-                                            Icon(Icons.Default.Info, contentDescription = null, tint = WarmOrange, modifier = Modifier.size(18.dp))
-                                            Text("⚠ Metadaten noch nicht gespeichert", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = WarmOrange)
+                                            Icon(Icons.Default.Info, contentDescription = null, tint = Ui2Tone.Warning.colors.content, modifier = Modifier.size(18.dp))
+                                            Text("⚠ Metadaten noch nicht gespeichert", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Warning.colors.content)
                                         }
                                     }
                                 }
@@ -1840,21 +1232,21 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                                         onClick = { viewModel.syncReceiptManually(receipt) },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         modifier = Modifier.height(32.dp).testTag("retry_sync_button_${receipt.id}"),
-                                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
-                                        Text("Erneut versuchen", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Text("Erneut versuchen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surface)
                                     }
                                 }
                             }
 
                             if (receipt.syncStatus == "ERROR" && !receipt.syncError.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(receipt.syncError!!, fontSize = 11.sp, color = CrimsonRed)
+                                Text(receipt.syncError!!, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                             }
 
                             if (receipt.syncStatus == "SYNCED" && !receipt.lastSyncedAt.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text("Letzter Sync: ${DateFormatUtils.displayText(receipt.lastSyncedAt.orEmpty())}", fontSize = 10.sp, color = SlateGray)
+                                Text("Letzter Sync: ${DateFormatUtils.displayText(receipt.lastSyncedAt.orEmpty())}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -1865,8 +1257,8 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                             ) {
                                 Text(
                                     if (showDriveDetails) "Technische IDs verbergen" else "Technische IDs (Diagnose)",
-                                    fontSize = 10.sp,
-                                    color = AccentBlue
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
 
@@ -1875,14 +1267,14 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color.White, RoundedCornerShape(4.dp))
-                                        .border(1.dp, BorderColor, RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
                                         .padding(8.dp)
                                 ) {
-                                    Text("Interne ID: ${receipt.internalId.ifEmpty { "-" }}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = DarkNavy)
-                                    Text("Anzeige ID: ${receipt.displayId ?: "-"}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = DarkNavy)
-                                    Text("Drive Datei ID: ${receipt.driveFileId ?: "-"}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = DarkNavy)
-                                    Text("Drive Metadaten ID: ${receipt.driveMetadataFileId ?: "-"}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = DarkNavy)
+                                    Text("Interne ID: ${receipt.internalId.ifEmpty { "-" }}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Anzeige ID: ${receipt.displayId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Drive Datei ID: ${receipt.driveFileId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Drive Metadaten ID: ${receipt.driveMetadataFileId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
                                 }
                             }
                         }
@@ -1902,19 +1294,19 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         text = "DATEV Export-Vorschau & Transformation",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         if (receipt.freigabestatus == "FREIGEGEBEN") "DATEV-Freigabe: Freigegeben"
                         else if (receipt.pruefstatus == "ZU_PRUEFEN") "DATEV-Freigabe: Erneut zu prüfen"
                         else "DATEV-Freigabe: Offen",
-                        fontSize = 12.sp, color = DarkNavy, modifier = Modifier.testTag("receipt_approval_status")
+                        fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("receipt_approval_status")
                     )
                     val currentBankLinks by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
                     val currentTransactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
                     val bankConflicts = com.example.data.BankLinkedReceiptDatevPolicy.exclusions(receipt, currentBankLinks, currentTransactions)
                     bankConflicts.forEach { conflict ->
-                        Text("Bankzuordnung prüfen: ${conflict.message}", fontSize = 12.sp, color = CrimsonRed,
+                        Text("Bankzuordnung prüfen: ${conflict.message}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content,
                             modifier = Modifier.testTag("receipt_bank_classification_conflict"))
                     }
 
@@ -1922,8 +1314,8 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
-                            .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1932,24 +1324,24 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("${if (positionenList.isEmpty()) 1 else positionenList.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkNavy)
-                            Text("OCR-Positionen", fontSize = 10.sp, lineHeight = 12.sp, color = SlateGray, textAlign = TextAlign.Center, maxLines = 2)
+                            Text("${if (positionenList.isEmpty()) 1 else positionenList.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("OCR-Positionen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2)
                         }
-                        Text("→", color = SlateGray, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
+                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("${allocations.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkNavy)
-                            Text("Aufteilungen", fontSize = 10.sp, lineHeight = 12.sp, color = SlateGray, textAlign = TextAlign.Center, maxLines = 2)
+                            Text("${allocations.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Aufteilungen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2)
                         }
-                        Text("→", color = SlateGray, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
+                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("${datevRows.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmeraldGreen)
-                            Text("DATEV-Zeilen", fontSize = 10.sp, lineHeight = 12.sp, color = EmeraldGreen, textAlign = TextAlign.Center, maxLines = 2)
+                            Text("${datevRows.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Success.colors.content)
+                            Text("DATEV-Zeilen", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
 
@@ -1957,15 +1349,15 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         Text(
                             text = "Erkannte Positionen (${positionenList.size})",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            color = SlateGray
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Column(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(SoftBackground, RoundedCornerShape(8.dp))
-                                .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                 .padding(10.dp)
                         ) {
                             positionenList.forEachIndexed { index, item ->
@@ -1978,24 +1370,24 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                                         Text(
                                             text = item.bezeichnung.ifEmpty { "Position #${index + 1}" },
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                            color = DarkNavy
+                                            fontSize = 12.sp, lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = "${item.menge}x @ ${NumberFormatter.format(item.einzelpreis)}",
-                                            fontSize = 10.sp,
-                                            color = SlateGray
+                                            fontSize = 12.sp, lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
                                         text = NumberFormatter.format(item.gesamtpreis),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = DarkNavy
+                                        fontSize = 12.sp, lineHeight = 16.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 if (index < positionenList.size - 1) {
-                                    HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 2.dp))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 2.dp))
                                 }
                             }
                         }
@@ -2006,7 +1398,7 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         text = "Voraussichtliche DATEV-Buchungen (${datevRows.size})",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Column(
@@ -2031,8 +1423,8 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                                         Text(
                                             text = "Zeile ${idx + 1}: ${row.beschreibung}",
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = DarkNavy,
+                                            fontSize = 12.sp, lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
@@ -2049,17 +1441,17 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                           ) {
                               Text(
                                   "Kostenart: ${row.hauptkategorie}",
-                                  fontSize = 10.sp,
-                                  lineHeight = 13.sp,
-                                  color = SlateGray,
+                                  fontSize = 12.sp,
+                                  lineHeight = 16.sp,
+                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
                                   maxLines = 2,
                                   overflow = TextOverflow.Ellipsis
                               )
                               Text(
                                   "Kostenstelle: ${row.wohneinheitId.ifBlank { "Gesamt" }}",
-                                  fontSize = 10.sp,
-                                  lineHeight = 13.sp,
-                                  color = SlateGray,
+                                  fontSize = 12.sp,
+                                  lineHeight = 16.sp,
+                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
                                   maxLines = 2,
                                   overflow = TextOverflow.Ellipsis
                               )
@@ -2071,15 +1463,15 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                     Spacer(modifier = Modifier.height(8.dp))
                     if (receipt.freigabestatus == "FREIGEGEBEN") {
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFDCFCE7)),
+                            colors = CardDefaults.cardColors(containerColor = Ui2Tone.Success.colors.container),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 "Diese DATEV-Aufteilung wurde ausdrücklich freigegeben.",
                                 modifier = Modifier.padding(12.dp),
-                                color = Color(0xFF166534),
+                                color = Ui2Tone.Success.colors.content,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                                fontSize = 12.sp, lineHeight = 16.sp
                             )
                         }
                     } else {
@@ -2093,7 +1485,7 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                             },
                             enabled = datevRows.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                            colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
@@ -2101,8 +1493,8 @@ internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel
                         }
                         Text(
                             "Erst nach dieser Bestätigung wird der Beleg in einen DATEV-Export aufgenommen.",
-                            fontSize = 10.sp,
-                            color = SlateGray
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
         var diagnosticsExpanded by remember { mutableStateOf(false) }
@@ -2154,58 +1546,6 @@ fun FullScreenReceiptPreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Schließen", tint = Color.White)
             }
-        }
-    }
-}
-
-@Composable
-fun AnlageVChecklistSection(completeness: Map<String, Boolean>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Dokumenten-Checkliste (Anlage V)", fontWeight = FontWeight.Bold, color = DarkNavy)
-            Spacer(modifier = Modifier.height(8.dp))
-            completeness.forEach { (category, isDone) ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                    Icon(
-                        imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = if (isDone) Color(0xFF4CAF50) else Color(0xFFF44336),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(category, modifier = Modifier.padding(start = 8.dp), fontSize = 14.sp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TimelineSection(metadata: PropertyMetadata, receipts: List<Receipt>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Zeitstrahl: Kauf & Übergang", fontWeight = FontWeight.Bold, color = DarkNavy)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Kauf", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(DateFormatUtils.safeFormat(metadata.notariellesKaufdatum), fontSize = 12.sp)
-                }
-                Column {
-                    Text("Nutzen/Lasten", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text(DateFormatUtils.safeFormat(metadata.uebergangNutzenLasten), fontSize = 12.sp)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            // Minimalist timeline indicator
-            Box(modifier = Modifier.fillMaxWidth().height(4.dp).background(Color.LightGray))
         }
     }
 }
@@ -2363,9 +1703,9 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
         ) {
             Text(
                 "Eingescannte Beleg-Seiten",
-                fontSize = 11.sp,
+                fontSize = 12.sp, lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = SlateGray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Start)
             )
 
@@ -2373,7 +1713,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                 DocumentState.CHECKING -> {
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)
@@ -2384,16 +1724,16 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = AccentBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Beleg wird geprüft...", fontSize = 12.sp, color = DarkNavy)
+                            Text("Beleg wird geprüft...", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
                 DocumentState.DOWNLOAD_REQUIRED, DocumentState.DOWNLOADING -> {
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)
@@ -2404,16 +1744,16 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = AccentBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Beleg wird aus Google Drive geladen...", fontSize = 12.sp, color = DarkNavy)
+                            Text("Beleg wird aus Google Drive geladen...", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
                 DocumentState.ERROR -> {
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)
@@ -2424,9 +1764,9 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Default.Warning, contentDescription = "Fehler", tint = CrimsonRed, modifier = Modifier.size(24.dp))
+                            Icon(Icons.Default.Warning, contentDescription = "Fehler", tint = Ui2Tone.Danger.colors.content, modifier = Modifier.size(24.dp))
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(status?.message ?: "Fehler beim Laden", fontSize = 12.sp, color = CrimsonRed, textAlign = TextAlign.Center)
+                            Text(status?.message ?: "Fehler beim Laden", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, textAlign = TextAlign.Center)
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedButton(onClick = { viewModel.downloadReceiptDocument(receipt) }) {
                                 Text("Erneut versuchen")
@@ -2437,11 +1777,11 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                 DocumentState.UNSUPPORTED -> {
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth().height(120.dp)
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(status?.message ?: "Keine Bildvorschau verfügbar", fontSize = 12.sp, color = SlateGray)
+                            Text(status?.message ?: "Keine Bildvorschau verfügbar", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -2454,11 +1794,11 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                     if (paths.isEmpty()) {
                         Card(
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, BorderColor),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth().height(120.dp)
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("Keine Datei verfügbar", fontSize = 12.sp, color = SlateGray)
+                                Text("Keine Datei verfügbar", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     } else {
@@ -2643,8 +1983,8 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                         Box(
                                             modifier = Modifier
                                                 .width(280.dp).height(360.dp)
-                                                .background(SoftBackground, RoundedCornerShape(8.dp))
-                                                .border(1.dp, BorderColor, RoundedCornerShape(8.dp)),
+                                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -2653,7 +1993,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                     is PreviewState.Success -> {
                                         Card(
                                             shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, BorderColor),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                             modifier = Modifier
                                                 .width(280.dp).height(360.dp)
                                                 .clip(RoundedCornerShape(8.dp))
@@ -2672,8 +2012,8 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                             modifier = Modifier
                                                 .width(280.dp)
                                                 .heightIn(min = 360.dp)
-                                                .background(SoftBackground, RoundedCornerShape(8.dp))
-                                                .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                                                 .padding(16.dp),
                                             contentAlignment = Alignment.TopCenter
                                         ) {
@@ -2684,30 +2024,30 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 Icon(
                                                     Icons.Default.Warning,
                                                     contentDescription = "Fehler beim Laden",
-                                                    tint = CrimsonRed,
+                                                    tint = Ui2Tone.Danger.colors.content,
                                                     modifier = Modifier.size(32.dp)
                                                 )
                                                 if (state.detectedFormat == "JSON" || state.exceptionClass != null) {
-                                                    Text("Das Originaldokument dieses Belegs wurde nicht korrekt gesichert. Bitte laden oder scannen Sie das Original erneut.", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkNavy, textAlign = TextAlign.Center)
+                                                    Text("Das Originaldokument dieses Belegs wurde nicht korrekt gesichert. Bitte laden oder scannen Sie das Original erneut.", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                                                 } else {
-                                                    Text(state.message, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkNavy, textAlign = TextAlign.Center)
+                                                    Text(state.message, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                                                 }
 
                                                 if (repairErrorMsg != null) {
-                                                    Text(repairErrorMsg!!, fontSize = 12.sp, color = CrimsonRed, textAlign = TextAlign.Center)
+                                                    Text(repairErrorMsg!!, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, textAlign = TextAlign.Center)
                                                 }
 
                                                 Button(
                                                     onClick = {
                                                         repairFilePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
                                                     },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Originaldatei auswählen", fontSize = 12.sp)
+                                                    Text("Originaldatei auswählen", fontSize = 12.sp, lineHeight = 16.sp)
                                                 }
 
                                                 OutlinedButton(
@@ -2719,7 +2059,7 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 ) {
                                                     Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("Original neu scannen", fontSize = 12.sp)
+                                                    Text("Original neu scannen", fontSize = 12.sp, lineHeight = 16.sp)
                                                 }
 
                                                 OutlinedButton(
@@ -2731,25 +2071,25 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                                                 ) {
                                                     Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    Text("In Drive nach Original suchen", fontSize = 12.sp)
+                                                    Text("In Drive nach Original suchen", fontSize = 12.sp, lineHeight = 16.sp)
                                                 }
 
                                                 var showDetails by remember { mutableStateOf(false) }
                                                 TextButton(onClick = { showDetails = !showDetails }) {
-                                                    Text(if (showDetails) "Technische Details ausblenden" else "Technische Details einblenden", fontSize = 12.sp, color = SlateGray)
+                                                    Text(if (showDetails) "Technische Details ausblenden" else "Technische Details einblenden", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
 
                                                 if (showDetails) {
                                                     Column(
-                                                        modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(4.dp)).padding(8.dp),
+                                                        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp)).padding(8.dp),
                                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                                     ) {
-                                                        Text("Phase: ${state.phase}", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
-                                                        Text("MIME: ${state.mimeType ?: "null"}", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
-                                                        Text("Format: ${state.detectedFormat ?: "null"}", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
-                                                        Text("Größe: ${state.fileSize} Bytes", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
-                                                        Text("Exception: ${state.exceptionClass ?: "null"}", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
-                                                        Text("Details: ${state.exceptionMessage ?: "null"}", fontSize = 10.sp, color = Color.Gray, fontFamily = FontFamily.Monospace)
+                                                        Text("Phase: ${state.phase}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                                        Text("MIME: ${state.mimeType ?: "null"}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                                        Text("Format: ${state.detectedFormat ?: "null"}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                                        Text("Größe: ${state.fileSize} Bytes", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                                        Text("Exception: ${state.exceptionClass ?: "null"}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                                        Text("Details: ${state.exceptionMessage ?: "null"}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace)
                                                     }
                                                 }
                                             }
@@ -2768,8 +2108,8 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = SoftBackground),
-            border = BorderStroke(1.dp, BorderColor)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(
                 modifier = Modifier
@@ -2780,20 +2120,20 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                 Icon(
                     imageVector = Icons.Default.Receipt,
                     contentDescription = null,
-                    tint = EmeraldGreen,
+                    tint = Ui2Tone.Success.colors.content,
                     modifier = Modifier.size(36.dp)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Virtueller Beleg",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = DarkNavy
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     "System-generierter Buchungsvorlage",
-                    fontSize = 10.sp,
-                    color = Color.Gray
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2801,23 +2141,23 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.95f)
-                        .background(Color.White, RoundedCornerShape(4.dp))
-                        .border(1.dp, BorderColor.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
                         .padding(10.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             receipt.aussteller.uppercase(),
                             fontWeight = FontWeight.Black,
-                            fontSize = 11.sp,
-                            color = DarkNavy,
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             "Datum: ${DateFormatUtils.safeFormat(receipt.datum)} ${receipt.uhrzeit}",
-                            fontSize = 9.sp,
-                            color = Color.Gray,
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -2828,22 +2168,23 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Buchungsposten:", fontSize = 9.sp, color = SlateGray)
-                            Text("Konto ${receipt.kontoNr}", fontSize = 9.sp, fontFamily = FontFamily.Monospace, color = SlateGray)
+                            Text("Buchungsposten:", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Konto ${receipt.kontoNr}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         Text(
                             text = if (receipt.beschreibung.isNotEmpty()) receipt.beschreibung else receipt.unterkategorie,
-                            fontSize = 9.sp,
-                            color = DarkNavy,
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
+                        val lineColor = MaterialTheme.colorScheme.outlineVariant
                         Canvas(modifier = Modifier.fillMaxWidth().height(1.dp)) {
                             drawLine(
-                                color = BorderColor,
+                                color = lineColor,
                                 start = androidx.compose.ui.geometry.Offset(0f, 0f),
                                 end = androidx.compose.ui.geometry.Offset(size.width, 0f),
                                 strokeWidth = 2f,
@@ -2860,14 +2201,14 @@ fun ReceiptPreviewSection(receipt: Receipt, viewModel: ReceiptViewModel) {
                             Text(
                                 "SUMME EUR",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                color = DarkNavy
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 NumberFormatter.format(receipt.bruttobetrag),
                                 fontWeight = FontWeight.Black,
-                                fontSize = 12.sp,
-                                color = EmeraldGreen
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = Ui2Tone.Success.colors.content
                             )
                         }
                     }
@@ -2886,15 +2227,15 @@ fun DetailRow(label: String, value: String, highlight: Boolean = false) {
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
-            color = SlateGray,
+            fontSize = 12.sp, lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(0.35f)
         )
         Text(
             text = value,
-            fontSize = 11.sp,
+            fontSize = 12.sp, lineHeight = 16.sp,
             fontWeight = if (highlight) FontWeight.Black else FontWeight.Bold,
-            color = if (highlight) EmeraldGreen else DarkNavy,
+            color = if (highlight) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(0.65f),
             textAlign = TextAlign.End
         )
@@ -2907,16 +2248,8 @@ fun HorizontalDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(BorderColor.copy(alpha = 0.5f))
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     )
-}
-
-@Composable
-fun DetailItem(label: String, value: String, isBold: Boolean = false) {
-    Column {
-        Text(label, fontSize = 11.sp, color = Color.Gray)
-        Text(value, fontSize = 14.sp, fontWeight = if (isBold) FontWeight.Black else FontWeight.Bold, color = DarkNavy)
-    }
 }
 
 fun getKontoLabel(kontoNr: String): String {
@@ -2940,31 +2273,6 @@ data class SelectedFile(
     val bitmaps: List<Bitmap>,
     val original: com.example.data.ManagedDocument? = null
 )
-
-private fun getFileName(context: Context, uri: Uri): String {
-    var result: String? = null
-    if (uri.scheme == "content") {
-        val cursor = context.contentResolver.query(uri, null, null, null, null)
-        try {
-            if (cursor != null && cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (index != -1) {
-                    result = cursor.getString(index)
-                }
-            }
-        } finally {
-            cursor?.close()
-        }
-    }
-    if (result == null) {
-        result = uri.path
-        val cut = result?.lastIndexOf('/') ?: -1
-        if (cut != -1) {
-            result = result?.substring(cut + 1)
-        }
-    }
-    return result ?: "beleg_dokument"
-}
 
 internal fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
     val bitmaps = mutableListOf<Bitmap>()
@@ -3042,10 +2350,10 @@ fun AiAnalysisLoadingContent(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        shape = Ui2.shape,
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 6.dp,
-        border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.3f)),
+        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.3f)),
         shadowElevation = 8.dp
     ) {
         Column(
@@ -3064,7 +2372,7 @@ fun AiAnalysisLoadingContent(
                         .size(44.dp)
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(EmeraldGreen.copy(alpha = 0.25f), EmeraldGreen.copy(alpha = 0.05f))
+                                colors = listOf(Ui2Tone.Success.colors.content.copy(alpha = 0.25f), Ui2Tone.Success.colors.content.copy(alpha = 0.05f))
                             ),
                             CircleShape
                         ),
@@ -3073,7 +2381,7 @@ fun AiAnalysisLoadingContent(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = "KI Analyse",
-                        tint = EmeraldGreen,
+                        tint = Ui2Tone.Success.colors.content,
                         modifier = Modifier
                             .size(24.dp)
                             .graphicsLayer { alpha = pulseAlpha }
@@ -3089,22 +2397,22 @@ fun AiAnalysisLoadingContent(
                             text = "KI-Dokumentenanalyse",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
-                            color = DarkNavy,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
-                            color = EmeraldGreen.copy(alpha = 0.12f),
+                            color = Ui2Tone.Success.colors.content.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = "VERARBEITUNG",
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                fontSize = 8.sp,
+                                fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldGreen,
+                                color = Ui2Tone.Success.colors.content,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -3114,7 +2422,7 @@ fun AiAnalysisLoadingContent(
                     Text(
                         text = statusSubtitle,
                         fontSize = 11.5.sp,
-                        color = SlateGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 15.sp
                     )
                 }
@@ -3142,8 +2450,8 @@ fun AiAnalysisLoadingContent(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(CircleShape),
-                    color = EmeraldGreen,
-                    trackColor = Color(0xFFE2E8F0)
+                    color = Ui2Tone.Success.colors.content,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3156,14 +2464,14 @@ fun AiAnalysisLoadingContent(
                             else -> "3/3 Kontierung & Kategorisierung..."
                         },
                         fontSize = 10.5.sp,
-                        color = SlateGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = "${(animatedProgress * 100).toInt()}%",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldGreen
+                        color = Ui2Tone.Success.colors.content
                     )
                 }
             }
@@ -3172,7 +2480,7 @@ fun AiAnalysisLoadingContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFF8FAFC), RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, Ui2.shape)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -3195,15 +2503,15 @@ fun AiAnalysisLoadingContent(
                                 .size(22.dp)
                                 .background(
                                     when {
-                                        isDone -> EmeraldGreen
-                                        isCurrent -> EmeraldGreen.copy(alpha = 0.15f)
-                                        else -> Color(0xFFE2E8F0)
+                                        isDone -> Ui2Tone.Success.colors.content
+                                        isCurrent -> Ui2Tone.Success.colors.content.copy(alpha = 0.15f)
+                                        else -> MaterialTheme.colorScheme.outlineVariant
                                     },
                                     CircleShape
                                 )
                                 .border(
                                     width = if (isCurrent) 1.5.dp else 0.dp,
-                                    color = if (isCurrent) EmeraldGreen else Color.Transparent,
+                                    color = if (isCurrent) Ui2Tone.Success.colors.content else Color.Transparent,
                                     shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -3212,20 +2520,20 @@ fun AiAnalysisLoadingContent(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.size(13.dp)
                                 )
                             } else if (isCurrent) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(12.dp),
-                                    color = EmeraldGreen,
+                                    color = Ui2Tone.Success.colors.content,
                                     strokeWidth = 1.8.dp
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .background(Color(0xFF94A3B8), CircleShape)
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
                                 )
                             }
                         }
@@ -3235,9 +2543,9 @@ fun AiAnalysisLoadingContent(
                             fontSize = 11.5.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                             color = when {
-                                isDone -> DarkNavy
-                                isCurrent -> EmeraldGreen
-                                else -> Color(0xFF94A3B8)
+                                isDone -> MaterialTheme.colorScheme.onSurface
+                                isCurrent -> Ui2Tone.Success.colors.content
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                     }
@@ -3246,9 +2554,9 @@ fun AiAnalysisLoadingContent(
 
             // Adaptive Memory Note
             Surface(
-                color = EmeraldGreen.copy(alpha = 0.08f),
+                color = Ui2Tone.Success.colors.content.copy(alpha = 0.08f),
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.25f))
+                border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.25f))
             ) {
                 Row(
                     modifier = Modifier
@@ -3260,14 +2568,14 @@ fun AiAnalysisLoadingContent(
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = EmeraldGreen,
+                        tint = Ui2Tone.Success.colors.content,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = "🧠 Lernende KI aktiv: Passt sich automatisch deinen früheren Belegs-Korrekturen an.",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp, lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = EmeraldGreen
+                        color = Ui2Tone.Success.colors.content
                     )
                 }
             }
@@ -3335,13 +2643,13 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                     Icon(
                         imageVector = Icons.Default.Description,
                         contentDescription = null,
-                        tint = EmeraldGreen
+                        tint = Ui2Tone.Success.colors.content
                     )
                     Text(
                         text = "Finanzamt PDF Export",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             },
@@ -3353,7 +2661,7 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                     Text(
                         text = "Wähle das Steuerjahr für den Export aus. Der Bericht enthält eine Zusammenfassung nach Werbungskosten-Kategorien (Anlage V) sowie ein detailliertes Buchungsjournal.",
                         fontSize = 12.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
 
@@ -3361,7 +2669,7 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         text = "Steuerjahr auswählen:",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Row(
@@ -3375,20 +2683,20 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        if (isSelected) EmeraldGreen else Color.White,
-                                        RoundedCornerShape(20.dp)
+                                        if (isSelected) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.surface,
+                                        Ui2.shape
                                     )
                                     .border(
                                         1.dp,
-                                        if (isSelected) EmeraldGreen else BorderColor,
-                                        RoundedCornerShape(20.dp)
+                                        if (isSelected) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.outlineVariant,
+                                        Ui2.shape
                                     )
                                     .clickable { selectedYear = year }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = year.toString(),
-                                    color = if (isSelected) Color.White else DarkNavy,
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -3402,14 +2710,14 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         text = "Zusatz-Optionen:",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DarkNavy
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF1F5F9))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { includeAdvisorSummary = !includeAdvisorSummary }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3418,20 +2726,20 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         Checkbox(
                             checked = includeAdvisorSummary,
                             onCheckedChange = { includeAdvisorSummary = it },
-                            colors = CheckboxDefaults.colors(checkedColor = EmeraldGreen)
+                            colors = CheckboxDefaults.colors(checkedColor = Ui2Tone.Success.colors.content)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Zusammenfassung für Steuerberater",
-                                fontSize = 12.sp,
+                                fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = DarkNavy
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Erstellt eine zusätzliche strukturierte DATEV-Kontenrahmen-Tabelle im PDF-Bericht.",
-                                fontSize = 10.sp,
-                                color = Color.Gray,
-                                lineHeight = 13.sp
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 16.sp
                             )
                         }
                     }
@@ -3448,7 +2756,7 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFFFEF3C7), RoundedCornerShape(8.dp))
+                                .background(Ui2Tone.Warning.colors.container, RoundedCornerShape(8.dp))
                                 .padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -3456,20 +2764,20 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                             Icon(
                                 imageVector = Icons.Default.Warning,
                                 contentDescription = null,
-                                tint = Color(0xFFD97706),
+                                tint = Ui2Tone.Warning.colors.content,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Keine Belege für das Steuerjahr $selectedYear gefunden.",
-                                fontSize = 11.sp,
-                                color = Color(0xFF92400E)
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = Ui2Tone.Warning.colors.content
                             )
                         }
                     } else {
                         Text(
                             text = "Gefundene Einträge: $yearReceiptsCount Belege",
-                            fontSize = 12.sp,
-                            color = EmeraldGreen,
+                            fontSize = 12.sp, lineHeight = 16.sp,
+                            color = Ui2Tone.Success.colors.content,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -3484,7 +2792,7 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         }
                         showTaxYearDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -3501,7 +2809,7 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showTaxYearDialog = false }) {
-                    Text("Abbrechen", color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Text("Abbrechen", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -3522,21 +2830,21 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
             "DATEV-Kontenrahmen SKR 03",
             fontSize = 16.sp,
             fontWeight = FontWeight.Black,
-            color = DarkNavy
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         // Account balances list
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, BorderColor)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     "Saldenaufstellung",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = AccentBlue
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -3552,14 +2860,14 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("Konto $account", fontWeight = FontWeight.Black, fontSize = 13.sp, color = DarkNavy)
-                            Text(getKontoLabel(account), fontSize = 11.sp, color = Color.Gray)
+                            Text("Konto $account", fontWeight = FontWeight.Black, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(getKontoLabel(account), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(
                             NumberFormatter.format(balance),
                             fontWeight = FontWeight.Black,
                             fontSize = 14.sp,
-                            color = DarkNavy
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     if (account != sortedKonten.last()) {
@@ -3567,94 +2875,13 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(BorderColor)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
                         )
                     }
                 }
             }
         }
 
-        }
-    }
-}
-
-@OptIn(ExperimentalPermissionsApi::class)
-@Composable
-fun CameraPermissionRequestView(
-    cameraPermissionState: com.google.accompanist.permissions.PermissionState,
-    onDismiss: () -> Unit,
-    onUseSystemCamera: () -> Unit,
-    onTriggerMlKitScanner: (() -> Unit)? = null
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            Icons.Default.PhotoCamera,
-            contentDescription = "Kamera",
-            tint = Color.White,
-            modifier = Modifier.size(64.dp)
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            "Kamera-Berechtigung benötigt",
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            "Um einen Beleg direkt fotografieren und analysieren zu können, benötigt die App Zugriff auf Ihre Kamera.",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(32.dp))
-
-        if (onTriggerMlKitScanner != null) {
-            Button(
-                onClick = {
-                    onDismiss()
-                    onTriggerMlKitScanner()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White)
-                    Text("Google ML Kit Scanner starten (Auto-Crop)", fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-
-        Button(
-            onClick = { cameraPermissionState.launchPermissionRequest() },
-            colors = ButtonDefaults.buttonColors(containerColor = DarkNavy),
-            border = BorderStroke(1.dp, EmeraldGreen),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            Text("In-App Kamera Berechtigung erteilen", fontWeight = FontWeight.Bold)
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = onUseSystemCamera,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            Text("System-Kamera nutzen (Fallback)", fontWeight = FontWeight.Bold)
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        TextButton(onClick = onDismiss) {
-            Text("Abbrechen", color = Color.White.copy(alpha = 0.6f))
         }
     }
 }
@@ -4977,8 +4204,8 @@ OutlinedTextField(
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     modifier = Modifier.fillMaxWidth().testTag("edit_property_grund_boden"),
     colors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surface
     )
 )
 
@@ -4988,11 +4215,11 @@ val allocationDiffPreview = (GermanNumberInput.parse(editGesamtKaufpreis) ?: 0.0
 if (kotlin.math.abs(allocationDiffPreview) > 1.0) {
     Text(
         "Hinweis: Gebäude + Grund/Boden weichen um ${NumberFormatter.format(allocationDiffPreview)} vom Kaufpreis ab.",
-        fontSize = 10.sp,
-        color = WarmOrange
+        fontSize = 12.sp,
+        color = Ui2Tone.Warning.colors.content
     )
 }
-metadataInputError?.let { Text(it, color = CrimsonRed, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+metadataInputError?.let { Text(it, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
         },
         confirmButton = {
@@ -5052,170 +4279,20 @@ metadataInputError?.let { Text(it, color = CrimsonRed, fontSize = 11.sp, fontWei
                     viewModel.updatePropertyMetadata(updated, explicitUnitListEdit = true)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content),
                 modifier = Modifier.testTag("save_property_metadata_button")
             ) {
-                Text("Speichern", fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Speichern", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss
             ) {
-                Text("Abbrechen", color = SlateGray)
+                Text("Abbrechen", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        containerColor = Color.White
-    )
-}
-
-@Composable
-fun FirebaseLoginDialog(
-    viewModel: ReceiptViewModel,
-    onDismiss: () -> Unit
-) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isRegisterMode by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
-        title = {
-            Text(
-                text = if (isRegisterMode) "Neues Konto erstellen" else "Anmelden",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkNavy
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = if (isRegisterMode)
-                        "Erstellen Sie ein kostenloses Konto, um Ihre Belege sicher in der Cloud zu speichern."
-                        else "Melden Sie sich mit Ihrem persönlichen Account an.",
-                    fontSize = 12.sp,
-                    color = Color.Gray
-                )
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it; errorMessage = null },
-                    label = { Text("E-Mail-Adresse") },
-                    modifier = Modifier.fillMaxWidth().testTag("auth_email_input"),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-                )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; errorMessage = null },
-                    label = { Text("Passwort") },
-                    modifier = Modifier.fillMaxWidth().testTag("auth_password_input"),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage!!,
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            isRegisterMode = !isRegisterMode
-                            errorMessage = null
-                        },
-                        enabled = !isLoading
-                    ) {
-                        Text(
-                            text = if (isRegisterMode) "Bereits ein Konto? Anmelden" else "Konto erstellen",
-                            fontSize = 12.sp,
-                            color = AccentBlue
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (email.isBlank() || password.isBlank()) {
-                        errorMessage = "Bitte füllen Sie alle Felder aus."
-                        return@Button
-                    }
-                    if (password.length < 6) {
-                        errorMessage = "Das Passwort muss mindestens 6 Zeichen lang sein."
-                        return@Button
-                    }
-                    isLoading = true
-                    if (isRegisterMode) {
-                        viewModel.signUpWithEmail(
-                            email = email.trim(),
-                            password = password,
-                            onSuccess = {
-                                isLoading = false
-                                onDismiss()
-                            },
-                            onError = { err ->
-                                isLoading = false
-                                errorMessage = err
-                            }
-                        )
-                    } else {
-                        viewModel.signInWithEmail(
-                            email = email.trim(),
-                            password = password,
-                            onSuccess = {
-                                isLoading = false
-                                onDismiss()
-                            },
-                            onError = { err ->
-                                isLoading = false
-                                errorMessage = err
-                            }
-                        )
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
-                modifier = Modifier.testTag("auth_submit_button"),
-                enabled = !isLoading
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (isRegisterMode) "Registrieren" else "Anmelden")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isLoading
-            ) {
-                Text("Abbrechen", color = Color.Gray)
-            }
-        },
-        containerColor = Color.White
+        containerColor = MaterialTheme.colorScheme.surface
     )
 }
 
@@ -5335,10 +4412,10 @@ fun KiPowerCenterDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(26.dp))
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
                 Column {
-                    Text("Gemini KI-Zentrale", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = DarkNavy)
-                    Text("Intelligente Assistenten für deine Immobilien & Finanzen", fontSize = 11.sp, color = SlateGray)
+                    Text("Gemini KI-Zentrale", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Intelligente Assistenten für deine Immobilien & Finanzen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -5353,30 +4430,30 @@ fun KiPowerCenterDialog(
                 ScrollableTabRow(
                     selectedTabIndex = selectedTab,
                     edgePadding = 0.dp,
-                    containerColor = Color(0xFFF1F5F9),
-                    contentColor = DarkNavy
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("⚖️ Steuer", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("⚖️ Steuer", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("🏦 Bankabgleich", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("🏦 Bankabgleich", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                 val alertCount = (bankStatementResult?.missingReceiptsCount ?: 0) + (bankStatementResult?.rentArrearsCount ?: 0)
                                 if (alertCount > 0) {
                                     Surface(
-                                        color = CrimsonRed,
+                                        color = Ui2Tone.Danger.colors.content,
                                         shape = CircleShape
                                     ) {
                                         Text(
                                             text = "$alertCount",
-                                            color = Color.White,
-                                            fontSize = 9.sp,
+                                            color = MaterialTheme.colorScheme.surface,
+                                            fontSize = 12.sp, lineHeight = 16.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
@@ -5388,22 +4465,22 @@ fun KiPowerCenterDialog(
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        text = { Text("📄 Nebenkosten", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("📄 Nebenkosten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        text = { Text("📈 Mietpreis", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("📈 Mietpreis", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 4,
                         onClick = { selectedTab = 4 },
-                        text = { Text("🛠️ Mängel-Foto", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("🛠️ Mängel-Foto", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 5,
                         onClick = { selectedTab = 5 },
-                        text = { Text("📜 Verträge", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text("📜 Verträge", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
 
@@ -5418,14 +4495,14 @@ fun KiPowerCenterDialog(
                         0 -> {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Surface(
-                                    color = Color(0xFFEFF6FF),
+                                    color = Ui2Tone.Info.colors.container,
                                     shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.3f))
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                                 ) {
                                     Text(
                                         text = "Überprüft alle Belege auf die 15%-Grenze (§6 EStG), Handwerkerleistungen (§35a EStG) und Unstimmigkeiten vor Abgabe der Steuererklärung.",
-                                        fontSize = 11.sp,
-                                        color = DarkNavy,
+                                        fontSize = 12.sp, lineHeight = 16.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(10.dp)
                                     )
                                 }
@@ -5434,25 +4511,25 @@ fun KiPowerCenterDialog(
                                     onClick = { viewModel.runTaxPlausibilityCheck() },
                                     enabled = !isAnalyzingTax,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     if (isAnalyzingTax) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Gemini prüft Steuerkonformität...", fontSize = 12.sp)
+                                        Text("Gemini prüft Steuerkonformität...", fontSize = 12.sp, lineHeight = 16.sp)
                                     } else {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Jetzt Steuer-Prüfung starten", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Jetzt Steuer-Prüfung starten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 taxReport?.let { report ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
@@ -5463,9 +4540,9 @@ fun KiPowerCenterDialog(
                                                 Text("Status:", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                                                 Surface(
                                                     color = when (report.overallStatus) {
-                                                        "KRITISCH" -> CrimsonRed.copy(alpha = 0.2f)
-                                                        "WARNUNG" -> Color(0xFFD97706).copy(alpha = 0.2f)
-                                                        else -> EmeraldGreen.copy(alpha = 0.2f)
+                                                        "KRITISCH" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.2f)
+                                                        "WARNUNG" -> Ui2Tone.Warning.colors.content.copy(alpha = 0.2f)
+                                                        else -> Ui2Tone.Success.colors.content.copy(alpha = 0.2f)
                                                     },
                                                     shape = CircleShape
                                                 ) {
@@ -5473,11 +4550,11 @@ fun KiPowerCenterDialog(
                                                         text = report.overallStatus,
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 12.sp, lineHeight = 16.sp,
                                                         color = when (report.overallStatus) {
-                                                            "KRITISCH" -> CrimsonRed
-                                                            "WARNUNG" -> Color(0xFFD97706)
-                                                            else -> EmeraldGreen
+                                                            "KRITISCH" -> Ui2Tone.Danger.colors.content
+                                                            "WARNUNG" -> Ui2Tone.Warning.colors.content
+                                                            else -> Ui2Tone.Success.colors.content
                                                         }
                                                     )
                                                 }
@@ -5487,35 +4564,35 @@ fun KiPowerCenterDialog(
                                             LinearProgressIndicator(
                                                 progress = { (report.sanierungLimitPercentage / 100.0).toFloat().coerceIn(0f, 1f) },
                                                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                                color = if (report.is15PercentLimitExceeded) CrimsonRed else EmeraldGreen,
-                                                trackColor = Color(0xFFE2E8F0)
+                                                color = if (report.is15PercentLimitExceeded) Ui2Tone.Danger.colors.content else Ui2Tone.Success.colors.content,
+                                                trackColor = MaterialTheme.colorScheme.outlineVariant
                                             )
                                             Text(
                                                 text = "${report.sanierungCostSum} € / Limit: ${report.sanierungCostLimit} € (${report.sanierungLimitPercentage}%)",
                                                 fontSize = 10.5.sp,
-                                                color = SlateGray
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
 
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text("Erkenntnisse (${report.findings.size}):", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                                             report.findings.forEach { finding ->
                                                 Surface(
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.surface,
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp)) {
-                                                        Text(finding.title, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DarkNavy)
-                                                        Text(finding.description, fontSize = 10.5.sp, color = SlateGray)
+                                                        Text(finding.title, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                        Text(finding.description, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                         if (finding.actionRecommendation.isNotBlank()) {
-                                                            Text("💡 Empfehlung: ${finding.actionRecommendation}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                                                            Text("💡 Empfehlung: ${finding.actionRecommendation}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                         }
                                                     }
                                                 }
                                             }
 
-                                            Text(report.summaryText, fontSize = 11.sp, color = DarkNavy, lineHeight = 15.sp)
+                                            Text(report.summaryText, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
                                         }
                                     }
                                 }
@@ -5526,16 +4603,16 @@ fun KiPowerCenterDialog(
                         1 -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Surface(
-                                    color = Color(0xFFF0FDF4),
+                                    color = Ui2Tone.Success.colors.container,
                                     shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.3f))
+                                    border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.3f))
                                 ) {
                                     Text(
                                         text = "Importiere deine Bank-Kontoauszug-Datei (CSV/Text) oder füge den Inhalt ein. Die KI gleicht automatisch Mieteinnahmen & Ausgaben mit Belegen ab & erkennt fehlende Belege oder Mietrückstände.",
-                                        fontSize = 11.sp,
-                                        color = DarkNavy,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(10.dp),
-                                        lineHeight = 15.sp
+                                        lineHeight = 16.sp
                                     )
                                 }
 
@@ -5548,31 +4625,31 @@ fun KiPowerCenterDialog(
                                             bankCsvPickerLauncher.launch(arrayOf("*/*"))
                                         },
                                         modifier = Modifier.weight(1.1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = DarkNavy),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("📂 Bank CSV importieren", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("📂 Bank CSV importieren", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
 
                                     OutlinedButton(
                                         onClick = { exportBankStatementToCsv(context, bankStatementText, bankStatementResult) },
                                         modifier = Modifier.weight(0.9f),
-                                        border = BorderStroke(1.dp, EmeraldGreen),
+                                        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content),
                                         shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGreen)
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ui2Tone.Success.colors.content)
                                     ) {
                                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("📥 CSV Export", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("📥 CSV Export", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 OutlinedTextField(
                                     value = bankStatementText,
                                     onValueChange = { bankStatementText = it },
-                                    label = { Text("Kontoauszug / Transaktionen (Text oder CSV)", fontSize = 11.sp) },
+                                    label = { Text("Kontoauszug / Transaktionen (Text oder CSV)", fontSize = 12.sp, lineHeight = 16.sp) },
                                     modifier = Modifier.fillMaxWidth(),
                                     minLines = 4
                                 )
@@ -5581,25 +4658,25 @@ fun KiPowerCenterDialog(
                                     onClick = { viewModel.runBankStatementMatching(bankStatementText) },
                                     enabled = !isMatchingBankStatement,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     if (isMatchingBankStatement) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Gemini prüft Transaktionen...", fontSize = 12.sp)
+                                        Text("Gemini prüft Transaktionen...", fontSize = 12.sp, lineHeight = 16.sp)
                                     } else {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("🏦 KI Bankabgleich durchführen", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("🏦 KI Bankabgleich durchführen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 bankStatementResult?.let { res ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.4f))
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.4f))
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
@@ -5607,17 +4684,17 @@ fun KiPowerCenterDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text("Bankabgleich Ergebnis (${res.period})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkNavy)
+                                                Text("Bankabgleich Ergebnis (${res.period})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
                                                 OutlinedButton(
                                                     onClick = { exportBankStatementToCsv(context, bankStatementText, res) },
                                                     modifier = Modifier.height(28.dp),
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                    border = BorderStroke(1.dp, EmeraldGreen),
+                                                    border = BorderStroke(1.dp, Ui2Tone.Success.colors.content),
                                                     shape = RoundedCornerShape(6.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(12.dp), tint = EmeraldGreen)
+                                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(12.dp), tint = Ui2Tone.Success.colors.content)
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("CSV Export", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
+                                                    Text("CSV Export", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Success.colors.content)
                                                 }
                                             }
 
@@ -5626,45 +4703,45 @@ fun KiPowerCenterDialog(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Surface(
-                                                    color = EmeraldGreen.copy(alpha = 0.15f),
+                                                    color = Ui2Tone.Success.colors.content.copy(alpha = 0.15f),
                                                     shape = RoundedCornerShape(6.dp),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Zugeordnet", fontSize = 9.5.sp, color = SlateGray)
-                                                        Text("${res.matchedCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmeraldGreen)
+                                                        Text("Zugeordnet", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("${res.matchedCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Success.colors.content)
                                                     }
                                                 }
                                                 Surface(
-                                                    color = Color(0xFFD97706).copy(alpha = 0.15f),
+                                                    color = Ui2Tone.Warning.colors.content.copy(alpha = 0.15f),
                                                     shape = RoundedCornerShape(6.dp),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Fehlende Belege", fontSize = 9.5.sp, color = SlateGray)
-                                                        Text("${res.missingReceiptsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFFD97706))
+                                                        Text("Fehlende Belege", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("${res.missingReceiptsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Warning.colors.content)
                                                     }
                                                 }
                                                 Surface(
-                                                    color = CrimsonRed.copy(alpha = 0.15f),
+                                                    color = Ui2Tone.Danger.colors.content.copy(alpha = 0.15f),
                                                     shape = RoundedCornerShape(6.dp),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Mietrückstände", fontSize = 9.5.sp, color = SlateGray)
-                                                        Text("${res.rentArrearsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CrimsonRed)
+                                                        Text("Mietrückstände", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("${res.rentArrearsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Danger.colors.content)
                                                     }
                                                 }
                                             }
 
                                             Spacer(modifier = Modifier.height(2.dp))
-                                            Text("Abgeglichene Umsätze (${res.items.size}):", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DarkNavy)
+                                            Text("Abgeglichene Umsätze (${res.items.size}):", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
 
                                             res.items.forEach { item ->
                                                 Surface(
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.surface,
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -5673,13 +4750,13 @@ fun KiPowerCenterDialog(
                                                             horizontalArrangement = Arrangement.SpaceBetween,
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
-                                                            Text("${DateFormatUtils.safeFormat(item.date)} • ${item.counterparty}", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DarkNavy)
+                                                            Text("${DateFormatUtils.safeFormat(item.date)} • ${item.counterparty}", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
                                                             Surface(
                                                                 color = when (item.status) {
-                                                                    "MATCHED" -> EmeraldGreen.copy(alpha = 0.15f)
-                                                                    "MISSING_RECEIPT" -> Color(0xFFD97706).copy(alpha = 0.15f)
-                                                                    "RENT_ARREARS" -> CrimsonRed.copy(alpha = 0.15f)
-                                                                    else -> SlateGray.copy(alpha = 0.15f)
+                                                                    "MATCHED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.15f)
+                                                                    "MISSING_RECEIPT" -> Ui2Tone.Warning.colors.content.copy(alpha = 0.15f)
+                                                                    "RENT_ARREARS" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.15f)
+                                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
                                                                 },
                                                                 shape = CircleShape
                                                             ) {
@@ -5691,13 +4768,13 @@ fun KiPowerCenterDialog(
                                                                         else -> "Ungeklärt"
                                                                     },
                                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                    fontSize = 9.sp,
+                                                                    fontSize = 12.sp, lineHeight = 16.sp,
                                                                     fontWeight = FontWeight.Bold,
                                                                     color = when (item.status) {
-                                                                        "MATCHED" -> EmeraldGreen
-                                                                        "MISSING_RECEIPT" -> Color(0xFFD97706)
-                                                                        "RENT_ARREARS" -> CrimsonRed
-                                                                        else -> SlateGray
+                                                                        "MATCHED" -> Ui2Tone.Success.colors.content
+                                                                        "MISSING_RECEIPT" -> Ui2Tone.Warning.colors.content
+                                                                        "RENT_ARREARS" -> Ui2Tone.Danger.colors.content
+                                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                                                                     }
                                                                 )
                                                             }
@@ -5706,20 +4783,20 @@ fun KiPowerCenterDialog(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.SpaceBetween
                                                         ) {
-                                                            Text(item.purpose, fontSize = 10.5.sp, color = SlateGray, modifier = Modifier.weight(1f))
+                                                            Text(item.purpose, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                                                             Text(
                                                                 text = "${if (item.isIncome) "+" else "-"}${item.amount} €",
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 11.5.sp,
-                                                                color = if (item.isIncome) EmeraldGreen else DarkNavy
+                                                                color = if (item.isIncome) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurface
                                                             )
                                                         }
                                                         if (item.notes.isNotBlank()) {
                                                             Text(
                                                                 text = "💡 ${item.notes}",
-                                                                fontSize = 10.sp,
-                                                                color = if (item.status == "MISSING_RECEIPT") Color(0xFFD97706) else if (item.status == "RENT_ARREARS") CrimsonRed else AccentBlue,
-                                                                lineHeight = 13.sp
+                                                                fontSize = 12.sp,
+                                                                color = if (item.status == "MISSING_RECEIPT") Ui2Tone.Warning.colors.content else if (item.status == "RENT_ARREARS") Ui2Tone.Danger.colors.content else MaterialTheme.colorScheme.primary,
+                                                                lineHeight = 16.sp
                                                             )
                                                         }
 
@@ -5732,7 +4809,7 @@ fun KiPowerCenterDialog(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
                                                                     .padding(top = 4.dp),
-                                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                                                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Warning.colors.content),
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                                                 shape = RoundedCornerShape(6.dp)
                                                             ) {
@@ -5754,19 +4831,19 @@ fun KiPowerCenterDialog(
                                                                     .fillMaxWidth()
                                                                     .padding(top = 4.dp),
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                                border = BorderStroke(1.dp, CrimsonRed),
+                                                                border = BorderStroke(1.dp, Ui2Tone.Danger.colors.content),
                                                                 shape = RoundedCornerShape(6.dp)
                                                             ) {
-                                                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(13.dp), tint = CrimsonRed)
+                                                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(13.dp), tint = Ui2Tone.Danger.colors.content)
                                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("Mahnung / Zahlungserinnerung senden", fontSize = 10.5.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                                                Text("Mahnung / Zahlungserinnerung senden", fontSize = 10.5.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
 
-                                            Text(res.summary, fontSize = 10.5.sp, color = DarkNavy, lineHeight = 14.sp)
+                                            Text(res.summary, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 14.sp)
                                         }
                                     }
                                 }
@@ -5798,25 +4875,25 @@ fun KiPowerCenterDialog(
                                     onClick = { viewModel.runRentYieldOptimization(propertyLocation = locationText) },
                                     enabled = !isOptimizingRent,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Info.colors.content),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     if (isOptimizingRent) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Rendite wird berechnet...", fontSize = 12.sp)
+                                        Text("Rendite wird berechnet...", fontSize = 12.sp, lineHeight = 16.sp)
                                     } else {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Mietpreis- & Renditepotenzial analysieren", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Mietpreis- & Renditepotenzial analysieren", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 rentReport?.let { report ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.4f))
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                        border = BorderStroke(1.dp, Ui2Tone.Info.colors.content.copy(alpha = 0.4f))
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Row(
@@ -5824,12 +4901,12 @@ fun KiPowerCenterDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Column {
-                                                    Text("Aktuelle Kaltmiete: ${report.currentTotalRentNet} €", fontSize = 11.sp, color = SlateGray)
-                                                    Text("Soll-Miete: ${report.recommendedTotalRentNet} €", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = EmeraldGreen)
+                                                    Text("Aktuelle Kaltmiete: ${report.currentTotalRentNet} €", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text("Soll-Miete: ${report.recommendedTotalRentNet} €", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
                                                 }
                                                 Column(horizontalAlignment = Alignment.End) {
-                                                    Text("Brutto-Rendite: ${report.currentGrossYieldPct}%", fontSize = 11.sp, color = SlateGray)
-                                                    Text("Potenzial: ${report.potentialGrossYieldPct}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = AccentBlue)
+                                                    Text("Brutto-Rendite: ${report.currentGrossYieldPct}%", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text("Potenzial: ${report.potentialGrossYieldPct}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
 
@@ -5837,20 +4914,20 @@ fun KiPowerCenterDialog(
                                             Text("Empfehlungen pro Wohneinheit:", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                                             report.unitOptimizations.forEach { opt ->
                                                 Surface(
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.surface,
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Column(modifier = Modifier.padding(8.dp)) {
-                                                        Text("${opt.unitName}: ${opt.currentRent} € ➔ ${opt.suggestedRent} €", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = DarkNavy)
-                                                        Text("Begründung: ${opt.reasoning}", fontSize = 10.5.sp, color = SlateGray)
-                                                        Text("Rechtsgrundlage: ${opt.legalBasis}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
+                                                        Text("${opt.unitName}: ${opt.currentRent} € ➔ ${opt.suggestedRent} €", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                                                        Text("Begründung: ${opt.reasoning}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text("Rechtsgrundlage: ${opt.legalBasis}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                     }
                                                 }
                                             }
 
-                                            Text(report.summaryText, fontSize = 10.5.sp, color = DarkNavy)
+                                            Text(report.summaryText, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
                                 }
@@ -5860,7 +4937,7 @@ fun KiPowerCenterDialog(
                         // --- TAB 4: MÄNGEL- & SCHADENS-FOTO ---
                         4 -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Fotografiere oder beschreibe einen Schaden in der Mietwohnung:", fontSize = 11.sp, color = SlateGray)
+                                Text("Fotografiere oder beschreibe einen Schaden in der Mietwohnung:", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                                 OutlinedTextField(
                                     value = damageDescription,
@@ -5885,46 +4962,46 @@ fun KiPowerCenterDialog(
                                     },
                                     enabled = !isAssessingDamage,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Warning.colors.content),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     if (isAssessingDamage) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Gemini analysiert Schaden...", fontSize = 12.sp)
+                                        Text("Gemini analysiert Schaden...", fontSize = 12.sp, lineHeight = 16.sp)
                                     } else {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Foto-Schadensanalyse starten", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Foto-Schadensanalyse starten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 damageAssessment?.let { dmg ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.4f))
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                        border = BorderStroke(1.dp, Ui2Tone.Warning.colors.content.copy(alpha = 0.4f))
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(dmg.damageTitle, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkNavy)
-                                            Text("Schweregrad: ${dmg.severity} • Dringlichkeit: ${dmg.urgency}", fontSize = 11.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
-                                            Text("Geschätzte Kosten: ${dmg.estimatedRepairCostRange}", fontSize = 11.sp, color = SlateGray)
-                                            Text("Steuerliche Kategorie: ${dmg.taxCategory}", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = AccentBlue)
-                                            Text("Empfohlene Aktion: ${dmg.recommendedAction}", fontSize = 10.5.sp, color = DarkNavy)
+                                            Text(dmg.damageTitle, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Schweregrad: ${dmg.severity} • Dringlichkeit: ${dmg.urgency}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
+                                            Text("Geschätzte Kosten: ${dmg.estimatedRepairCostRange}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Steuerliche Kategorie: ${dmg.taxCategory}", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                            Text("Empfohlene Aktion: ${dmg.recommendedAction}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
 
                                             Spacer(modifier = Modifier.height(4.dp))
-                                            Text("Handwerker-Anfrage Schreiben:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                            Text("Handwerker-Anfrage Schreiben:", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
                                             Surface(
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.surface,
                                                 shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                             ) {
                                                 Text(
                                                     text = dmg.craftsmanDraftLetter,
-                                                    fontSize = 10.sp,
-                                                    color = DarkNavy,
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.padding(8.dp),
-                                                    lineHeight = 14.sp
+                                                    lineHeight = 16.sp
                                                 )
                                             }
                                         }
@@ -5948,42 +5025,42 @@ fun KiPowerCenterDialog(
                                     onClick = { viewModel.analyzeContractDocument(textContent = contractText) },
                                     enabled = !isAnalyzingContract,
                                     modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = DarkNavy),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     if (isAnalyzingContract) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Vertrag wird geprüft...", fontSize = 12.sp)
+                                        Text("Vertrag wird geprüft...", fontSize = 12.sp, lineHeight = 16.sp)
                                     } else {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Vertrag & Fristen durchleuchten", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Vertrag & Fristen durchleuchten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 contractAnalysis?.let { contract ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, DarkNavy.copy(alpha = 0.3f))
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("${contract.contractType} (${contract.parties})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkNavy)
-                                            Text("Beginn: ${DateFormatUtils.safeFormat(contract.startDate)} • Kündigungsfrist: ${contract.noticePeriod}", fontSize = 11.sp, color = SlateGray)
-                                            Text("Mietanpassung: ${contract.rentAdjustmentClause}", fontSize = 11.sp, color = DarkNavy)
-                                            Text("Kaution: ${contract.depositTerms}", fontSize = 11.sp, color = SlateGray)
+                                            Text("${contract.contractType} (${contract.parties})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Beginn: ${DateFormatUtils.safeFormat(contract.startDate)} • Kündigungsfrist: ${contract.noticePeriod}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("Mietanpassung: ${contract.rentAdjustmentClause}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                                            Text("Kaution: ${contract.depositTerms}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                                             if (contract.riskFlags.isNotEmpty()) {
                                                 Spacer(modifier = Modifier.height(2.dp))
-                                                Text("⚠️ Rechtliche Risiken / Fallstricke:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = CrimsonRed)
+                                                Text("⚠️ Rechtliche Risiken / Fallstricke:", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                                                 contract.riskFlags.forEach { flag ->
-                                                    Text("• $flag", fontSize = 10.5.sp, color = CrimsonRed)
+                                                    Text("• $flag", fontSize = 10.5.sp, color = Ui2Tone.Danger.colors.content)
                                                 }
                                             }
 
                                             Spacer(modifier = Modifier.height(2.dp))
-                                            Text("Zusammenfassung: ${contract.summary}", fontSize = 10.5.sp, color = DarkNavy)
+                                            Text("Zusammenfassung: ${contract.summary}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
                                         }
                                     }
                                 }
@@ -5996,244 +5073,10 @@ fun KiPowerCenterDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkNavy),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text("Schließen", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    )
-}
-
-@Composable
-fun KiLearnedRulesDialog(
-    viewModel: ReceiptViewModel,
-    onDismiss: () -> Unit
-) {
-    val rules by viewModel.learnedRules.collectAsStateWithLifecycle()
-    var showAddRuleForm by remember { mutableStateOf(false) }
-
-    var newVendor by remember { mutableStateOf("") }
-    var newHauptkategorie by remember { mutableStateOf("Renovierungs- / Reparaturkosten & Investitionen") }
-    var newUnterkategorie by remember { mutableStateOf("Streichen, Tapezieren") }
-    var newKontoNr by remember { mutableStateOf("4830") }
-    var newWohneinheit by remember { mutableStateOf("Gesamtobjekt / Allgemein") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(24.dp))
-                Text("Gelerntes KI-Wissen & Händler-Regeln", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = DarkNavy)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    color = EmeraldGreen.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.25f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Die KI lernt automatisch aus deinen gespeicherten Belegen und Korrekturen. Neue Scans werden anhand deiner gelernten Händler-Regeln bevorzugt eingeordnet.",
-                            fontSize = 11.sp,
-                            color = DarkNavy,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
-
-                if (showAddRuleForm) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                        border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.4f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("Manuelle Händler-Regel hinzufügen", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkNavy)
-
-                            OutlinedTextField(
-                                value = newVendor,
-                                onValueChange = { newVendor = it },
-                                label = { Text("Händler / Markt Name", fontSize = 11.sp) },
-                                placeholder = { Text("z.B. Bauhaus, Hornbach, OBI") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-
-                            OutlinedTextField(
-                                value = newHauptkategorie,
-                                onValueChange = { newHauptkategorie = it },
-                                label = { Text("Hauptkategorie", fontSize = 11.sp) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = newUnterkategorie,
-                                    onValueChange = { newUnterkategorie = it },
-                                    label = { Text("Unterkategorie", fontSize = 11.sp) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
-                                    value = newKontoNr,
-                                    onValueChange = { newKontoNr = it },
-                                    label = { Text("Konto-Nr", fontSize = 11.sp) },
-                                    modifier = Modifier.width(90.dp),
-                                    singleLine = true
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(onClick = { showAddRuleForm = false }) {
-                                    Text("Abbrechen", fontSize = 11.sp)
-                                }
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Button(
-                                    onClick = {
-                                        if (newVendor.isNotBlank()) {
-                                            viewModel.learnVendorRule(
-                                                aussteller = newVendor,
-                                                hauptkategorie = newHauptkategorie,
-                                                unterkategorie = newUnterkategorie,
-                                                kontoNr = newKontoNr,
-                                                wohneinheit = newWohneinheit
-                                            )
-                                            newVendor = ""
-                                            showAddRuleForm = false
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text("Regel Speichern", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { showAddRuleForm = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, EmeraldGreen)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(16.dp))
-                            Text("Händler-Regel manuell hinzufügen", fontSize = 11.5.sp, color = EmeraldGreen, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                if (rules.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Noch keine expliziten Händler-Regeln gespeichert.\nSpeichere oder korrigiere Belege, damit die KI lernt!",
-                            fontSize = 12.sp,
-                            color = SlateGray,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Text("Gelernte Händler-Zuordnungen (${rules.size}):", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DarkNavy)
-
-                    rules.forEach { rule ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(rule.aussteller, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DarkNavy)
-                                        Surface(
-                                            color = EmeraldGreen.copy(alpha = 0.15f),
-                                            shape = CircleShape
-                                        ) {
-                                            Text(
-                                                text = "${rule.count}x gelernt",
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = EmeraldGreen
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${rule.hauptkategorie} • ${rule.unterkategorie} (Konto ${rule.kontoNr})",
-                                        fontSize = 11.sp,
-                                        color = SlateGray
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { viewModel.deleteLearnedRule(rule.aussteller) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Löschen", tint = CrimsonRed, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = { viewModel.clearAllLearnedRules() }
-                        ) {
-                            Text("Alle Regeln löschen", fontSize = 11.sp, color = CrimsonRed)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkNavy),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Fertig", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Schließen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -6246,19 +5089,19 @@ fun ResetLocalDataDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = CrimsonRed) },
-        title = { Text("Lokale Belegdaten zurücksetzen", fontWeight = FontWeight.Bold, color = DarkNavy) },
+        icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = Ui2Tone.Danger.colors.content) },
+        title = { Text("Lokale Belegdaten zurücksetzen", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Alle lokal gespeicherten Belege, Dokumentverknüpfungen, Export-Historien, gelernten KI-Zuordnungen sowie der Bankabgleich werden entfernt.",
-                    color = SlateGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
                 Text(
                     "Erhalten bleiben: Objekt- und Mieterdaten, Drive-Verbindung und alle API-Schlüssel. Dateien in Google Drive werden nicht gelöscht.",
-                    color = EmeraldGreen,
+                    color = Ui2Tone.Success.colors.content,
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -6271,7 +5114,7 @@ fun ResetLocalDataDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Danger.colors.content)
             ) { Text("Jetzt zurücksetzen") }
         }
     )
@@ -6323,7 +5166,7 @@ fun TenantItem(
                 OutlinedTextField(value = mieter, onValueChange = { mieter = it }, label = { Text("Mieter") })
                 AppDateField(start, { start = it }, "Mietvertragsstart", onValidityChange = { dateFields.update("start", it) })
                 OutlinedTextField(value = kaltmiete, onValueChange = { kaltmiete = it; tenantInputError = null }, label = { Text("Kaltmiete") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                tenantInputError?.let { Text(it, color = CrimsonRed, fontSize = 10.sp) }
+                tenantInputError?.let { Text(it, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) }
                 Button(onClick = {
                     val amount = GermanNumberInput.parseNonNegative(kaltmiete)
                     tenantInputError = when {
@@ -6585,8 +5428,8 @@ fun DriveRestoreConfirmationDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Cloud, contentDescription = null, tint = AccentBlue)
-                Text(if (verified) "Google Drive-Bestand gefunden" else "Drive-Bestand nicht vollständig geprüft", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(if (verified) "Google Drive-Bestand gefunden" else "Drive-Bestand nicht vollständig geprüft", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         text = {
@@ -6601,20 +5444,20 @@ fun DriveRestoreConfirmationDialog(
                         "Die Belegdaten können wiederhergestellt werden. ${inv.unavailableOriginalCount} Originaldatei(en) sind nicht erreichbar. Alle zugehörigen Belegdaten und Dateiverweise bleiben erhalten; fehlende Dateien werden nicht ersetzt."
                     else if (verified) "Es wurde ein gesicherter App-Bestand in Ihrem Google Drive gefunden. Möchten Sie diesen vollständig in die lokale App wiederherstellen?"
                     else "Der Drive-Bestand konnte nicht vollständig geprüft werden. Die Beleganzahl ist unbekannt. Wiederherstellung ist gesperrt; bitte die angegebenen Dateiverweise prüfen und die Bestandsprüfung erneut starten.",
-                    fontSize = 12.sp,
-                    color = DarkNavy
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SoftBackground)
-                        .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Prüfbericht (Drive Inventory):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                        Text("Prüfbericht (Drive Inventory):", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         HorizontalDivider()
                         DetailRow("Immobilien-Objekt", if (inv.propertyFound) inv.propertyName else "Kein Name")
                         DetailRow("Wohneinheiten", "${inv.unitsCount} Einheiten")
@@ -6625,27 +5468,27 @@ fun DriveRestoreConfirmationDialog(
                         DetailRow("KI-Lernregeln", if (inv.learnedRulesFound) "Vorhanden" else "Fehlt")
 
                         if (inv.unavailableOriginalCount > 0) {
-                            Text("⚠️ Nicht erreichbare Originaldateien: ${inv.unavailableOriginalCount}", fontSize = 11.sp, color = CrimsonRed)
+                            Text("⚠️ Nicht erreichbare Originaldateien: ${inv.unavailableOriginalCount}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                         }
                         if (inv.duplicateCount > 0) {
-                            Text("⚠️ Duplikate/Warnungen: ${inv.duplicateCount}", fontSize = 11.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                            Text("⚠️ Duplikate/Warnungen: ${inv.duplicateCount}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
                         }
                         if (inv.temporaryReadErrorCount > 0) {
-                            Text("Verbindungsunterbrechungen beim Lesen: ${inv.temporaryReadErrorCount}", fontSize = 11.sp, color = CrimsonRed)
+                            Text("Verbindungsunterbrechungen beim Lesen: ${inv.temporaryReadErrorCount}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                         }
                         if (inv.missingFileCount > 0) {
-                            Text("⚠️ Unvollständige Dateien: ${inv.missingFileCount}", fontSize = 11.sp, color = CrimsonRed)
+                            Text("⚠️ Unvollständige Dateien: ${inv.missingFileCount}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                         }
                     }
                 }
 
                 if (!verified && inv.issues.isEmpty()) {
-                    Text(preview?.errorMessage ?: "Bestandsprüfung ausstehend.", fontSize = 10.sp, color = CrimsonRed)
+                    Text(preview?.errorMessage ?: "Bestandsprüfung ausstehend.", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                 }
                 if (inv.issues.isNotEmpty()) {
-                    Text("Hinweise / Anmerkungen:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                    Text("Hinweise / Anmerkungen:", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     inv.issues.forEach { issue ->
-                        Text("• $issue", fontSize = 10.sp, color = CrimsonRed)
+                        Text("• $issue", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                     }
                 }
             }
@@ -6654,15 +5497,15 @@ fun DriveRestoreConfirmationDialog(
             Button(
                 onClick = onConfirm,
                 enabled = verified && inv.canRestore && !isRestoring,
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content),
                 modifier = Modifier.testTag("confirm_restore_button")
             ) {
                 if (isRestoring) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Wiederherstellen...", color = Color.White)
+                    Text("Wiederherstellen...", color = MaterialTheme.colorScheme.surface)
                 } else {
-                    Text(if (inv.unavailableOriginalCount > 0) "Belegdaten wiederherstellen" else "Jetzt wiederherstellen", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(if (inv.unavailableOriginalCount > 0) "Belegdaten wiederherstellen" else "Jetzt wiederherstellen", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surface)
                 }
             }
         },
@@ -6672,7 +5515,7 @@ fun DriveRestoreConfirmationDialog(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("dismiss_restore_button")
                 ) {
-                    Text("Abbrechen", color = Color.Gray)
+                    Text("Abbrechen", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -6694,14 +5537,14 @@ fun DriveRestoreReportDialog(
                 Icon(
                     imageVector = if (report.isSuccess) Icons.Default.CheckCircle else Icons.Default.Warning,
                     contentDescription = null,
-                    tint = if (report.isSuccess) EmeraldGreen else CrimsonRed
+                    tint = if (report.isSuccess) Ui2Tone.Success.colors.content else Ui2Tone.Danger.colors.content
                 )
                 Text(
                     if (report.isSuccess && report.errorCount > 0) "Wiederherstellung mit Hinweisen"
                     else if (report.isSuccess) "Wiederherstellung abgeschlossen" else "Wiederherstellungs-Bericht",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DarkNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
@@ -6712,18 +5555,18 @@ fun DriveRestoreReportDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Zeitstempel: ${report.timestamp}", fontSize = 11.sp, color = Color.Gray)
+                Text("Zeitstempel: ${report.timestamp}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SoftBackground)
-                        .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Wiederhergestellte Elemente:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                        Text("Wiederhergestellte Elemente:", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         HorizontalDivider()
                         DetailRow("Immobilien-Stammdaten", "${report.propertiesRestored} Objekt(e)")
                         DetailRow("Wohneinheiten", "${report.unitsRestored} Einheiten")
@@ -6738,9 +5581,9 @@ fun DriveRestoreReportDialog(
                 }
 
                 if (report.errorCount > 0) {
-                    Text("Fehler / Warnungen (${report.errorCount}):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
+                    Text("Fehler / Warnungen (${report.errorCount}):", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Danger.colors.content)
                     report.errors.forEach { err ->
-                        Text("• $err", fontSize = 10.sp, color = CrimsonRed)
+                        Text("• $err", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                     }
                 }
             }
@@ -6748,10 +5591,10 @@ fun DriveRestoreReportDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = SlateGray),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier.testTag("close_restore_report_button")
             ) {
-                Text("Schließen", color = Color.White)
+                Text("Schließen", color = MaterialTheme.colorScheme.surface)
             }
         }
     )
@@ -6806,8 +5649,8 @@ fun ConfirmRepairDocumentDialog(
         },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Build, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(24.dp))
-                Text("Originaldokument zuordnen", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DarkNavy)
+                Icon(Icons.Default.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Text("Originaldokument zuordnen", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         text = {
@@ -6820,13 +5663,13 @@ fun ConfirmRepairDocumentDialog(
                 Text(
                     text = "Dieses Dokument als neues Original für Beleg ${receipt.getEffectiveDisplayId()} (${receipt.aussteller}) zuordnen?",
                     fontSize = 13.sp,
-                    color = DarkNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 if (previewBitmap != null) {
                     Card(
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
@@ -6836,45 +5679,45 @@ fun ConfirmRepairDocumentDialog(
                             bitmap = previewBitmap!!.asImageBitmap(),
                             contentDescription = "Vorschau",
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().background(Color.White)
+                            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
                         )
                     }
                 }
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = SoftBackground),
-                    border = BorderStroke(1.dp, BorderColor)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Dateiname: ${file.name}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                        Text("Format: ${validation.formatName} (${validation.mimeType})", fontSize = 11.sp, color = SlateGray)
-                        Text("Größe: ${android.text.format.Formatter.formatShortFileSize(context, validation.sizeBytes)}", fontSize = 11.sp, color = SlateGray)
-                        Text("SHA-256: ${validation.sha256.take(20)}...", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = SlateGray)
-                        Text("Ziel: Steuerassistent Belege / ${receipt.datum.take(4)} / ${receipt.hauptkategorie}", fontSize = 10.sp, color = AccentBlue)
+                        Text("Dateiname: ${file.name}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Format: ${validation.formatName} (${validation.mimeType})", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Größe: ${android.text.format.Formatter.formatShortFileSize(context, validation.sizeBytes)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("SHA-256: ${validation.sha256.take(20)}...", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Ziel: Steuerassistent Belege / ${receipt.datum.take(4)} / ${receipt.hauptkategorie}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
                 when (val state = repairUiState) {
                     is RepairUiState.Processing -> {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentBlue)
-                            Text(state.step, fontSize = 12.sp, color = AccentBlue)
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                            Text(state.step, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     is RepairUiState.Success -> {
-                        Card(colors = CardDefaults.cardColors(containerColor = EmeraldGreen.copy(alpha = 0.1f))) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Ui2Tone.Success.colors.content.copy(alpha = 0.1f))) {
                             Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldGreen)
-                                Text(state.message, fontSize = 12.sp, color = EmeraldGreen, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Ui2Tone.Success.colors.content)
+                                Text(state.message, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                     is RepairUiState.Error -> {
-                        Card(colors = CardDefaults.cardColors(containerColor = CrimsonRed.copy(alpha = 0.1f))) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Ui2Tone.Danger.colors.content.copy(alpha = 0.1f))) {
                             Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Default.Warning, contentDescription = null, tint = CrimsonRed)
-                                Text(state.error, fontSize = 12.sp, color = CrimsonRed)
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = Ui2Tone.Danger.colors.content)
+                                Text(state.error, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
                             }
                         }
                     }
@@ -6889,7 +5732,7 @@ fun ConfirmRepairDocumentDialog(
                         viewModel.resetRepairUiState()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
                 ) {
                     Text("Fertig")
                 }
@@ -6899,7 +5742,7 @@ fun ConfirmRepairDocumentDialog(
                         viewModel.repairReceiptDocument(receipt, file, validation)
                     },
                     enabled = repairUiState !is RepairUiState.Processing,
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Bestätigen & Hochladen")
                 }
@@ -6938,23 +5781,23 @@ fun OriginalReceiptAuditDialog(
         AlertDialog(
             onDismissRequest = { selectedItemForCorrection = null },
             title = {
-                Text("Metadaten korrigieren", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DarkNavy)
+                Text("Metadaten korrigieren", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Sollen die gespeicherten Metadaten für Beleg ${item.displayId} an das tatsächlich erkannte Format angepasst werden?",
-                        fontSize = 12.sp,
-                        color = DarkNavy
+                        fontSize = 12.sp, lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = SoftBackground),
-                        border = BorderStroke(1.dp, BorderColor)
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Erkanntes Format: ${item.detectedFormatName}", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = EmeraldGreen)
-                            Text("Gespeicherter MIME-Typ: ${item.storedMimeType} → Neu: ${item.detectedMimeType}", fontSize = 11.sp, color = DarkNavy)
-                            Text("Gespeicherter Dateiname: ${item.storedFilename} → Neu: $suggestedFilename", fontSize = 11.sp, color = DarkNavy)
+                            Text("Erkanntes Format: ${item.detectedFormatName}", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
+                            Text("Gespeicherter MIME-Typ: ${item.storedMimeType} → Neu: ${item.detectedMimeType}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Gespeicherter Dateiname: ${item.storedFilename} → Neu: $suggestedFilename", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -6966,7 +5809,7 @@ fun OriginalReceiptAuditDialog(
                         selectedItemForCorrection = null
                         onCorrectMetadata(itemToCorrect.internalId, itemToCorrect.detectedMimeType, suggestedFilename)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
                 ) {
                     Text("Jetzt korrigieren", fontWeight = FontWeight.Bold)
                 }
@@ -6983,10 +5826,10 @@ fun OriginalReceiptAuditDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Verified, contentDescription = null, tint = EmeraldGreen, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.Verified, contentDescription = null, tint = Ui2Tone.Success.colors.content, modifier = Modifier.size(24.dp))
                 Column {
-                    Text("Originalbelege Bestandsprüfung", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DarkNavy)
-                    Text("Magic-Bytes Echtzeit-Audit in Google Drive", fontSize = 11.sp, color = SlateGray)
+                    Text("Originalbelege Bestandsprüfung", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Magic-Bytes Echtzeit-Audit in Google Drive", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -7005,61 +5848,61 @@ fun OriginalReceiptAuditDialog(
                 ) {
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = SlateGray.copy(alpha = 0.1f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f))
                     ) {
                         Column(modifier = Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Geprüft", fontSize = 9.5.sp, color = SlateGray)
-                            Text("${report.totalChecked}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DarkNavy)
+                            Text("Geprüft", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${report.totalChecked}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
 
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = EmeraldGreen.copy(alpha = 0.12f))
+                        colors = CardDefaults.cardColors(containerColor = Ui2Tone.Success.colors.content.copy(alpha = 0.12f))
                     ) {
                         Column(modifier = Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Gültig", fontSize = 9.5.sp, color = EmeraldGreen)
-                            Text("${report.validCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = EmeraldGreen)
+                            Text("Gültig", fontSize = 9.5.sp, color = Ui2Tone.Success.colors.content)
+                            Text("${report.validCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Success.colors.content)
                         }
                     }
 
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = WarmOrange.copy(alpha = 0.12f))
+                        colors = CardDefaults.cardColors(containerColor = Ui2Tone.Warning.colors.content.copy(alpha = 0.12f))
                     ) {
                         Column(modifier = Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Warnungen", fontSize = 9.5.sp, color = WarmOrange)
-                            Text("${report.warningCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = WarmOrange)
+                            Text("Warnungen", fontSize = 9.5.sp, color = Ui2Tone.Warning.colors.content)
+                            Text("${report.warningCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Warning.colors.content)
                         }
                     }
 
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(containerColor = CrimsonRed.copy(alpha = 0.12f))
+                        colors = CardDefaults.cardColors(containerColor = Ui2Tone.Danger.colors.content.copy(alpha = 0.12f))
                     ) {
                         Column(modifier = Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Ungültig", fontSize = 9.5.sp, color = CrimsonRed)
-                            Text("${report.invalidCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CrimsonRed)
+                            Text("Ungültig", fontSize = 9.5.sp, color = Ui2Tone.Danger.colors.content)
+                            Text("${report.invalidCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Danger.colors.content)
                         }
                     }
                 }
 
-                HorizontalDivider(color = BorderColor)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 if (report.items.isEmpty()) {
-                    Text("Keine Belege im Belegindex gefunden.", fontSize = 12.sp, color = SlateGray)
+                    Text("Keine Belege im Belegindex gefunden.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 report.items.forEach { item ->
                     val bgColor = when (item.status) {
-                        com.example.data.AuditStatus.GREEN -> EmeraldGreen.copy(alpha = 0.06f)
-                        com.example.data.AuditStatus.YELLOW -> WarmOrange.copy(alpha = 0.08f)
-                        com.example.data.AuditStatus.RED -> CrimsonRed.copy(alpha = 0.06f)
+                        com.example.data.AuditStatus.GREEN -> Ui2Tone.Success.colors.content.copy(alpha = 0.06f)
+                        com.example.data.AuditStatus.YELLOW -> Ui2Tone.Warning.colors.content.copy(alpha = 0.08f)
+                        com.example.data.AuditStatus.RED -> Ui2Tone.Danger.colors.content.copy(alpha = 0.06f)
                     }
                     val borderColor = when (item.status) {
-                        com.example.data.AuditStatus.GREEN -> EmeraldGreen.copy(alpha = 0.4f)
-                        com.example.data.AuditStatus.YELLOW -> WarmOrange.copy(alpha = 0.5f)
-                        com.example.data.AuditStatus.RED -> CrimsonRed.copy(alpha = 0.4f)
+                        com.example.data.AuditStatus.GREEN -> Ui2Tone.Success.colors.content.copy(alpha = 0.4f)
+                        com.example.data.AuditStatus.YELLOW -> Ui2Tone.Warning.colors.content.copy(alpha = 0.5f)
+                        com.example.data.AuditStatus.RED -> Ui2Tone.Danger.colors.content.copy(alpha = 0.4f)
                     }
                     val statusText = when (item.status) {
                         com.example.data.AuditStatus.GREEN -> "✓ GRÜN: Gültig"
@@ -7067,9 +5910,9 @@ fun OriginalReceiptAuditDialog(
                         com.example.data.AuditStatus.RED -> "❌ ROT: Ungültig / Kein Original"
                     }
                     val statusTextColor = when (item.status) {
-                        com.example.data.AuditStatus.GREEN -> EmeraldGreen
-                        com.example.data.AuditStatus.YELLOW -> WarmOrange
-                        com.example.data.AuditStatus.RED -> CrimsonRed
+                        com.example.data.AuditStatus.GREEN -> Ui2Tone.Success.colors.content
+                        com.example.data.AuditStatus.YELLOW -> Ui2Tone.Warning.colors.content
+                        com.example.data.AuditStatus.RED -> Ui2Tone.Danger.colors.content
                     }
 
                     Card(
@@ -7086,12 +5929,12 @@ fun OriginalReceiptAuditDialog(
                                 Text(
                                     "${item.displayId} • ${item.aussteller}",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = DarkNavy
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     statusText,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp, lineHeight = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = statusTextColor
                                 )
@@ -7104,33 +5947,33 @@ fun OriginalReceiptAuditDialog(
                                 Text(
                                     "Datum: ${DateFormatUtils.safeFormat(item.datum)}",
                                     fontSize = 10.5.sp,
-                                    color = SlateGray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     "Größe: ${if (item.sizeBytes > 0) String.format(java.util.Locale.GERMANY, "%.1f KB", item.sizeBytes / 1024.0) else "0 Bytes"}",
                                     fontSize = 10.5.sp,
-                                    color = SlateGray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
                             Text(
                                 "Gespeichert: ${item.storedMimeType} (${item.storedFilename})",
-                                fontSize = 10.sp,
-                                color = DarkNavy
+                                fontSize = 12.sp, lineHeight = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 "Erkannt: ${item.detectedFormatName}",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = DarkNavy
+                                color = MaterialTheme.colorScheme.onSurface
                             )
 
                             Text(
                                 "Ursache: ${item.cause}",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                 color = statusTextColor,
-                                lineHeight = 13.sp
+                                lineHeight = 16.sp
                             )
 
                             if (item.status == com.example.data.AuditStatus.RED) {
@@ -7143,24 +5986,24 @@ fun OriginalReceiptAuditDialog(
                                         onClick = { onRepairReceipt(item.internalId) },
                                         modifier = Modifier.weight(1f).testTag("reupload_button_${item.displayId}"),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                        border = BorderStroke(1.dp, AccentBlue),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentBlue)
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                                     ) {
                                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(12.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Datei nachreichen", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("Datei nachreichen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
 
                                     OutlinedButton(
                                         onClick = { onScanReceipt(item.internalId) },
                                         modifier = Modifier.weight(1f).testTag("rescan_button_${item.displayId}"),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                        border = BorderStroke(1.dp, EmeraldGreen),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldGreen)
+                                        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ui2Tone.Success.colors.content)
                                     ) {
                                         Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(12.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Neu scannen", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text("Neu scannen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             } else if (item.status == com.example.data.AuditStatus.YELLOW) {
@@ -7169,11 +6012,11 @@ fun OriginalReceiptAuditDialog(
                                     onClick = { selectedItemForCorrection = item },
                                     modifier = Modifier.fillMaxWidth().testTag("correct_metadata_button_${item.displayId}"),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = WarmOrange)
+                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Warning.colors.content)
                                 ) {
-                                    Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.White)
+                                    Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.surface)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Metadaten nach Bestätigung korrigieren", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    Text("Metadaten nach Bestätigung korrigieren", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surface)
                                 }
                             }
                         }
@@ -7182,7 +6025,7 @@ fun OriginalReceiptAuditDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)) {
+            Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface)) {
                 Text("Schließen", fontWeight = FontWeight.Bold)
             }
         }
@@ -7199,10 +6042,10 @@ fun MetadataDuplicateReportDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = CrimsonRed, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.Warning, contentDescription = null, tint = Ui2Tone.Danger.colors.content, modifier = Modifier.size(24.dp))
                 Column {
-                    Text("Metadaten-Dubletten-Bericht", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = DarkNavy)
-                    Text("Echtzeit-Analyse im Google Drive Beleg-Ordner", fontSize = 11.sp, color = SlateGray)
+                    Text("Metadaten-Dubletten-Bericht", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Echtzeit-Analyse im Google Drive Beleg-Ordner", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -7216,20 +6059,20 @@ fun MetadataDuplicateReportDialog(
             ) {
                 Text(
                     "Dieser Bericht zeigt alle im Ordner '_BelegApp-Daten/receipts' gefundenen Beleg-Metadaten-Dateien. Es wurden keine Dateien gelöscht oder verändert.",
-                    fontSize = 11.sp,
-                    color = SlateGray
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SoftBackground)
-                        .border(1.dp, BorderColor, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Zusammenfassung:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                        Text("Zusammenfassung:", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         HorizontalDivider()
                         DetailRow("Belege mit Mehrfachdateien", "${report.totalGroupsWithDuplicates}")
                         DetailRow("Überzählige Dubletten-Dateien", "${report.totalDuplicateFilesCount}")
@@ -7243,21 +6086,21 @@ fun MetadataDuplicateReportDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(EmeraldGreen.copy(alpha = 0.05f))
-                            .border(1.dp, EmeraldGreen.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .background(Ui2Tone.Success.colors.content.copy(alpha = 0.05f))
+                            .border(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
                             .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("✅ Keine Metadaten-Dubletten gefunden!", fontSize = 12.sp, color = EmeraldGreen, fontWeight = FontWeight.Bold)
+                        Text("✅ Keine Metadaten-Dubletten gefunden!", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content, fontWeight = FontWeight.Bold)
                     }
                 } else {
-                    Text("Details zu gefundenen Dubletten:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                    Text("Details zu gefundenen Dubletten:", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
 
                     duplicatesOnly.forEach { group ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, BorderColor)
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
@@ -7265,21 +6108,21 @@ fun MetadataDuplicateReportDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("internalId: ${group.internalId}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DarkNavy)
+                                    Text("internalId: ${group.internalId}", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(CrimsonRed.copy(alpha = 0.1f))
+                                            .background(Ui2Tone.Danger.colors.content.copy(alpha = 0.1f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text("${group.files.size} Dateien", fontSize = 10.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
+                                        Text("${group.files.size} Dateien", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 Text(
                                     "Referenzierte ID im Index: ${group.referencedFileIdInIndex ?: "Keine Referenz im Index"}",
-                                    fontSize = 11.sp,
-                                    color = if (group.referencedFileIdInIndex != null) EmeraldGreen else CrimsonRed,
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = if (group.referencedFileIdInIndex != null) Ui2Tone.Success.colors.content else Ui2Tone.Danger.colors.content,
                                     fontWeight = FontWeight.Medium
                                 )
 
@@ -7295,30 +6138,30 @@ fun MetadataDuplicateReportDialog(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Text("📄 ${file.name}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                                            Text("📄 ${file.name}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                             if (file.isReferencedInIndex) {
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(4.dp))
-                                                        .background(EmeraldGreen.copy(alpha = 0.1f))
+                                                        .background(Ui2Tone.Success.colors.content.copy(alpha = 0.1f))
                                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 ) {
-                                                    Text("Im Index aktiv", fontSize = 9.sp, color = EmeraldGreen, fontWeight = FontWeight.Bold)
+                                                    Text("Im Index aktiv", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content, fontWeight = FontWeight.Bold)
                                                 }
                                             } else {
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(4.dp))
-                                                        .background(SlateGray.copy(alpha = 0.1f))
+                                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f))
                                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 ) {
-                                                    Text("Überzählige Dublette", fontSize = 9.sp, color = SlateGray)
+                                                    Text("Überzählige Dublette", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                             }
                                         }
-                                        Text("Drive ID: ${file.driveId}", fontSize = 10.sp, color = SlateGray)
-                                        Text("Erstellt: ${file.createdTime}", fontSize = 9.sp, color = SlateGray)
-                                        Text("Geändert: ${file.modifiedTime}", fontSize = 9.sp, color = SlateGray)
+                                        Text("Drive ID: ${file.driveId}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Erstellt: ${file.createdTime}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("Geändert: ${file.modifiedTime}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                 }
@@ -7328,15 +6171,15 @@ fun MetadataDuplicateReportDialog(
                             OutlinedButton(
                                 onClick = { onPrepareCleanup(group) },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Ui2Tone.Danger.colors.content)
                             ) {
-                                Text("Verwaiste JSON-Dateien sicher bereinigen", fontSize = 11.sp)
+                                Text("Verwaiste JSON-Dateien sicher bereinigen", fontSize = 12.sp, lineHeight = 16.sp)
                             }
                         } else {
                             Text(
                                 "Keine Bereinigung möglich: receipt-index.json enthält keine aktive Referenz.",
-                                color = CrimsonRed,
-                                fontSize = 10.sp
+                                color = Ui2Tone.Danger.colors.content,
+                                fontSize = 12.sp, lineHeight = 16.sp
                             )
                         }
                     }
@@ -7346,7 +6189,7 @@ fun MetadataDuplicateReportDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface)
             ) {
                 Text("Schließen", fontWeight = FontWeight.Bold)
             }

@@ -141,7 +141,7 @@ fun ReceiptDetailDialog(receipt: Receipt, viewModel: ReceiptViewModel, onDismiss
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFFF5F8FC)
+            color = MaterialTheme.colorScheme.background
         ) {
             Box(Modifier.fillMaxSize()) {
                 ReceiptDetailLayout(
@@ -378,18 +378,18 @@ internal fun ReceiptDetailLayout(
     LaunchedEffect(editing) { if (editing) editorTarget.bringIntoView() }
     LaunchedEffect(additionalExpanded) { if (additionalExpanded) extraTarget.bringIntoView() }
     BackHandler(enabled = editing) { onEditingChange(false) }
-    val blue = Color(0xFF0066FF)
-    val navy = Color(0xFF10182D)
-    val slate = Color(0xFF526078)
-    val paleBlue = Color(0xFFEAF3FF)
+    val blue = MaterialTheme.colorScheme.primary
+    val navy = MaterialTheme.colorScheme.onSurface
+    val slate = MaterialTheme.colorScheme.onSurfaceVariant
+    val paleBlue = MaterialTheme.colorScheme.primaryContainer
     Scaffold(
         modifier = Modifier.fillMaxSize().testTag("receipt_detail_screen"),
-        containerColor = Color(0xFFF5F8FC),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
                 if (!embeddedInAppScaffold) AppHeader(tablet = false)
                 TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF5F8FC)),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = {
                         Text(
                             if (editing) "Beleg bearbeiten" else "Belegdetails",
@@ -421,7 +421,7 @@ internal fun ReceiptDetailLayout(
         },
         bottomBar = {
             if (!embeddedInAppScaffold) NavigationBar(
-                containerColor = Color.White,
+                containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,9 +441,9 @@ internal fun ReceiptDetailLayout(
                             unselectedIconColor = slate, unselectedTextColor = slate, indicatorColor = paleBlue),
                         icon = {
                             if (screen == AppScreen.ADD_RECEIPT) Surface(color = blue, shape = RoundedCornerShape(50)) {
-                                Icon(icon, null, Modifier.padding(8.dp).size(28.dp), tint = Color.White)
+                                Icon(icon, null, Modifier.padding(8.dp).size(28.dp), tint = MaterialTheme.colorScheme.onPrimary)
                             } else Icon(icon, null, Modifier.size(24.dp))
-                        }, label = { Text(label, fontSize = 10.sp, maxLines = 1) })
+                        }, label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) })
                 }
             }
         }
@@ -453,7 +453,7 @@ internal fun ReceiptDetailLayout(
             if (!editing) ReceiptDetailCard {
                 val expandedText = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (expandedText) 1 else 2) {
-                    Surface(Modifier.width(100.dp).height(132.dp), shape = RoundedCornerShape(8.dp), color = Color(0xFFEDF0F5)) {
+                    Surface(Modifier.width(100.dp).height(132.dp), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                         if (bitmap != null) Image(bitmap.asImageBitmap(), "Beleg-Miniatur", contentScale = ContentScale.Fit)
                         else Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Description, "Keine Miniatur verfügbar", tint = slate) }
                     }
@@ -498,7 +498,7 @@ internal fun ReceiptDetailLayout(
                         Icon(Icons.Default.Fullscreen, null, Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("Vollbild", fontSize = 13.sp)
                     }
                 }
-                Surface(Modifier.fillMaxWidth().height(140.dp), color = Color(0xFFEDF0F5), shape = RoundedCornerShape(8.dp)) {
+                Surface(Modifier.fillMaxWidth().height(140.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         if (bitmap != null) Image(bitmap.asImageBitmap(), "Belegvorschau, erste Seite",
                             Modifier.fillMaxSize().clickable(onClick = onFullScreen), contentScale = ContentScale.Fit)
@@ -528,7 +528,7 @@ internal fun ReceiptDetailLayout(
                         ReceiptDetailDivider()
                         Row(Modifier.fillMaxWidth().clickable { selectedLink = if (selectedLink == link.linkId) null else link.linkId }
                             .heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF009B57), modifier = Modifier.size(24.dp))
+                            Icon(Icons.Default.CheckCircle, null, tint = Ui2Tone.Success.colors.content, modifier = Modifier.size(24.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(receiptDisplayDate(transaction.bookingDate), fontSize = 12.sp, color = navy)
                                 Text(transaction.counterparty.ifBlank { transaction.purpose }, fontSize = 12.sp, color = slate)
@@ -552,7 +552,7 @@ internal fun ReceiptDetailLayout(
                         Icon(Icons.Default.Description, null, tint = slate, modifier = Modifier.size(24.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Weitere Belegdaten", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = navy)
-                            Text("Steuerdaten, DATEV und Dokumentdiagnose", fontSize = 11.sp, lineHeight = 14.sp, color = slate)
+                            Text("Steuerdaten, DATEV und Dokumentdiagnose", fontSize = 12.sp, lineHeight = 16.sp, color = slate)
                         }
                         Icon(if (additionalExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                             if (additionalExpanded) "Zuklappen" else "Aufklappen", tint = slate)
@@ -561,8 +561,8 @@ internal fun ReceiptDetailLayout(
                 }
             }
             if (!editing) OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Color(0xFFFF8D99)),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFFFFEDF0), contentColor = Color(0xFFD00024))) {
+                shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = Ui2Tone.Danger.colors.container, contentColor = Ui2Tone.Danger.colors.content)) {
                 Icon(Icons.Default.DeleteOutline, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Beleg löschen", fontSize = 13.sp)
             }
         }
@@ -578,7 +578,7 @@ private fun ReceiptLineItemsCard(
 ) {
     ReceiptDetailCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.List, null, Modifier.size(22.dp), tint = Color(0xFF009B57))
+            Icon(Icons.Default.List, null, Modifier.size(22.dp), tint = Ui2Tone.Success.colors.content)
             Spacer(Modifier.width(8.dp))
             Text("Einzelne Positionen / Artikel (${items.size})", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = navy)
         }
@@ -590,7 +590,7 @@ private fun ReceiptLineItemsCard(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(item.bezeichnung.ifBlank { "Position ${index + 1}" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = navy)
-                        Text("${item.menge} × ${NumberFormatter.format(item.einzelpreis)}", fontSize = 11.sp, color = slate)
+                        Text("${item.menge} × ${NumberFormatter.format(item.einzelpreis)}", fontSize = 12.sp, color = slate)
                     }
                     Text(NumberFormatter.format(item.gesamtpreis), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = navy)
                 }
@@ -601,8 +601,8 @@ private fun ReceiptLineItemsCard(
 
 @Composable
 private fun ReceiptDetailCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE3E8EF)), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
 }
@@ -611,40 +611,40 @@ private fun ReceiptDetailCard(content: @Composable ColumnScope.() -> Unit) {
 private fun ReceiptDetailAction(label: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     FilledTonalButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 40.dp),
         shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF3FF), contentColor = Color(0xFF0066FF))) {
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)) {
         Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
         Text(label, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 
 @Composable
-private fun ReceiptDetailDivider() { HorizontalDivider(color = Color(0xFFEEF1F6)) }
+private fun ReceiptDetailDivider() { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
 
 @Composable
 private fun ReceiptReferenceRow(label: String, value: String, icon: ImageVector, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 38.dp).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = Color(0xFF526078))
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) {
             Column(Modifier.weight(1f)) {
-                Text(label, fontSize = 12.sp, color = Color(0xFF526078))
-                Text(value.ifBlank { "Nicht angegeben" }, fontSize = 12.sp, color = Color(0xFF10182D))
+                Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value.ifBlank { "Nicht angegeben" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
             }
         } else {
-            Text(label, Modifier.weight(0.8f), fontSize = 12.sp, color = Color(0xFF526078))
-            Text(value.ifBlank { "Nicht angegeben" }, Modifier.weight(1.5f), fontSize = 12.sp, color = Color(0xFF10182D))
+            Text(label, Modifier.weight(0.8f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value.ifBlank { "Nicht angegeben" }, Modifier.weight(1.5f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
         }
-        Icon(Icons.Default.Edit, "${label} bearbeiten", Modifier.size(18.dp), tint = Color(0xFF0066FF))
+        Icon(Icons.Default.Edit, "${label} bearbeiten", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
 internal fun ReceiptAssignmentBadge(assigned: Boolean) {
-    Surface(color = if (assigned) Color(0xFFE5F9ED) else Color(0xFFEAF3FF), shape = RoundedCornerShape(6.dp)) {
+    Surface(color = if (assigned) Ui2Tone.Success.colors.container else MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(6.dp)) {
         Row(Modifier.padding(horizontal = 7.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (assigned) Icon(Icons.Default.CheckCircle, null, Modifier.size(16.dp), tint = Color(0xFF009B57))
-            Text(if (assigned) "Zugeordnet" else "Offen", fontSize = 12.sp, color = if (assigned) Color(0xFF009B57) else Color(0xFF0066FF))
+            if (assigned) Icon(Icons.Default.CheckCircle, null, Modifier.size(16.dp), tint = Ui2Tone.Success.colors.content)
+            Text(if (assigned) "Zugeordnet" else "Offen", fontSize = 12.sp, color = if (assigned) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }

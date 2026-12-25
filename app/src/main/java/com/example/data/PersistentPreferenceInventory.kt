@@ -10,7 +10,9 @@ import java.time.Instant
 internal object PersistentPreferenceInventory {
     enum class Kind { BACKUP, SECRET, LOCAL_ONLY, CACHE }
     data class Store(val name: String, val kind: Kind, val payloadKey: String? = null,
-                     val allowedKeys: Set<String>? = null)
+                     val allowedKeys: Set<String>? = null,
+                     /** Ab dieser Datenbankversion darf der Speicher in einer Vollsicherung vorkommen; 0 = immer Pflicht. */
+                     val sinceArchive: Int = 0)
 
     val stores = listOf(
         Store("rent_plan_prefs", Kind.BACKUP, "rentPlanPrefs"),
@@ -24,6 +26,8 @@ internal object PersistentPreferenceInventory {
         Store(RenovationReviewStore.PREFS, Kind.BACKUP, RenovationReviewStore.PAYLOAD_KEY),
         Store("unit_status_meta_prefs", Kind.BACKUP, "unitStatusMetaPrefs"),
         Store("unit_rental_detail_prefs", Kind.BACKUP, "unitRentalDetailPrefs"),
+        // Fertige Nebenkostenabrechnungen und Verbrauchswerte; ältere Vollsicherungen enthalten sie noch nicht.
+        Store("utility_statement_prefs", Kind.BACKUP, "utilityStatementPrefs", sinceArchive = 35),
         Store("bank_transaction_notes", Kind.BACKUP, "bankTransactionNotes"),
         Store("ki_learned_rules_prefs", Kind.BACKUP, "learnedRulePrefs"),
         Store("logbook_drafts", Kind.BACKUP, "logbookDraftPrefs"),
@@ -66,6 +70,7 @@ internal object PersistentPreferenceInventory {
         "unit_status_meta_prefs" -> unitStatusDataKey.matches(key)
         "unit_rental_detail_prefs" -> unitRentalDataKey.matches(key)
         "ki_learned_rules_prefs" -> key.startsWith("rule_")
+        "utility_statement_prefs" -> key.startsWith("statement_") || key.startsWith("consumption_")
         else -> false
     }
 
@@ -284,6 +289,10 @@ internal object PersistentPreferenceInventory {
         result.put("rentChanges", JSONArray().apply {
             byDate.toSortedMap().values.forEach(::put)
         })
+        // Der Kontakt auf dem Gerät hat Vorrang; nur eine fehlende Angabe kommt aus der Sicherung.
+        listOf("telefon", "email").forEach { key ->
+            if (result.optString(key).isBlank() && backup.optString(key).isNotBlank()) result.put(key, backup.getString(key))
+        }
         return result
     }
 

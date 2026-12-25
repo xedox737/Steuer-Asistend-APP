@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.material3.MaterialTheme
 import com.example.util.DateFormatUtils
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,21 +50,21 @@ fun BankPhase2CPanel(viewModel: ReceiptViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            border = BorderStroke(1.dp, BorderColor),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Darlehen & wiederkehrende Zahlungen", fontWeight = FontWeight.Bold, color = DarkNavy)
+                Text("Darlehen & wiederkehrende Zahlungen", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     "Nur Analyse und Vorschläge. Keine Darlehensbuchung, keine DATEV-Freigabe und keine Zahlung wird automatisch ausgelöst.",
-                    fontSize = 11.sp,
-                    color = SlateGray
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         if (assignments.isNotEmpty()) {
-            Text("Bestätigte Darlehenszuordnungen", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+            Text("Bestätigte Darlehenszuordnungen", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             assignments.take(20).forEach { assignment ->
                 val transaction = transactions.firstOrNull { it.transactionId == assignment.transactionId }
                 val loan = loans.firstOrNull { it.id == assignment.loanId }
@@ -75,7 +76,7 @@ fun BankPhase2CPanel(viewModel: ReceiptViewModel) {
             .filter { (txId, _) -> assignments.none { it.transactionId == txId } }
             .take(20)
         if (openSuggestions.isNotEmpty()) {
-            Text("Darlehensvorschläge", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+            Text("Darlehensvorschläge", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             openSuggestions.forEach { (transactionId, ranked) ->
                 val transaction = transactions.firstOrNull { it.transactionId == transactionId } ?: return@forEach
                 LoanSuggestionCard(viewModel, transaction, ranked, loans)
@@ -83,9 +84,9 @@ fun BankPhase2CPanel(viewModel: ReceiptViewModel) {
         }
 
         HorizontalDivider()
-        Text("Wiederkehrende Zahlungen", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+        Text("Wiederkehrende Zahlungen", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         if (recurring.patterns.isEmpty()) {
-            Text("Noch kein belastbares wiederkehrendes Muster erkannt.", fontSize = 12.sp, color = SlateGray)
+            Text("Noch kein belastbares wiederkehrendes Muster erkannt.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             recurring.patterns.take(20).forEach { pattern ->
                 RecurringPatternCard(
@@ -111,24 +112,24 @@ private fun LoanSuggestionCard(
     val loan = loans.firstOrNull { it.id == top.loanId } ?: return
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, BorderColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(loan.bezeichnung.ifBlank { "Darlehen ${loan.id}" }, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text("${loan.bank.ifBlank { "Bank nicht hinterlegt" }} • Objekt ${loan.propertyId.ifBlank { "nicht zugeordnet" }}", fontSize = 11.sp, color = SlateGray)
+            Text(loan.bezeichnung.ifBlank { "Darlehen ${loan.id}" }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("${loan.bank.ifBlank { "Bank nicht hinterlegt" }} • Objekt ${loan.propertyId.ifBlank { "nicht zugeordnet" }}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Soll ${NumberFormatter.format(top.expectedAmount)} • Ist ${NumberFormatter.format(top.actualAmount)} • Differenz ${NumberFormatter.format(top.difference)}",
-                fontSize = 12.sp,
-                color = DarkNavy
+                fontSize = 12.sp, lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 "${top.score}% ${top.confidence} • Rhythmus-Evidenz ${top.recurrenceEvidence + 1} Vorkommen • ${top.paymentType}",
-                fontSize = 11.sp,
-                color = SlateGray
+                fontSize = 12.sp, lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (top.conflictState != "NONE") Text("Konflikt: ${top.conflictState}", fontSize = 11.sp, color = SlateGray)
-            if (top.reasons.isNotEmpty()) Text(top.reasons.take(5).joinToString(" • "), fontSize = 11.sp, color = SlateGray)
+            if (top.conflictState != "NONE") Text("Konflikt: ${top.conflictState}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (top.reasons.isNotEmpty()) Text(top.reasons.take(5).joinToString(" • "), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
                 onClick = { viewModel.confirmBankLoanAssignment(transaction.transactionId, top.loanId) },
                 modifier = Modifier.fillMaxWidth()
@@ -138,7 +139,7 @@ private fun LoanSuggestionCard(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Als Sondertilgung markieren") }
             if (ranked.size > 1) {
-                Text("Anderes bestehendes Darlehen wählen", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Anderes bestehendes Darlehen wählen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
                 ranked.drop(1).take(3).forEach { alternative ->
                     val altLoan = loans.firstOrNull { it.id == alternative.loanId }
                     if (altLoan != null) {
@@ -171,18 +172,18 @@ private fun LoanAssignmentCard(
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, BorderColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val loanName = loan?.bezeichnung?.takeIf { it.isNotBlank() } ?: "Darlehen ${assignment.loanId}"
-            Text(loanName, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text("${assignment.paymentType} • Periode ${assignment.period.ifBlank { "unklar" }} • ${assignment.status}", fontSize = 11.sp, color = SlateGray)
-            Text("Zugeordnet ${NumberFormatter.format(assignment.allocatedAmount)}", fontSize = 12.sp, color = DarkNavy)
-            transaction?.let { Text("Bank: ${DateFormatUtils.safeFormat(it.bookingDate)} • ${it.counterparty.ifBlank { it.purpose }}", fontSize = 11.sp, color = SlateGray) }
+            Text(loanName, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("${assignment.paymentType} • Periode ${assignment.period.ifBlank { "unklar" }} • ${assignment.status}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Zugeordnet ${NumberFormatter.format(assignment.allocatedAmount)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+            transaction?.let { Text("Bank: ${DateFormatUtils.safeFormat(it.bookingDate)} • ${it.counterparty.ifBlank { it.purpose }}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (assignment.proposedInterest != null && assignment.proposedPrincipal != null) {
-                Text("Zins/Tilgung – nur Vorschlag", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                if (assignment.interestBasis.isNotBlank()) Text(assignment.interestBasis, fontSize = 10.sp, color = SlateGray)
+                Text("Zins/Tilgung – nur Vorschlag", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
+                if (assignment.interestBasis.isNotBlank()) Text(assignment.interestBasis, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(value = interestText, onValueChange = { interestText = it }, isError = NumberFieldInput.nonNegative(interestText).error != null, supportingText = { NumberFieldInput.nonNegative(interestText).error?.let { Text(it) } }, label = { Text("Zins") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = principalText, onValueChange = { principalText = it }, isError = NumberFieldInput.nonNegative(principalText).error != null, supportingText = { NumberFieldInput.nonNegative(principalText).error?.let { Text(it) } }, label = { Text("Tilgung") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,9 +200,9 @@ private fun LoanAssignmentCard(
                     }) { Text("Vorschlag übernehmen/ändern") }
                     TextButton(onClick = { viewModel.updateBankLoanSplit(assignment.transactionId, null, null, accept = false) }) { Text("Ablehnen") }
                 }
-                Text("Tilgung wird dadurch nicht automatisch steuerlich als Ausgabe behandelt und nicht an DATEV freigegeben.", fontSize = 10.sp, color = SlateGray)
+                Text("Tilgung wird dadurch nicht automatisch steuerlich als Ausgabe behandelt und nicht an DATEV freigegeben.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text("Keine belastbare Grundlage für eine Zins-/Tilgungsaufteilung vorhanden.", fontSize = 11.sp, color = SlateGray)
+                Text("Keine belastbare Grundlage für eine Zins-/Tilgungsaufteilung vorhanden.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { viewModel.unlinkBankLoanAssignment(assignment.transactionId) }) { Text("Darlehenszuordnung lösen") }
         }
@@ -218,23 +219,23 @@ private fun RecurringPatternCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, BorderColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(pattern.normalizedCounterparty.ifBlank { "Wiederkehrende Zahlung" }, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text("${cadenceLabel(pattern.cadence)} • typisch ${NumberFormatter.format(pattern.typicalAmount)} ± ${NumberFormatter.format(pattern.amountTolerance)} • Tag ${pattern.typicalDay}", fontSize = 11.sp, color = SlateGray)
-            Text("${pattern.confidence}% Confidence • ${pattern.occurrenceCount} Vorkommen • zuletzt ${pattern.lastOccurrence}", fontSize = 11.sp, color = SlateGray)
+            Text(pattern.normalizedCounterparty.ifBlank { "Wiederkehrende Zahlung" }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("${cadenceLabel(pattern.cadence)} • typisch ${NumberFormatter.format(pattern.typicalAmount)} ± ${NumberFormatter.format(pattern.amountTolerance)} • Tag ${pattern.typicalDay}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${pattern.confidence}% Confidence • ${pattern.occurrenceCount} Vorkommen • zuletzt ${pattern.lastOccurrence}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             pattern.nextExpectedWindow?.let { window ->
-                Text("Erwartet: ${DateFormatUtils.safeFormat(window.fromDate)} bis ${DateFormatUtils.safeFormat(window.toDate)} (typisch ${DateFormatUtils.safeFormat(window.expectedDate)})", fontSize = 11.sp, color = SlateGray)
+                Text("Erwartet: ${DateFormatUtils.safeFormat(window.fromDate)} bis ${DateFormatUtils.safeFormat(window.toDate)} (typisch ${DateFormatUtils.safeFormat(window.expectedDate)})", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (missing) Text("Erwartete Zahlung noch nicht erkannt", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = DarkNavy)
-            if (duplicateCount > 0) Text("Mögliche doppelte wiederkehrende Zahlung erkannt – Bankbuchung bleibt unverändert.", fontSize = 10.sp, color = SlateGray)
-            if (pattern.reasons.isNotEmpty()) Text(pattern.reasons.take(4).joinToString(" • "), fontSize = 10.sp, color = SlateGray)
+            if (missing) Text("Erwartete Zahlung noch nicht erkannt", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            if (duplicateCount > 0) Text("Mögliche doppelte wiederkehrende Zahlung erkannt – Bankbuchung bleibt unverändert.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (pattern.reasons.isNotEmpty()) Text(pattern.reasons.take(4).joinToString(" • "), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (stored == null) {
                 OutlinedButton(onClick = { viewModel.saveRecurringPattern(pattern.patternId) }, modifier = Modifier.fillMaxWidth()) { Text("Muster speichern") }
             } else {
-                Text("Gespeichertes Muster • ${if (stored.enabled) "aktiv" else "ignoriert"}", fontSize = 11.sp)
+                Text("Gespeichertes Muster • ${if (stored.enabled) "aktiv" else "ignoriert"}", fontSize = 12.sp, lineHeight = 16.sp)
                 TextButton(onClick = { viewModel.setRecurringPatternEnabled(stored.patternId, !stored.enabled) }) {
                     Text(if (stored.enabled) "Muster ignorieren" else "Muster wieder berücksichtigen")
                 }

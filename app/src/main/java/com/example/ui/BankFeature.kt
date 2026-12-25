@@ -399,13 +399,13 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
         AlertDialog(
             onDismissRequest = { showImportDetails = false },
             shape = Ui2.shape,
-            containerColor = Color.White,
-            titleContentColor = DarkNavy,
-            textContentColor = SlateGray,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Importdetails", fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                    Text(importStatus.orEmpty(), fontSize = 11.sp, color = SlateGray)
+                    Text(importStatus.orEmpty(), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -444,9 +444,9 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
         AlertDialog(
             onDismissRequest = { pendingPropertyChoice = false },
             shape = Ui2.shape,
-            containerColor = Color.White,
-            titleContentColor = DarkNavy,
-            textContentColor = SlateGray,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Immobilie zuweisen", fontWeight = FontWeight.Bold) },
             text = { Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) { selectableProperties.forEach { property -> TextButton(onClick = {
                 viewModel.applyBankBatchAction(selectedTransactionIds, com.example.data.BankBatchAction.PROPERTY, property.propertyId)
@@ -463,9 +463,9 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
         AlertDialog(
             onDismissRequest = { pendingCategoryChoice = false },
             shape = Ui2.shape,
-            containerColor = Color.White,
-            titleContentColor = DarkNavy,
-            textContentColor = SlateGray,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Kategorie zuweisen", fontWeight = FontWeight.Bold) },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -480,8 +480,8 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
                                 Text(favorite.category, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     listOf(favorite.subcategory.takeIf { it.isNotBlank() }, "${favorite.useCount}× verwendet").filterNotNull().joinToString(" • "),
-                                    fontSize = 10.sp,
-                                    color = SlateGray
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -514,9 +514,9 @@ private fun BankBatchConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = Ui2.shape,
-        containerColor = Color.White,
-        titleContentColor = DarkNavy,
-        textContentColor = SlateGray,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Massenänderung prüfen", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -525,11 +525,11 @@ private fun BankBatchConfirmDialog(
                     Text(
                         "$protected Buchungen besitzen bereits bestätigte Links oder manuelle Zuordnungen.",
                         fontWeight = FontWeight.SemiBold,
-                        color = CrimsonRed
+                        color = Ui2Tone.Danger.colors.content
                     )
-                    Text("Du kannst nur unbelegte Buchungen ändern oder die vorhandenen Werte ausdrücklich überschreiben.", fontSize = 11.sp, color = SlateGray)
+                    Text("Du kannst nur unbelegte Buchungen ändern oder die vorhandenen Werte ausdrücklich überschreiben.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text("Die Änderung wird erst nach dieser Bestätigung gespeichert.", fontSize = 11.sp, color = SlateGray)
+                    Text("Die Änderung wird erst nach dieser Bestätigung gespeichert.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -549,8 +549,8 @@ internal fun BankQuickAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    tint: Color = AccentBlue,
-    containerColor: Color = Color(0xFFEFF6FF)
+    tint: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = Ui2Tone.Info.colors.container
 ) {
     Ui2ActionCard(Ui2Action(label.replace('\n', ' '), "", icon, tint, onClick), modifier.fillMaxWidth())
 }
@@ -587,22 +587,22 @@ private fun BankReverseReceiptPanel(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (suggestions == null) Text("Zuordnungsvorschläge werden gesucht …", color = SlateGray)
+        if (suggestions == null) Text("Zuordnungsvorschläge werden gesucht …", color = MaterialTheme.colorScheme.onSurfaceVariant)
         receipts.take(30).forEach { receipt ->
             val receiptLinks = links.filter { it.receiptId == receipt.id || (receipt.internalId.isNotBlank() && it.receiptInternalId == receipt.internalId) }
             val suggestion = suggestions?.get(receipt.id)
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                    Text(receipt.aussteller.ifBlank { receipt.getEffectiveDisplayId() }, fontWeight = FontWeight.SemiBold, color = DarkNavy)
-                    Text("${formatDate(receipt.datum)} • ${NumberFormatter.format(receipt.bruttobetrag)}", fontSize = 11.sp, color = SlateGray)
+                    Text(receipt.aussteller.ifBlank { receipt.getEffectiveDisplayId() }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${formatDate(receipt.datum)} • ${NumberFormatter.format(receipt.bruttobetrag)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     receiptLinks.forEach { link ->
-                        Text("${NumberFormatter.format(link.allocatedAmount)} bereits zugeordnet", fontSize = 10.sp, color = EmeraldGreen)
+                        Text("${NumberFormatter.format(link.allocatedAmount)} bereits zugeordnet", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
                         TextButton(onClick = { onUnlink(link) }) { Text("Zuordnung lösen") }
                     }
                     if (receiptLinks.isEmpty() && suggestion != null) {
                         val tx = transactions.firstOrNull { it.transactionId == suggestion.transactionId }
                         if (tx != null) {
-                            Text("Vorschlag: ${tx.counterparty.ifBlank { tx.purpose }} • ${suggestion.score}%", fontSize = 11.sp, color = SlateGray)
+                            Text("Vorschlag: ${tx.counterparty.ifBlank { tx.purpose }} • ${suggestion.score}%", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TextButton(onClick = { onConfirm(tx.transactionId, receipt.id) }) { Text("Treffer bestätigen") }
                         }
                     }
@@ -644,9 +644,9 @@ private fun BankReceiptPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = Ui2.shape,
-        containerColor = Color.White,
-        titleContentColor = DarkNavy,
-        textContentColor = SlateGray,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Vorhandenen Beleg zuordnen", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -675,9 +675,9 @@ private fun BankReceiptPickerDialog(
                                         .fillMaxWidth()
                                         .clickable { selectedReceiptId = receipt.id },
                                     shape = Ui2.controlShape,
-                                    border = BorderStroke(1.dp, if (selected) AccentBlue else BorderColor),
+                                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (selected) AccentBlue.copy(alpha = 0.06f) else Color.White
+                                        containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
                                     )
                                 ) {
                                     Row(
@@ -688,27 +688,27 @@ private fun BankReceiptPickerDialog(
                                         Icon(
                                             Icons.Default.Description,
                                             contentDescription = null,
-                                            tint = if (selected) AccentBlue else SlateGray
+                                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 receipt.aussteller.ifBlank { "Beleg" },
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = DarkNavy,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 "${formatDate(receipt.datum)} • ${NumberFormatter.format(receipt.bruttobetrag)}",
-                                                fontSize = 11.sp,
-                                                color = SlateGray
+                                                fontSize = 12.sp, lineHeight = 16.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                         Text(
                                             "${suggestion.score}%",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp, lineHeight = 16.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = AccentBlue
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -758,9 +758,9 @@ private fun BankTransactionPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = Ui2.shape,
-        containerColor = Color.White,
-        titleContentColor = DarkNavy,
-        textContentColor = SlateGray,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Weitere Bankbuchungen verknüpfen", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -771,7 +771,7 @@ private fun BankTransactionPickerDialog(
                     else items(visible, key = { it.transactionId }) { suggestion ->
                         val transaction = transactions.firstOrNull { it.transactionId == suggestion.transactionId }
                         if (transaction != null) {
-                            Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, BorderColor), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                 Column(Modifier.padding(10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
@@ -780,7 +780,7 @@ private fun BankTransactionPickerDialog(
                                         )
                                         Column {
                                             Text(transaction.counterparty.ifBlank { transaction.purpose.ifBlank { "Bankbuchung" } }, fontWeight = FontWeight.SemiBold)
-                                            Text("${formatDate(transaction.bookingDate)} • ${NumberFormatter.format(transaction.amount)} • ${suggestion.score}%", fontSize = 12.sp)
+                                            Text("${formatDate(transaction.bookingDate)} • ${NumberFormatter.format(transaction.amount)} • ${suggestion.score}%", fontSize = 12.sp, lineHeight = 16.sp)
                                         }
                                     }
                                 }
@@ -807,16 +807,16 @@ private fun NoReceiptReasonDialog(onDismiss: () -> Unit, onSelect: (String) -> U
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = Ui2.shape,
-        containerColor = Color.White,
-        titleContentColor = DarkNavy,
-        textContentColor = SlateGray,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text("Kein Beleg erforderlich", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Warum wird für diese Buchung kein Beleg benötigt?",
-                    fontSize = 12.sp,
-                    color = SlateGray
+                    fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 reasons.forEach { reason ->
                     val selected = selectedReason == reason
@@ -826,9 +826,9 @@ private fun NoReceiptReasonDialog(onDismiss: () -> Unit, onSelect: (String) -> U
                             .clickable { selectedReason = reason },
                         shape = Ui2.controlShape,
                         colors = CardDefaults.cardColors(
-                            containerColor = if (selected) AccentBlue.copy(alpha = 0.06f) else Color.White
+                            containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
                         ),
-                        border = BorderStroke(1.dp, if (selected) AccentBlue else BorderColor)
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
@@ -838,12 +838,12 @@ private fun NoReceiptReasonDialog(onDismiss: () -> Unit, onSelect: (String) -> U
                             Icon(
                                 imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.Description,
                                 contentDescription = null,
-                                tint = if (selected) AccentBlue else SlateGray
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 reason,
                                 modifier = Modifier.weight(1f),
-                                color = DarkNavy,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }

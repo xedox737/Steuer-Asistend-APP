@@ -94,85 +94,85 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Intelligente Prüfwarteschlange", fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text("Sammelzahlungen, Teilzahlungen und Konflikte werden transparent aus bestehenden Bank-/Belegdaten abgeleitet.", fontSize = 12.sp, color = SlateGray)
-                Text("${queue.size} Prüfpunkt(e) • ${preview.caseCount} sicher batchfähig", fontSize = 12.sp)
-                Text("Keine automatische DATEV-, Steuer- oder Zahlungsaktion.", fontSize = 11.sp, color = SlateGray)
+                Text("Intelligente Prüfwarteschlange", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Sammelzahlungen, Teilzahlungen und Konflikte werden transparent aus bestehenden Bank-/Belegdaten abgeleitet.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${queue.size} Prüfpunkt(e) • ${preview.caseCount} sicher batchfähig", fontSize = 12.sp, lineHeight = 16.sp)
+                Text("Keine automatische DATEV-, Steuer- oder Zahlungsaktion.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { showBatchPreview = true }, enabled = preview.caseCount > 0, modifier = Modifier.fillMaxWidth()) {
                     Text("Sichere Fälle als Batch prüfen")
                 }
             }
         }
 
-        Text("Filter", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+        Text("Filter", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(Phase2DReviewFilter.entries) { item -> FilterChip(selected = filter == item, onClick = { filter = item }, label = { Text(item.label) }) }
         }
-        Text("Sortierung", fontWeight = FontWeight.SemiBold, color = DarkNavy)
+        Text("Sortierung", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(Phase2DReviewSort.entries) { item -> FilterChip(selected = sort == item, onClick = { sort = item }, label = { Text(item.label) }) }
         }
 
-        if (filtered.isEmpty()) Text("Für diesen Filter gibt es aktuell nichts zu prüfen.", color = SlateGray, modifier = Modifier.padding(8.dp))
+        if (filtered.isEmpty()) Text("Für diesen Filter gibt es aktuell nichts zu prüfen.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
 
         filtered.forEach { item ->
             val expanded = expandedKey == item.stableKey
             val existing = links.filter { it.transactionId in item.transactionIds || it.receiptId in item.receiptIds }
             val actions = BankPhase2DReviewActionPolicy.actionsFor(item.type, existing.isNotEmpty())
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, BorderColor)) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(item.title, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("Priorität ${item.priority} • ${item.confidence} • Score ${item.score}%", fontSize = 12.sp)
-                    Text("Betrag ${NumberFormatter.format(item.amount)} • Rest ${NumberFormatter.format(item.remainingAmount)}", fontSize = 12.sp)
-                    if (item.propertyId.isNotBlank()) Text("Immobilie: ${item.propertyId}", fontSize = 11.sp, color = SlateGray)
-                    if (item.conflicts.isNotEmpty()) Text("Konflikte: ${item.conflicts.joinToString()}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    Text(item.title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Priorität ${item.priority} • ${item.confidence} • Score ${item.score}%", fontSize = 12.sp, lineHeight = 16.sp)
+                    Text("Betrag ${NumberFormatter.format(item.amount)} • Rest ${NumberFormatter.format(item.remainingAmount)}", fontSize = 12.sp, lineHeight = 16.sp)
+                    if (item.propertyId.isNotBlank()) Text("Immobilie: ${item.propertyId}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (item.conflicts.isNotEmpty()) Text("Konflikte: ${item.conflicts.joinToString()}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { expandedKey = if (expanded) null else item.stableKey }) { Text(if (expanded) "Details schließen" else "Details") }
                     if (expanded) {
-                        Text(item.explanation, fontSize = 12.sp)
-                        Text("Fall: ${item.stableKey}", fontSize = 10.sp, color = SlateGray)
+                        Text(item.explanation, fontSize = 12.sp, lineHeight = 16.sp)
+                        Text("Fall: ${item.stableKey}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val txObjects = item.transactionIds.mapNotNull { id -> transactions.firstOrNull { it.transactionId == id } }
                         txObjects.forEach { tx ->
-                            Text("Bank: ${DateFormatUtils.safeFormat(tx.bookingDate)} • ${tx.counterparty.ifBlank { tx.purpose }} • ${NumberFormatter.format(tx.amount)}", fontSize = 11.sp)
-                            if (tx.propertyId.isNotBlank()) Text("Bank-Property: ${tx.propertyId}", fontSize = 10.sp, color = SlateGray)
+                            Text("Bank: ${DateFormatUtils.safeFormat(tx.bookingDate)} • ${tx.counterparty.ifBlank { tx.purpose }} • ${NumberFormatter.format(tx.amount)}", fontSize = 12.sp, lineHeight = 16.sp)
+                            if (tx.propertyId.isNotBlank()) Text("Bank-Property: ${tx.propertyId}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         val receiptObjects = item.receiptIds.mapNotNull { id -> receipts.firstOrNull { it.id == id } }
                         receiptObjects.forEach { receipt ->
-                            Text("Beleg ${receipt.id}: ${receipt.aussteller} • ${NumberFormatter.format(receipt.bruttobetrag)}", fontSize = 11.sp)
-                            if (receipt.propertyId.isNotBlank()) Text("Beleg-Property: ${receipt.propertyId}", fontSize = 10.sp, color = SlateGray)
+                            Text("Beleg ${receipt.id}: ${receipt.aussteller} • ${NumberFormatter.format(receipt.bruttobetrag)}", fontSize = 12.sp, lineHeight = 16.sp)
+                            if (receipt.propertyId.isNotBlank()) Text("Beleg-Property: ${receipt.propertyId}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (item.type == BankReviewType.RENT_REVIEW) {
                             rentAssignments.firstOrNull { it.transactionId in item.transactionIds }?.let { assignment ->
-                                Text("Mietprüfung: Objekt ${assignment.propertyId} • Einheit ${assignment.unitId} • Monat ${assignment.rentMonth}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                if (assignment.tenantReference.isNotBlank()) Text("Mietverhältnis: ${assignment.tenantReference}", fontSize = 10.sp, color = SlateGray)
+                                Text("Mietprüfung: Objekt ${assignment.propertyId} • Einheit ${assignment.unitId} • Monat ${assignment.rentMonth}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                                if (assignment.tenantReference.isNotBlank()) Text("Mietverhältnis: ${assignment.tenantReference}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (item.type == BankReviewType.LOAN_REVIEW) {
                             loanAssignments.firstOrNull { it.transactionId in item.transactionIds }?.let { assignment ->
                                 val loan = loans.firstOrNull { it.id == assignment.loanId }
-                                Text("Darlehen: ${loan?.bezeichnung?.ifBlank { "Darlehen ${assignment.loanId}" } ?: "Darlehen ${assignment.loanId}"}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Bank ${loan?.bank?.ifBlank { "nicht hinterlegt" } ?: "nicht hinterlegt"} • Property ${assignment.propertyId} • ${NumberFormatter.format(assignment.allocatedAmount)}", fontSize = 10.sp, color = SlateGray)
-                                Text("Typ ${assignment.paymentType} • Status ${assignment.status}", fontSize = 10.sp, color = SlateGray)
+                                Text("Darlehen: ${loan?.bezeichnung?.ifBlank { "Darlehen ${assignment.loanId}" } ?: "Darlehen ${assignment.loanId}"}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Bank ${loan?.bank?.ifBlank { "nicht hinterlegt" } ?: "nicht hinterlegt"} • Property ${assignment.propertyId} • ${NumberFormatter.format(assignment.allocatedAmount)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Typ ${assignment.paymentType} • Status ${assignment.status}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (item.type == BankReviewType.RECURRING_REVIEW) {
                             recurringPatterns.firstOrNull { "review-rec-${it.patternId}" == item.stableKey }?.let { pattern ->
-                                Text("Muster: ${pattern.normalizedCounterparty.ifBlank { "Wiederkehrende Zahlung" }}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Typisch ${NumberFormatter.format(pattern.typicalAmount)} • ${pattern.cadence} • Confidence ${pattern.confidence}%", fontSize = 10.sp, color = SlateGray)
-                                if (pattern.reasonsText.isNotBlank()) Text("Gründe: ${pattern.reasonsText}", fontSize = 10.sp, color = SlateGray)
+                                Text("Muster: ${pattern.normalizedCounterparty.ifBlank { "Wiederkehrende Zahlung" }}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Typisch ${NumberFormatter.format(pattern.typicalAmount)} • ${pattern.cadence} • Confidence ${pattern.confidence}%", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (pattern.reasonsText.isNotBlank()) Text("Gründe: ${pattern.reasonsText}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         if (item.type == BankReviewType.AMOUNT_CONFLICT && txObjects.size == 1 && receiptObjects.size == 1) {
                             val diff = kotlin.math.abs(txObjects.single().absoluteAmount - receiptObjects.single().bruttobetrag)
-                            Text("Betragsdifferenz: ${NumberFormatter.format(diff)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                            Text("Betragsdifferenz: ${NumberFormatter.format(diff)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.error)
                         }
-                        if (item.reasons.isNotEmpty()) Text("Gründe: ${item.reasons.joinToString(" • ")}", fontSize = 11.sp)
+                        if (item.reasons.isNotEmpty()) Text("Gründe: ${item.reasons.joinToString(" • ")}", fontSize = 12.sp, lineHeight = 16.sp)
                         if (existing.isNotEmpty()) {
-                            Text("Bestehende Links", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                            Text("Bestehende Links", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp)
                             existing.forEach { link ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${link.transactionId.take(8)} → Beleg ${link.receiptId}: ${NumberFormatter.format(link.allocatedAmount)}", fontSize = 11.sp)
+                                    Text("${link.transactionId.take(8)} → Beleg ${link.receiptId}: ${NumberFormatter.format(link.allocatedAmount)}", fontSize = 12.sp, lineHeight = 16.sp)
                                     if (BankPhase2DReviewAction.UNLINK in actions) {
                                         TextButton(onClick = { viewModel.unlinkPhase2DLink(link.linkId) }) { Text("Lösen") }
                                     }
@@ -186,12 +186,12 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
                         if (BankPhase2DReviewAction.CONFIRM_COMBINATION in actions) {
                             val suggestion = combinations.firstOrNull { it.transactionIds.toSet() == item.transactionIds.toSet() && it.receiptIds.toSet() == item.receiptIds.toSet() && it.conflicts.isEmpty() }
                             if (suggestion != null) {
-                                Text("Allocations: ${suggestion.allocations.joinToString { "${it.transactionId.take(8)}→${it.receiptId}: ${NumberFormatter.format(it.amount)}" }}", fontSize = 11.sp)
-                                Text("Confidence ${suggestion.confidence} • Score ${suggestion.score}%", fontSize = 11.sp)
-                                if (suggestion.reasons.isNotEmpty()) Text("Vorschlagsgründe: ${suggestion.reasons.joinToString(" • ")}", fontSize = 11.sp)
+                                Text("Allocations: ${suggestion.allocations.joinToString { "${it.transactionId.take(8)}→${it.receiptId}: ${NumberFormatter.format(it.amount)}" }}", fontSize = 12.sp, lineHeight = 16.sp)
+                                Text("Confidence ${suggestion.confidence} • Score ${suggestion.score}%", fontSize = 12.sp, lineHeight = 16.sp)
+                                if (suggestion.reasons.isNotEmpty()) Text("Vorschlagsgründe: ${suggestion.reasons.joinToString(" • ")}", fontSize = 12.sp, lineHeight = 16.sp)
                                 Button(onClick = { viewModel.confirmPhase2DCombination(suggestion.suggestionId) }) { Text("Kombination ausdrücklich bestätigen") }
                             } else if (item.type == BankReviewType.COMBINATION_SUGGESTION) {
-                                Text("Konfliktbehaftete oder nicht eindeutige Kombination kann nicht direkt bestätigt werden.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                Text("Konfliktbehaftete oder nicht eindeutige Kombination kann nicht direkt bestätigt werden.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.error)
                             }
                         }
                         if (BankPhase2DReviewAction.CONFIRM_SAFE in actions && item.transactionIds.size == 1 && item.receiptIds.size == 1) {
@@ -222,7 +222,7 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
                             }
                         }
                         if (item.type == BankReviewType.POSSIBLE_DUPLICATE) {
-                            Text("Keine automatische Löschung, Zusammenführung oder Batch-Bestätigung.", fontSize = 11.sp, color = SlateGray)
+                            Text("Keine automatische Löschung, Zusammenführung oder Batch-Bestätigung.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -230,7 +230,7 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
         }
 
         if (showRentWorkflow) {
-            Card(border = BorderStroke(1.dp, BorderColor)) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Bestehender Phase-2B-Mietworkflow", fontWeight = FontWeight.Bold)
@@ -241,7 +241,7 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
             }
         }
         if (showPhase2CWorkflow) {
-            Card(border = BorderStroke(1.dp, BorderColor)) {
+            Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Bestehender Phase-2C-Workflow", fontWeight = FontWeight.Bold)
@@ -262,13 +262,13 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
                     Text("${preview.caseCount} sichere Fälle • ${preview.transactionCount} Transaktionen • ${preview.receiptCount} Belege")
                     Text("Gesamtbetrag: ${NumberFormatter.format(preview.totalAmount)}", fontWeight = FontWeight.Bold)
                     preview.cases.forEach { row ->
-                        Card(border = BorderStroke(1.dp, BorderColor)) {
+                        Card(border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Fall ${row.stableKey}", fontSize = 10.sp, color = SlateGray)
-                                Text("${DateFormatUtils.safeFormat(row.bookingDate)} • ${row.counterpartyOrPurpose}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Transaktion ${row.transactionId.take(12)} • ${NumberFormatter.format(row.transactionAmount)} • offen ${NumberFormatter.format(row.transactionRemaining)}", fontSize = 10.sp)
-                                Text("Beleg ${row.receiptId} • ${row.receiptIssuer} • ${NumberFormatter.format(row.receiptAmount)} • offen ${NumberFormatter.format(row.receiptRemaining)}", fontSize = 10.sp)
-                                Text("Allocation ${NumberFormatter.format(row.allocationAmount)} • ${row.confidence} • Score ${row.score}%", fontSize = 10.sp)
+                                Text("Fall ${row.stableKey}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${DateFormatUtils.safeFormat(row.bookingDate)} • ${row.counterpartyOrPurpose}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Transaktion ${row.transactionId.take(12)} • ${NumberFormatter.format(row.transactionAmount)} • offen ${NumberFormatter.format(row.transactionRemaining)}", fontSize = 12.sp, lineHeight = 16.sp)
+                                Text("Beleg ${row.receiptId} • ${row.receiptIssuer} • ${NumberFormatter.format(row.receiptAmount)} • offen ${NumberFormatter.format(row.receiptRemaining)}", fontSize = 12.sp, lineHeight = 16.sp)
+                                Text("Allocation ${NumberFormatter.format(row.allocationAmount)} • ${row.confidence} • Score ${row.score}%", fontSize = 12.sp, lineHeight = 16.sp)
                             }
                         }
                     }
@@ -279,10 +279,10 @@ fun BankPhase2DReviewPanel(viewModel: ReceiptViewModel) {
                                 if (row.transactionIds.isNotEmpty()) add("Transaktion ${row.transactionIds.joinToString { it.take(12) }}")
                                 if (row.receiptIds.isNotEmpty()) add("Beleg ${row.receiptIds.joinToString()}")
                             }.joinToString(" • ")
-                            Text("• ${row.stableKey}${if (refs.isNotBlank()) " • $refs" else ""}: ${row.reason} [${row.confidence}, Score ${row.score}%]${if (row.conflicts.isNotEmpty()) " • ${row.conflicts.joinToString()}" else ""}", fontSize = 10.sp, color = SlateGray)
+                            Text("• ${row.stableKey}${if (refs.isNotBlank()) " • $refs" else ""}: ${row.reason} [${row.confidence}, Score ${row.score}%]${if (row.conflicts.isNotEmpty()) " • ${row.conflicts.joinToString()}" else ""}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text("Ausgeschlossene Fälle werden nicht ausgeführt. Die Eligibility wird unmittelbar vor Ausführung erneut domainseitig geprüft. Keine DATEV-Freigabe.", fontSize = 10.sp)
+                    Text("Ausgeschlossene Fälle werden nicht ausgeführt. Die Eligibility wird unmittelbar vor Ausführung erneut domainseitig geprüft. Keine DATEV-Freigabe.", fontSize = 12.sp, lineHeight = 16.sp)
                 }
             },
             confirmButton = {

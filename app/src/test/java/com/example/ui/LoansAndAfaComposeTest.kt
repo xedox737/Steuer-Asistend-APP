@@ -112,6 +112,25 @@ class LoansAndAfaComposeTest {
         back(); ui.onNode(hasText("Finanzierung") and hasClickAction()).assertExists()
     }
 
+    @Test fun contractDataAndSpecialRepaymentAreStoredAndShownAsNextStep() {
+        val year = java.time.LocalDate.now().year
+        seed(); openLoans(); click("loan_card_701"); waitFor("loan_editor")
+        ui.onNodeWithTag("loan_number").performScrollTo().performTextReplacement("D-4711"); ui.onNodeWithTag("loan_account").performScrollTo().performTextReplacement("Mietkonto")
+        ui.onNodeWithTag("loan_due_day").performScrollTo().performTextReplacement("32")
+        field("Erlaubt pro Jahr €").performTextReplacement("10.000"); field("$year geleistet €").performTextReplacement("4.500"); field("Geplanter Betrag €").performTextReplacement("2.000")
+        ui.onNodeWithTag("loan_special_left").performScrollTo().assert(hasAnyDescendant(hasText("$year noch ${unitMoney(5_500.0)} Sondertilgung möglich"))); capture("handy-sondertilgung")
+        click("save_loan_button"); assertEquals("Tag 32 darf nichts speichern", main, stored())
+        ui.onNodeWithTag("loan_due_day").performScrollTo().performTextReplacement("30")
+        ui.activityRule.scenario.recreate(); waitFor("loan_editor"); click("save_loan_button")
+        ui.waitUntilAndroidState(15_000) { stored() != main }
+        val expected = main.copy(darlehensnummer = "D-4711", abbuchungskonto = "Mietkonto", faelligkeitstag = 30, sondertilgungProJahr = 10_000.0,
+            sondertilgungGeleistet = 4_500.0, sondertilgungJahr = year, sondertilgungGeplant = 2_000.0)
+        assertEquals(expected, stored())
+        waitFor("loan_next_step"); ui.onNodeWithTag("loan_next_step").performScrollTo().assert(hasAnyDescendant(hasText("Noch ${unitMoney(5_500.0)} möglich · geplant ${unitMoney(2_000.0)}")))
+        capture("handy-als-naechstes")
+        click("loan_card_701"); click("save_loan_button"); waitFor("loan_card_701"); assertEquals("Öffnen und Speichern ändert keinen Wert", expected, stored())
+    }
+
     @Test fun deletingNeedsConfirmationAndNewLoanBelongsToTheProperty() {
         seed(); openLoans(); click("loan_card_701"); click("loan_delete")
         ui.onNode(hasText("Abbrechen") and hasAnyAncestor(isDialog())).performClick(); ui.waitForIdle(); assertEquals(main, stored())

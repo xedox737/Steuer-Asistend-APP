@@ -363,7 +363,7 @@ internal fun UnitInfoCard(title: String, facts: List<Pair<String, String>>, cont
     }
 }
 
-private const val NOT_SET = "nicht erfasst"
+internal const val NOT_SET = "nicht erfasst"
 
 internal fun unitHeroFacts(facts: UnitProfile): List<String> = listOfNotNull(
     facts.area,

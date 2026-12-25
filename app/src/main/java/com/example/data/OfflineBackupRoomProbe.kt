@@ -183,6 +183,7 @@ internal object OfflineBackupRoomProbe {
         val preferenceValues = linkedMapOf<String, Map<String, Any>>()
         val sequences = linkedMapOf<String, Long>()
         private val usedAliases = hashSetOf<String>()
+        private var archiveVersion = 0L
         private fun name(expected: String) { cancellation.ensureActive(); require(reader.nextName() == expected) }
         private fun text(): String { require(reader.peek() == JsonToken.STRING); return reader.nextString() }
         private fun integer(): Long {
@@ -198,7 +199,7 @@ internal object OfflineBackupRoomProbe {
         fun read() {
             reader.beginObject(); name("format"); require(text() == "ImmoPilotOfflineBackup")
             name("version"); require(integer() == 2L)
-            name("databaseVersion"); require(integer() == db.version.toLong())
+            name("databaseVersion"); archiveVersion = integer(); require(OfflineBackupCompatibility.accepts(archiveVersion, db.version))
             name("tables"); reader.beginObject(); val seen = hashSetOf<String>()
             while (reader.hasNext()) {
                 cancellation.ensureActive(); val table = reader.nextName()
@@ -219,7 +220,11 @@ internal object OfflineBackupRoomProbe {
             db.execSQL("DELETE FROM sqlite_sequence")
             sequences.forEach { (table, value) -> db.execSQL("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)", arrayOf(table, value)) }
         }
-        private fun table(table: String, columns: List<Column>) {
+        private fun table(table: String, current: List<Column>) {
+            // Ältere Sicherungen kennen später ergänzte Spalten nicht; sie bleiben leer wie nach der Migration.
+            val added = OfflineBackupCompatibility.missingColumns(table, archiveVersion)
+            val columns = current.filter { column -> added.none { it.name == column.name } }
+            require(columns.size + added.size == current.size)
             reader.beginObject(); name("columns"); reader.beginArray()
             columns.forEach { column ->
                 require(reader.hasNext()); reader.beginObject()
@@ -228,7 +233,7 @@ internal object OfflineBackupRoomProbe {
                 require(!reader.hasNext()); reader.endObject()
             }
             require(!reader.hasNext()); reader.endArray(); name("rows"); reader.beginArray(); var count = 0L
-            val sql = "INSERT INTO `$table` (${columns.joinToString(",") { "`${it.name}`" }}) VALUES (${columns.joinToString(",") { "?" }})"
+            val sql = "INSERT INTO `$table` (${(columns.map { it.name } + added.map { it.name }).joinToString(",") { "`$it`" }}) VALUES (${current.joinToString(",") { "?" }})"
             db.compileStatement(sql).use { statement ->
                 while (reader.hasNext()) {
                     cancellation.ensureActive(); require(count < manifest.rowCounts.getValue(table)); statement.clearBindings(); reader.beginArray()
@@ -243,6 +248,11 @@ internal object OfflineBackupRoomProbe {
                             is ByteArray -> statement.bindBlob(index + 1, value)
                         }
                     }
+                    added.forEachIndexed { index, column -> when (val value = column.default) {
+                        is Long -> statement.bindLong(columns.size + index + 1, value)
+                        is Double -> statement.bindDouble(columns.size + index + 1, value)
+                        else -> statement.bindString(columns.size + index + 1, value.toString())
+                    } }
                     require(!reader.hasNext()); reader.endArray(); statement.executeInsert(); count++
                 }
             }
@@ -310,7 +320,12 @@ internal object OfflineBackupRoomProbe {
                 }
                 reader.endObject(); preferenceValues[stores.getValue(key).name] = values; preferences.put(key, encoded)
             }
-            reader.endObject(); require(seen == stores.keys)
+            // Fehlen darf nur ein Speicher, den es beim Anlegen der Sicherung noch nicht geben musste.
+            (stores.keys - seen).forEach { key ->
+                val store = stores.getValue(key); require(store.sinceArchive > 0 && archiveVersion <= store.sinceArchive)
+                preferenceValues[store.name] = emptyMap(); preferences.put(key, JSONObject())
+            }
+            reader.endObject()
         }
     }
 

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.material3.MaterialTheme
 import com.example.util.DateFormatUtils
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -10,9 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BankRentAssignment
 import com.example.data.BankRentAssignmentStatus
-import com.example.data.BankRentMonthStatus
-import java.time.YearMonth
 
 private enum class RentUiFilter { OFFEN, BESTAETIGT, TEILZAHLUNG, KONFLIKT, UEBERZAHLUNG, ALLE }
 
@@ -70,10 +66,10 @@ internal fun BankRentPanel(viewModel: ReceiptViewModel) {
     val confirmed = assignments.filter { it.status == BankRentAssignmentStatus.CONFIRMED }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Mietabgleich", fontSize = 17.sp, fontWeight = FontWeight.Black, color = DarkNavy)
+        Text("Mietabgleich", fontSize = 17.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "Bankeingänge werden nur vorgeschlagen. Erst deine Bestätigung erzeugt eine Mietzuordnung; DATEV, Steuer und Belege bleiben unverändert.",
-            fontSize = 11.sp, color = SlateGray
+            fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(filter == RentUiFilter.OFFEN, { filter = RentUiFilter.OFFEN }, label = { Text("Offen") })
@@ -94,7 +90,7 @@ internal fun BankRentPanel(viewModel: ReceiptViewModel) {
                 ConfirmedRentAssignmentCard(assignment) { viewModel.unlinkBankRentAssignment(assignment.assignmentId) }
             }
         } else if (filtered.isEmpty()) {
-            Text("Für diesen Filter gibt es aktuell keine Mietvorschläge.", fontSize = 11.sp, color = SlateGray)
+            Text("Für diesen Filter gibt es aktuell keine Mietvorschläge.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             filtered.take(60).forEach { suggestion ->
                 val tx = transactions.firstOrNull { it.transactionId == suggestion.transactionId }
@@ -147,23 +143,23 @@ private fun RentSuggestionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-        border = BorderStroke(1.dp, BorderColor), shape = RoundedCornerShape(12.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape = Ui2.shape
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${suggestion.propertyLabel} · ${suggestion.unitName}", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 12.sp)
-                Text("${suggestion.score}/100 · ${suggestion.confidence}", fontWeight = FontWeight.Bold, color = AccentBlue, fontSize = 10.sp)
+                Text("${suggestion.propertyLabel} · ${suggestion.unitName}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, lineHeight = 16.sp)
+                Text("${suggestion.score}/100 · ${suggestion.confidence}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 16.sp)
             }
-            Text("Mieter: ${suggestion.tenantName.ifBlank { "nicht hinterlegt" }}", fontSize = 10.sp, color = SlateGray)
-            Text("Mietmonat ${suggestion.rentMonth} · Buchung ${DateFormatUtils.safeFormat(bookingDate)}", fontSize = 10.sp, color = SlateGray)
-            Text("Soll ${NumberFormatter.format(suggestion.expectedAmount)} · Ist ${NumberFormatter.format(suggestion.actualAmount)} · Rest ${NumberFormatter.format(suggestion.remainingAmount)}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = DarkNavy)
-            Text("Differenz ${NumberFormatter.format(suggestion.difference)} · Typ ${suggestion.paymentType}", fontSize = 9.sp, color = SlateGray)
+            Text("Mieter: ${suggestion.tenantName.ifBlank { "nicht hinterlegt" }}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Mietmonat ${suggestion.rentMonth} · Buchung ${DateFormatUtils.safeFormat(bookingDate)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Soll ${NumberFormatter.format(suggestion.expectedAmount)} · Ist ${NumberFormatter.format(suggestion.actualAmount)} · Rest ${NumberFormatter.format(suggestion.remainingAmount)}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Differenz ${NumberFormatter.format(suggestion.difference)} · Typ ${suggestion.paymentType}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (suggestion.conflictState != RentConflictState.NONE) {
-                Text("⚠ ${suggestion.conflictState}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = WarmOrange)
+                Text("⚠ ${suggestion.conflictState}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Warning.colors.content)
             }
-            suggestion.reasons.forEach { Text("• $it", fontSize = 9.sp, color = SlateGray) }
-            HorizontalDivider(color = BorderColor)
+            suggestion.reasons.forEach { Text("• $it", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) { Text("Als Mietzahlung bestätigen") }
             OutlinedButton(onClick = onPartial, modifier = Modifier.fillMaxWidth()) { Text("Als Teilzahlung bestätigen") }
             OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) { Text("Andere Einheit/Mieter oder Mietmonat wählen") }
@@ -177,11 +173,11 @@ private fun RentSuggestionCard(
 
 @Composable
 private fun ConfirmedRentAssignmentCard(assignment: BankRentAssignment, onUnlink: () -> Unit) {
-    Card(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, BorderColor), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White)) {
+    Card(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("${assignment.propertyId} · ${assignment.unitId} · ${assignment.rentMonth}", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 11.sp)
-            Text("Bestätigt: ${NumberFormatter.format(assignment.allocatedAmount)} · ${assignment.paymentType}", fontSize = 10.sp, color = EmeraldGreen)
-            Text("Quelle: ${assignment.source}", fontSize = 9.sp, color = SlateGray)
+            Text("${assignment.propertyId} · ${assignment.unitId} · ${assignment.rentMonth}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, lineHeight = 16.sp)
+            Text("Bestätigt: ${NumberFormatter.format(assignment.allocatedAmount)} · ${assignment.paymentType}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
+            Text("Quelle: ${assignment.source}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = onUnlink) { Text("Mietzuordnung lösen") }
         }
     }
@@ -195,7 +191,7 @@ internal fun PartialRentDialog(suggestion: BankRentSuggestion, onDismiss: () -> 
         title = { Text("Teilzahlung bestätigen") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Offener Rest vor dieser Zahlung: ${NumberFormatter.format(suggestion.expectedAmount - (suggestion.expectedAmount - suggestion.remainingAmount - suggestion.actualAmount).coerceAtLeast(0.0))}", fontSize = 10.sp, color = SlateGray)
+                Text("Offener Rest vor dieser Zahlung: ${NumberFormatter.format(suggestion.expectedAmount - (suggestion.expectedAmount - suggestion.remainingAmount - suggestion.actualAmount).coerceAtLeast(0.0))}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(amount, { amount = it }, isError = NumberFieldInput.nonNegative(amount, positive = true).error != null, supportingText = { NumberFieldInput.nonNegative(amount, positive = true).error?.let { Text(it, modifier = Modifier.fillMaxWidth()) } }, label = { Text("Zuzuordnender Betrag €") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
             }
         },
@@ -220,7 +216,7 @@ private fun ManualRentDialog(
         title = { Text("Mietzuordnung manuell prüfen") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Es werden nur bereits vorhandene Objekt-, Einheiten- und Mietverhältnisdaten akzeptiert.", fontSize = 10.sp, color = SlateGray)
+                Text("Es werden nur bereits vorhandene Objekt-, Einheiten- und Mietverhältnisdaten akzeptiert.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(propertyId, { propertyId = it }, label = { Text("Objekt-ID") }, singleLine = true)
                 OutlinedTextField(unitId, { unitId = it }, label = { Text("Einheit-ID") }, singleLine = true)
                 OutlinedTextField(month, { month = it }, label = { Text("Mietmonat YYYY-MM") }, singleLine = true)

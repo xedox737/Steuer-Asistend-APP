@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import com.example.MainActivity
+import com.example.app.nebenkosten.Abrechnungsablage
 import com.example.data.*
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -111,6 +112,38 @@ class UtilityStatementComposeTest {
         click("utility_tenant_2"); shows("utility_facts", "V. Alt"); shows("utility_facts", "01.01.$year – 30.06.$year"); capture("handy-mieterwechsel")
         click("utility_unit_we-3"); shows("utility_blocked", "nicht vermietet"); ui.onNodeWithTag("utility_generate").assertDoesNotExist()
         click("utility_unit_we-1"); click("utility_year_back"); ui.onNodeWithTag("utility_no_costs").assertExists(); ui.onNodeWithTag("utility_generate").assertIsNotEnabled()
+    }
+
+    @Test fun finishedStatementIsStoredOnceShownAndDeletedAfterConfirmation() {
+        seed(); open(); click("utility_generate"); waitFor("utility_result"); click("utility_save"); waitFor("utility_is_saved")
+        val saved = Abrechnungsablage.laden(ui.activity, "haus-71").abrechnungen.single()
+        assertEquals(listOf("we-1", "A. Muster", year.toString(), "-9622"), listOf(saved.unitId, saved.mieter, saved.jahr.toString(), saved.saldoCent.toString()))
+        shows("utility_saved", "$year · WE01 · A. Muster"); capture("handy-gespeichert")
+        // Neue Belege ändern die gespeicherte Fassung nicht; sie lässt sich dann erneut speichern.
+        runBlocking { db.receiptDao().insertReceipt(receipt(908, "Gartenpflege", 476.0)) }
+        waitFor("utility_save"); assertEquals(listOf(saved), Abrechnungsablage.laden(ui.activity, "haus-71").abrechnungen)
+        click("utility_saved_${saved.id}"); waitFor("utility_saved_page"); shows("utility_saved_result", "Guthaben Mieter: 96,22 €"); capture("handy-gespeichert-detail")
+        ui.activityRule.scenario.recreate(); waitFor("utility_saved_page"); back(); waitFor("utility_statement")
+        click("utility_saved_${saved.id}"); waitFor("utility_saved_page"); click("utility_saved_delete")
+        ui.onNodeWithText("Abbrechen").performClick(); ui.waitForIdle(); assertEquals(1, Abrechnungsablage.laden(ui.activity, "haus-71").abrechnungen.size)
+        click("utility_saved_delete"); ui.onNodeWithTag("utility_saved_delete_confirm").performClick(); waitFor("utility_statement")
+        assertTrue(Abrechnungsablage.laden(ui.activity, "haus-71").abrechnungen.isEmpty()); ui.onNodeWithTag("utility_saved").assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun consumptionReplacesTheAreaKeyForHeating() {
+        seed(); open(); click("utility_generate"); waitFor("utility_result"); ui.onNodeWithTag("utility_open_Heizkosten").assertExists()
+        fun dialog() {
+            ui.onNodeWithTag("utility_meter_Heizkosten").performScrollTo().performClick(); ui.mainClock.advanceTimeByFrame()
+            ui.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.setLayout(700, 1500) }; ui.waitForIdle()
+        }
+        dialog(); ui.onNodeWithTag("consumption_total").performTextReplacement("20.000"); ui.onNodeWithTag("consumption_own").performTextReplacement("30.000")
+        ui.onNodeWithTag("consumption_save").performClick(); ui.waitForIdle(); ui.onNodeWithTag("consumption_error").assertExists()
+        ui.onNodeWithTag("consumption_own").performTextReplacement("3.000"); ui.onNodeWithTag("consumption_save").performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("utility_open_Heizkosten").assertDoesNotExist(); shows("utility_meter_Heizkosten", "70 % nach Verbrauch, 3.000 von 20.000 kWh")
+        // −96,22 € plus 685,80 € Anteil an der Hausheizung
+        shows("utility_result", "Nachzahlung Mieter: 589,58 €")
+        dialog(); ui.onNodeWithTag("consumption_remove").performScrollTo().performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("utility_open_Heizkosten").assertExists(); shows("utility_result", "Guthaben Mieter: 96,22 €")
     }
 
     @Test fun confirmedPaymentsAreCountedPerTenant() {

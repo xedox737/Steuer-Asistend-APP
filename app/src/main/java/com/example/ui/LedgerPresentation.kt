@@ -30,7 +30,7 @@ internal data class LedgerTotals(val income: Double, val expense: Double, val co
     val result: Double get() = income - expense
 }
 internal object LedgerPresentation {
-    // Same classification as MonthlyIncomeExpenseChart and DatevExporter.
+    // Same classification as DatevExporter.
     fun isIncome(receipt: Receipt): Boolean = receipt.hauptkategorie == "Miete, Nebenkosten & Kaution" ||
         receipt.hauptkategorie == "Sonstige Einnahmen"
 

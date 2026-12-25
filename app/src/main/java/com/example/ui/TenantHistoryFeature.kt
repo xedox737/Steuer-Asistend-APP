@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.material3.MaterialTheme
 import com.example.util.DateFormatUtils
 
 import android.content.Context
@@ -73,7 +74,9 @@ internal data class TenantPeriod(
     val kaltmiete: Double,
     val nebenkosten: Double,
     val sonstige: Double,
-    val rentChanges: List<RentAmountChange> = emptyList()
+    val rentChanges: List<RentAmountChange> = emptyList(),
+    val telefon: String = "",
+    val email: String = ""
 ) {
     val monatSoll: Double get() = kaltmiete + nebenkosten + sonstige
     val active: Boolean get() = endDate.isBlank()
@@ -122,7 +125,8 @@ internal object TenantHistoryStore {
                         require(CalendarInput.isValidIsoDate(date))
                         RentAmountChange(date, storedAmount(c, "kaltmiete"),
                             storedAmount(c, "nebenkosten"), storedAmount(c, "sonstige"))
-                    }.sortedBy { it.effectiveDate }
+                    }.sortedBy { it.effectiveDate },
+                    telefon = o.optString("telefon"), email = o.optString("email")
                 )
                 require(period.startDate.isBlank() || CalendarInput.isValidIsoDate(period.startDate))
                 require(period.endDate.isBlank() || CalendarInput.isValidIsoDate(period.endDate))
@@ -149,6 +153,8 @@ internal object TenantHistoryStore {
                 put("kaltmiete", p.kaltmiete)
                 put("nebenkosten", p.nebenkosten)
                 put("sonstige", p.sonstige)
+                if (p.telefon.isNotBlank()) put("telefon", p.telefon)
+                if (p.email.isNotBlank()) put("email", p.email)
                 put("rentChanges", JSONArray().apply {
                     p.rentChanges.sortedBy { it.effectiveDate }.forEach { change ->
                         put(JSONObject().apply {
@@ -362,43 +368,43 @@ internal fun TenantHistoryDialog(
         title = { Text("Mieterwechsel · ${unit.name}", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                storeError?.let { Text(it, color = CrimsonRed, modifier = Modifier.testTag("tenant_history_read_error")) }
-                Text("Alte Mietverhältnisse bleiben erhalten. Ein neuer Wechsel beendet den bisherigen Vertrag und legt einen neuen Vertrag an.", fontSize = 10.sp, color = SlateGray)
+                storeError?.let { Text(it, color = Ui2Tone.Danger.colors.content, modifier = Modifier.testTag("tenant_history_read_error")) }
+                Text("Alte Mietverhältnisse bleiben erhalten. Ein neuer Wechsel beendet den bisherigen Vertrag und legt einen neuen Vertrag an.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(
                     onClick = { showChange = true },
                     enabled = storeError == null,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Text(" Mieterwechsel erfassen")
                 }
                 if (periods.isEmpty() && storeError == null) {
-                    Text("Noch keine Mieterhistorie vorhanden.", fontSize = 11.sp, color = SlateGray)
+                    Text("Noch keine Mieterhistorie vorhanden.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(periods.sortedByDescending { it.startDate }, key = { it.id }) { p ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = SoftBackground),
-                                border = BorderStroke(1.dp, BorderColor),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(p.tenantName.ifBlank { "Mieter ohne Namen" }, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DarkNavy)
-                                        Text(TenantChronology.status(p), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (TenantChronology.status(p) == "AKTUELL") EmeraldGreen else SlateGray)
+                                        Text(p.tenantName.ifBlank { "Mieter ohne Namen" }, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(TenantChronology.status(p), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = if (TenantChronology.status(p) == "AKTUELL") Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    Text("${DateFormatUtils.safeFormat(p.startDate).ifBlank { "Start unbekannt" }} bis ${DateFormatUtils.safeFormat(p.endDate).ifBlank { "unbefristet" }}", fontSize = 10.sp, color = SlateGray)
-                                    HorizontalDivider(color = BorderColor)
-                                    Text("Kalt ${NumberFormatter.format(p.kaltmiete)} · NK ${NumberFormatter.format(p.nebenkosten)} · Sonst. ${NumberFormatter.format(p.sonstige)}", fontSize = 9.sp, color = SlateGray)
-                                    Text("Ausgangs-Soll ${NumberFormatter.format(p.monatSoll)}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                                    Text("${DateFormatUtils.safeFormat(p.startDate).ifBlank { "Start unbekannt" }} bis ${DateFormatUtils.safeFormat(p.endDate).ifBlank { "unbefristet" }}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Text("Kalt ${NumberFormatter.format(p.kaltmiete)} · NK ${NumberFormatter.format(p.nebenkosten)} · Sonst. ${NumberFormatter.format(p.sonstige)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Ausgangs-Soll ${NumberFormatter.format(p.monatSoll)}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                     p.rentChanges.sortedBy { it.effectiveDate }.forEach { change ->
                                         Text(
                                             "Mietänderung ab ${DateFormatUtils.safeFormat(change.effectiveDate)}: Kalt ${NumberFormatter.format(change.kaltmiete)} · NK ${NumberFormatter.format(change.nebenkosten)} · Sonst. ${NumberFormatter.format(change.sonstige)}",
-                                            fontSize = 9.sp,
-                                            lineHeight = 12.sp,
-                                            color = AccentBlue
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 }
@@ -474,7 +480,7 @@ private fun TenantChangeDialog(
         text = {
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (current != null) {
-                    item { Text("Bisher: ${current.tenantName}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy) }
+                    item { Text("Bisher: ${current.tenantName}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface) }
                     item { AppDateField(value = oldEnd, onValueChange = { oldEnd = it; chronologyError = null }, label = "Auszug bisheriger Mieter*", isError = chronologyError?.field == TenantChronology.OLD_END, supportingText = { if (chronologyError?.field == TenantChronology.OLD_END) Text(chronologyError!!.message) }, modifier = Modifier.fillMaxWidth().testTag("tenant_change_old_end"), required = true, onValidityChange = { dateFields.update("oldEnd", it) }) }
                 }
                 item { OutlinedTextField(newName, { newName = it }, label = { Text("Neuer Mieter / Mietpartei*") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("tenant_change_name")) }
@@ -482,7 +488,7 @@ private fun TenantChangeDialog(
                 item { OutlinedTextField(cold, { cold = it }, label = { Text("Neue Kaltmiete / Monat €*") }, keyboardOptions = keyboard, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(nk, { nk = it }, label = { Text("Neue NK-Vorauszahlung / Monat €") }, keyboardOptions = keyboard, singleLine = true, modifier = Modifier.fillMaxWidth()) }
                 item { OutlinedTextField(other, { other = it }, label = { Text("Sonstige Mietbestandteile / Monat €") }, keyboardOptions = keyboard, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-                error?.let { item { Text(it, fontSize = 10.sp, color = CrimsonRed, fontWeight = FontWeight.Bold) } }
+                error?.let { item { Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold) } }
             }
         },
         confirmButton = {
@@ -517,7 +523,7 @@ private fun TenantChangeDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
             ) { Text("Wechsel speichern") }
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Abbrechen") } }

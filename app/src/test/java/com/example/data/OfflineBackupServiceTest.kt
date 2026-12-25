@@ -589,6 +589,30 @@ class OfflineBackupServiceTest {
         assertInspectionRejectedWithoutUserWrites(changed)
     }
 
+    @Test fun archiveOfVersion34RestoresTwiceWithEmptyNewFields() = runBlocking {
+        seedPortfolio()
+        val old = changeSnapshot(backup()) { root ->
+            val old = OfflineBackupCompatibility.addedColumns.filter { it.sinceVersion > 34 }.groupBy({ it.table }, { it.name })
+            root.put("databaseVersion", 34)
+            old.forEach { (name, added) ->
+                val table = root.getJSONObject("tables").getJSONObject(name)
+                val columns = table.getJSONArray("columns"); val rows = table.getJSONArray("rows")
+                repeat(added.size) {
+                    columns.remove(columns.length() - 1)
+                    for (row in 0 until rows.length()) rows.getJSONArray(row).let { it.remove(it.length() - 1) }
+                }
+            }
+        }
+        repeat(2) { targetService.inspect(ByteArrayInputStream(old)).use { targetService.restore(it) } }
+        assertEquals(sourceDatabase.propertyDao().getAllProperties().map { it.propertyId to it.heizung }, targetDatabase.propertyDao().getAllProperties().map { it.propertyId to it.heizung })
+        assertEquals(sourceDatabase.loanDao().getAllLoans(), targetDatabase.loanDao().getAllLoans())
+        assertEquals(listOf(link), targetDatabase.bankDao().getAllLinks())
+        assertInspectionRejected(changeSnapshot(backup()) { it.put("databaseVersion", 34) })
+    }
+
+    private suspend fun assertInspectionRejected(bytes: ByteArray) =
+        assertTrue(runCatching { targetService.inspect(ByteArrayInputStream(bytes)).close() }.isFailure)
+
     @Test fun textInAnIntegerCellIsRejectedBeforeSqlCanCoerceIt() = runBlocking {
         seedPortfolio()
         val changed = changeSnapshot(backup()) { root ->

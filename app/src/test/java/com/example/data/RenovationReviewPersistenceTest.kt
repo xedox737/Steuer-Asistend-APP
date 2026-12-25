@@ -63,7 +63,7 @@ class RenovationReviewPersistenceTest {
     @Test fun backupRestoreTwicePreservesAllRelationsIncludingCredit() = runTest {
         populate(); store.saveRelation(relation.copy(receiptInternalId = "credit-r", confirmedNetAmount = 20.0))
         val payload = SupplementalDriveBackup.createPayload(context, db)
-        assertEquals(15, payload.getInt("schemaVersion"))
+        assertEquals(16, payload.getInt("schemaVersion"))
         context.getSharedPreferences(RenovationReviewStore.PREFS, 0).edit().clear().commit()
         repeat(2) { SupplementalDriveBackup.restorePayload(context, db, payload, restoreMode = RestoreMode.MERGE) }
         store.refresh(); assertEquals(1, store.snapshot.value.measures.size); assertEquals(2, store.snapshot.value.relations.size)
@@ -138,7 +138,7 @@ class RenovationReviewPersistenceTest {
         payload.getJSONObject(RenovationReviewStore.PAYLOAD_KEY).getJSONObject("receipt_internal-r").put("value", "{broken")
         assertTrue(runCatching { SupplementalDriveBackup.restorePayload(context, db, payload) }.isFailure)
         store.refresh(); assertEquals(measure.advisorNote, store.snapshot.value.measures.single().advisorNote)
-        val future = JSONObject().put("schemaVersion", 16)
+        val future = JSONObject().put("schemaVersion", SupplementalDriveBackup.SCHEMA_VERSION + 1)
         assertTrue(runCatching { SupplementalDriveBackup.restorePayload(context, db, future) }.isFailure)
     }
     @Test fun damagedLocalJsonRemainsStoredAndIsReported() = runTest {

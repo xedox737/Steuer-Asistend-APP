@@ -87,7 +87,7 @@ class OfflineBackupMetadataWriterTest {
         assertEquals(18, draft.rowCounts.size)
         val json = JSONObject(draft.file.readText())
         assertEquals(2, json.getInt("version"))
-        assertEquals(34, json.getInt("databaseVersion"))
+        assertEquals(35, json.getInt("databaseVersion"))
         assertEquals(receipt.beschreibung, rows(json, "receipts").single().getString("beschreibung"))
         assertEquals(receipt.bruttobetrag, rows(json, "receipts").single().getDouble("bruttobetrag"), 0.0)
         assertEquals(property.name, rows(json, "property_metadata").single().getString("name"))

@@ -142,7 +142,7 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Google-Login (zeitlich begrenzt)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+                    Text("Google-Login (zeitlich begrenzt)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     IconButton(onClick = { showWebViewLogin = false }) {
                         Icon(Icons.Default.Close, contentDescription = "Schließen")
                     }
@@ -383,13 +383,13 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Beleg: ${plan.internalId}")
-                            Text("Bleibt erhalten: ${plan.activeMetadataFileId}", color = EmeraldGreen)
+                            Text("Bleibt erhalten: ${plan.activeMetadataFileId}", color = Ui2Tone.Success.colors.content)
                             Text("Nach Bestätigung werden nur diese verwaisten Dateien gelöscht:")
-                            plan.orphanMetadataFileIds.forEach { Text("• $it", fontSize = 11.sp) }
+                            plan.orphanMetadataFileIds.forEach { Text("• $it", fontSize = 12.sp, lineHeight = 16.sp) }
                             Text(
                                 "Die aktive metadataFileId wird nicht gelöscht.",
                                 fontWeight = FontWeight.Bold,
-                                color = CrimsonRed
+                                color = Ui2Tone.Danger.colors.content
                             )
                         }
                     },
@@ -423,7 +423,7 @@ internal fun GoogleDriveSyncCard(viewModel: ReceiptViewModel, archiveCards: @Com
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Aktive Datei erhalten: ${result.activeMetadataFileId}")
                             Text("Gelöscht: ${result.deletedMetadataFileIds.size}")
-                            result.failures.forEach { Text("• $it", color = CrimsonRed, fontSize = 11.sp) }
+                            result.failures.forEach { Text("• $it", color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) }
                         }
                     },
                     confirmButton = {

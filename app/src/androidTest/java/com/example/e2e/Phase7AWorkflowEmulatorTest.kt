@@ -37,6 +37,8 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
         completeFinancingText()
         capture("p7-object-entry-font-$fontScale")
         action.performClick()
+        // Die Darlehen kommen erst nach dem Öffnen der Seite aus der Datenbank.
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("loan_management_card").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("loan_management_card").assertIsDisplayed()
         capture("p7-financing-font-$fontScale")
         // A divergent global selection must never change the financing of the opened object.
@@ -138,7 +140,7 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
         ui.onNodeWithText("Finanzierung", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
         assertTrue(results.isNotEmpty())
         results.forEach {
-            assertFalse(it.didOverflowWidth); assertFalse(it.didOverflowHeight)
+            assertFalse(textExceedsWidth(it)); assertFalse(it.didOverflowHeight)
             assertFalse(it.multiParagraph.didExceedMaxLines)
             assertEquals("Finanzierung".length, it.getLineEnd(it.lineCount - 1, visibleEnd = true))
         }
@@ -178,13 +180,13 @@ class Phase7AIncomeEmulatorTest : EmulatorTestSupport() {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_${a.propertyId}").performScrollTo().performClick()
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
-        ui.onNodeWithTag("loan_management_card").performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithText("Bestandsdarlehen").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Bestandsdarlehen").performScrollTo().assertIsDisplayed()
-        systemBack(); systemBack(); systemBack()
+        ui.onNode(hasText("Bestandsdarlehen") and hasClickAction()).performScrollTo().assertIsDisplayed()
+        ui.onNodeWithTag("loan_management_card").performScrollTo().assertIsDisplayed()
+        systemBack(); systemBack()
+        ui.onNodeWithTag("properties_overview").assertIsDisplayed()
         ui.onNodeWithTag("property_card_${b.propertyId}").performScrollTo().performClick()
         ui.onNode(hasText("Finanzierung") and hasClickAction()).performScrollTo().performClick()
-        ui.onNodeWithTag("loan_management_card").performClick()
         ui.onNodeWithText("Keine Darlehen vorhanden.").assertIsDisplayed()
         ui.onNodeWithText("Bestandsdarlehen").assertDoesNotExist()
         assertEquals(legacy, runBlocking(Dispatchers.IO) { db.loanDao().getAllLoans().single() })

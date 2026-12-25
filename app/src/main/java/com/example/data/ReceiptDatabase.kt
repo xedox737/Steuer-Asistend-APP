@@ -261,7 +261,19 @@ data class Loan(
     val vermietungsanteilProzent: Double = 100.0,
     val notiz: String = "",
     val aktiv: Boolean = true,
-    val propertyId: String = StableDocumentIdentity.LEGACY_PROPERTY_ID
+    val propertyId: String = StableDocumentIdentity.LEGACY_PROPERTY_ID,
+    // Neue Felder nur am Ende ergänzen, siehe OfflineBackupCompatibility.
+    val darlehensnummer: String = "",
+    val abbuchungskonto: String = "",
+    /** Tag im Monat, 0 = nicht hinterlegt. */
+    val faelligkeitstag: Int = 0,
+    val ersteRate: String = "",
+    val sondertilgungProJahr: Double = 0.0,
+    /** Geleistete Sondertilgung im Jahr [sondertilgungJahr]. */
+    val sondertilgungGeleistet: Double = 0.0,
+    val sondertilgungJahr: Int = 0,
+    val sondertilgungGeplant: Double = 0.0,
+    val sondertilgungGeplantAm: String = ""
 )
 
 @Dao
@@ -307,7 +319,24 @@ data class PropertyMetadata(
     val afaShorterStartDate: String = "",
     val afaShorterReason: String = "",
     val afaShorterDocumentId: String = "",
-    val afaShorterConfirmed: Boolean = false
+    val afaShorterConfirmed: Boolean = false,
+    // Neue Felder nur am Ende ergänzen, siehe OfflineBackupCompatibility.
+    val geschosse: String = "",
+    /** 0 = nicht hinterlegt. */
+    val stellplaetze: Int = 0,
+    val heizung: String = "",
+    val energieausweisBis: String = "",
+    val heizungswartungAm: String = "",
+    val amtsgericht: String = "",
+    val grundbuchblatt: String = "",
+    val flurstueck: String = "",
+    val aktenzeichenFinanzamt: String = "",
+    val grundsteuerProJahr: Double = 0.0,
+    val gebaeudeversicherung: String = "",
+    val versicherungsnummer: String = "",
+    val verwaltung: String = "",
+    val hausmeister: String = "",
+    val notfallHeizung: String = ""
 )
 
 @Dao
@@ -342,7 +371,9 @@ interface PropertyDao {
         val restoredId = existing?.id ?: if (getAllProperties().any { it.id == metadata.id }) {
             nextPropertyId()
         } else metadata.id
-        insertPropertyMetadata(metadata.copy(id = restoredId))
+        // Sicherungen von vor Version 35 kennen diese Angaben nicht; Eingetragenes bleibt dann erhalten.
+        val merged = if (existing != null && !metadata.hasPropertyDetails()) metadata.withPropertyDetails(existing) else metadata
+        insertPropertyMetadata(merged.copy(id = restoredId))
     }
 }
 
@@ -800,7 +831,14 @@ val MIGRATION_33_34 = object : androidx.room.migration.Migration(33, 34) {
     }
 }
 
-@Database(entities = [Receipt::class, PropertyMetadata::class, Loan::class, ReceiptEntity::class, Beleg::class, ExportAuditRun::class, ReceiptDocumentReference::class, LogbookTrip::class, StandardRoute::class, ManagedDocument::class, DocumentSearchFts::class, DocumentMigrationJournal::class, BankAccount::class, BankTransaction::class, BankReceiptLink::class, BankLearningRule::class, BankRuleEvidence::class, BankRentAssignment::class, BankLoanAssignment::class, BankRecurringPattern::class], version = 34, exportSchema = false)
+/** Ergänzt nur leere Spalten für Darlehen und Stammdaten; vorhandene Zeilen bleiben unverändert. */
+val MIGRATION_34_35 = object : androidx.room.migration.Migration(34, 35) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        OfflineBackupCompatibility.addedColumns.filter { it.sinceVersion == 35 }.forEach { db.execSQL(it.migrationSql) }
+    }
+}
+
+@Database(entities = [Receipt::class, PropertyMetadata::class, Loan::class, ReceiptEntity::class, Beleg::class, ExportAuditRun::class, ReceiptDocumentReference::class, LogbookTrip::class, StandardRoute::class, ManagedDocument::class, DocumentSearchFts::class, DocumentMigrationJournal::class, BankAccount::class, BankTransaction::class, BankReceiptLink::class, BankLearningRule::class, BankRuleEvidence::class, BankRentAssignment::class, BankLoanAssignment::class, BankRecurringPattern::class], version = 35, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun receiptDao(): ReceiptDao
     abstract fun propertyDao(): PropertyDao
@@ -844,7 +882,7 @@ abstract class AppDatabase : RoomDatabase() {
                 .openHelperFactory(OfflineBackupCoordinator.shared.sqliteFactory())
                 // Never erase user receipts when a migration is missing. Unsupported legacy
                 // schemas must fail visibly so they can be migrated explicitly.
-                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34)
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)
                 .addCallback(AppDatabaseCallback(scope))
                 .build()
                 INSTANCE = instance

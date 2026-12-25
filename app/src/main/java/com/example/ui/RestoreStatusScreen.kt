@@ -27,7 +27,7 @@ internal fun restoreCounts(counts: Map<String, Long>): String {
 
 @Composable
 internal fun RestoreStatusScreen(failed: Boolean, backdrop: Bitmap? = null, retry: () -> Unit) {
-    Surface(Modifier.fillMaxSize(), color = SoftBackground) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (backdrop != null) Image(backdrop.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
     RestoreStatusDialog(if (failed) RestoreNotice("Vorgang angehalten",
@@ -49,7 +49,7 @@ internal fun RestoreStatusDialog(notice: RestoreNotice?, retry: (() -> Unit)? = 
                 if (running) {
                     Text("Deine Daten werden wiederhergestellt und geprüft.")
                     LinearProgressIndicator(Modifier.fillMaxWidth().testTag("offline_restore_progress"),
-                        color = AccentBlue, trackColor = AccentBlue.copy(alpha = .12f))
+                        color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.primary.copy(alpha = .12f))
                     Text("Bitte lass die App geöffnet.")
                 } else Text(requireNotNull(notice).message)
             }

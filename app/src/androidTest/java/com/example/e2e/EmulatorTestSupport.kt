@@ -290,6 +290,13 @@ abstract class EmulatorTestSupport {
         return model.properties.value.single { it.propertyId == id }
     }
 
+    /**
+     * Breiter als sein Feld ist ein Text nur, wenn eine gesetzte Zeile hinausragt. `didOverflowWidth` vergleicht
+     * dagegen mit der größtmöglichen Absatzbreite und meldet jeden Text, der nur so breit wie sein Inhalt ist.
+     */
+    protected fun textExceedsWidth(layout: androidx.compose.ui.text.TextLayoutResult): Boolean =
+        (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1f }
+
     protected fun openUnits(propertyId: String) {
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_$propertyId").performScrollTo().performClick()

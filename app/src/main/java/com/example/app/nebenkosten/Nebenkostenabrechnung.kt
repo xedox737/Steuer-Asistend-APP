@@ -12,6 +12,9 @@ enum class Umlage { JA, PRUEFEN, NEIN }
 /** Bestätigter Betriebskostenbeleg des Objekts; ohne [unitId] gilt er für das ganze Haus. */
 data class Kostenbeleg(val belegId: Int, val unterkategorie: String, val betrag: Double, val unitId: String? = null)
 
+/** Verbrauch laut Ablesung; [mieter] fehlt, solange nur der Wert des Hauses bekannt ist. [prozent] der Kosten gehen nach Verbrauch, der Rest nach Fläche. */
+data class Verbrauchsangabe(val gesamt: Double, val mieter: Double?, val prozent: Int, val einheit: String = "")
+
 data class Abrechnungsdaten(
     val jahr: Int,
     val objekt: String,
@@ -28,12 +31,13 @@ data class Abrechnungsdaten(
     val vorauszahlungenTatsaechlich: Boolean,
     val belege: List<Kostenbeleg>,
     /** Kostenarten mit [Umlage.PRUEFEN], die der Nutzer nach Prüfung einbezieht. */
-    val einbezogen: Set<String> = emptySet()
+    val einbezogen: Set<String> = emptySet(),
+    /** Verbrauch je Kostenart des Hauses, bei Mieterwechsel laut Zwischenablesung nur für die eigene Mietzeit. */
+    val verbrauch: Map<String, Verbrauchsangabe> = emptyMap()
 )
 
-data class Kostenposition(val name: String, val direkt: Boolean, val gesamtCent: Long, val anteilCent: Long, val belegIds: List<Int>) {
-    val schluessel: String get() = if (direkt) "nur diese Wohnung" else "nach Fläche"
-}
+data class Kostenposition(val name: String, val direkt: Boolean, val gesamtCent: Long, val anteilCent: Long, val belegIds: List<Int>,
+    val schluessel: String = if (direkt) "nur diese Wohnung" else "nach Fläche")
 
 data class OffeneKostenart(val name: String, val gesamtCent: Long, val umlage: Umlage, val grund: String, val einbezogen: Boolean)
 
@@ -56,10 +60,12 @@ data class Abrechnung(
 
 /**
  * Betriebskostenabrechnung für ein Mietverhältnis und ein Kalenderjahr, vollständig auf dem Gerät gerechnet.
- * Kosten des Hauses nach Wohnfläche, Kosten einer Wohnung direkt, beides zeitanteilig nach Miettagen.
+ * Kosten des Hauses nach Wohnfläche oder nach eingetragenem Verbrauch, Kosten einer Wohnung direkt.
+ * Fläche und direkte Kosten zählen zeitanteilig nach Miettagen, der abgelesene Verbrauch gilt schon für die Mietzeit.
  */
 object Nebenkostenabrechnung {
-    private const val HEIZUNG = "Für das ganze Haus gebucht. Heizung und Warmwasser müssen meist nach Verbrauch abgerechnet werden (Heizkostenverordnung)."
+    private const val HEIZUNG = "Für das ganze Haus gebucht. Heizung und Warmwasser müssen meist nach Verbrauch abgerechnet werden (Heizkostenverordnung). " +
+        "Ohne Verbrauchswerte darf der Mieter seinen Anteil meist um 15 % kürzen."
     private val nichtUmlagefaehig = mapOf(
         "Hausverwaltungskosten" to "Verwaltungskosten trägt der Vermieter.",
         "Einmalige Ungezieferbekämpfung" to "Einmalige Kosten sind keine laufenden Betriebskosten.",
@@ -83,6 +89,28 @@ object Nebenkostenabrechnung {
         "Legionellenuntersuchung", "Müllbeseitigung", "Regelmäßige Ungezieferbekämpfung", "Reinigungskosten",
         "Sach- und Haftpflichtversicherung", "Schornsteinreinigung", "Straßenreinigung", "Thermenwartung", "Winterdienst") + nachVerbrauch
 
+    /** Für diese Kosten des Hauses lässt sich ein Verbrauch eintragen. */
+    val verbrauchsarten: Set<String> = nachVerbrauch + setOf("Frischwasser", "Abwasser")
+
+    fun istHeizkosten(art: String): Boolean = art in nachVerbrauch
+
+    /** Üblicher Vorschlag: Heizung und Warmwasser 70 %, Wasser vollständig nach Verbrauch. */
+    fun ueblicherAnteil(art: String): Int = if (istHeizkosten(art)) 70 else 100
+
+    fun verbrauchFehler(art: String, angabe: Verbrauchsangabe): String? = when {
+        art !in verbrauchsarten -> "Für diese Kostenart gibt es keine Verteilung nach Verbrauch."
+        !angabe.gesamt.isFinite() || angabe.gesamt <= 0.0 -> "Bitte den Gesamtverbrauch des Hauses eintragen."
+        angabe.mieter == null || !angabe.mieter.isFinite() || angabe.mieter < 0.0 -> "Bitte den Verbrauch des Mieters eintragen."
+        angabe.mieter > angabe.gesamt -> "Der Verbrauch des Mieters ist höher als der des Hauses."
+        istHeizkosten(art) && angabe.prozent !in 50..100 -> "Bei Heizung und Warmwasser müssen mindestens 50 % nach Verbrauch verteilt werden."
+        angabe.prozent !in 1..100 -> "Bitte einen Anteil von 1 bis 100 % eintragen."
+        else -> null
+    }
+
+    /** Hinweis zu einem zulässigen, aber nur ausnahmsweise möglichen Anteil. */
+    fun verbrauchHinweis(art: String, prozent: Int): String? = if (istHeizkosten(art) && prozent in 71..100)
+        "Mehr als 70 % sind bei Heizung und Warmwasser nur zulässig, wenn es mit den Mietern vereinbart ist." else null
+
     fun umlage(unterkategorie: String, direkt: Boolean): Pair<Umlage, String> {
         nichtUmlagefaehig[unterkategorie]?.let { return Umlage.NEIN to it }
         zuPruefen[unterkategorie]?.let { return Umlage.PRUEFEN to it }
@@ -95,9 +123,12 @@ object Nebenkostenabrechnung {
         !daten.flaeche.isFinite() || daten.flaeche <= 0.0 -> "Für ${daten.einheit} fehlt die Wohnfläche."
         !daten.gesamtflaeche.isFinite() || daten.gesamtflaeche < daten.flaeche -> "Die Gesamtfläche des Hauses ist kleiner als die Wohnung."
         !daten.vorauszahlungen.isFinite() || daten.belege.any { !it.betrag.isFinite() } -> "Ein gespeicherter Betrag ist ungültig."
+        verbrauch(daten).any { (art, angabe) -> verbrauchFehler(art, angabe) != null } -> "Ein gespeicherter Verbrauchswert ist ungültig."
         zeitraum(daten) == null -> "In diesem Jahr bestand kein Mietverhältnis."
         else -> null
     }
+
+    private fun verbrauch(daten: Abrechnungsdaten) = daten.verbrauch.filterValues { it.mieter != null }
 
     private fun zeitraum(daten: Abrechnungsdaten): Pair<LocalDate, LocalDate>? {
         val von = maxOf(LocalDate.of(daten.jahr, 1, 1), daten.mietbeginn ?: LocalDate.MIN)
@@ -111,31 +142,41 @@ object Nebenkostenabrechnung {
         val tage = ChronoUnit.DAYS.between(von, bis).toInt() + 1
         val jahrestage = LocalDate.of(daten.jahr, 1, 1).lengthOfYear()
         val offen = mutableListOf<OffeneKostenart>()
+        val verbrauch = verbrauch(daten)
         // Belege anderer Wohnungen gehören nie in diese Abrechnung.
         val positionen = daten.belege.filter { it.unitId == null || it.unitId == daten.unitId }
             .groupBy { it.unterkategorie to (it.unitId != null) }.toSortedMap(compareBy({ it.first }, { it.second }))
             .mapNotNull { (art, belege) ->
                 val (name, direkt) = art
                 val gesamt = belege.sumOf { cent(it.betrag) }
-                val (umlage, grund) = umlage(name, direkt)
+                val angabe = verbrauch[name].takeUnless { direkt }
+                // Mit Verbrauchswerten ist die Frage nach dem Verteilerschlüssel beantwortet.
+                val (umlage, grund) = if (angabe != null) Umlage.JA to "" else umlage(name, direkt)
                 val einbezogen = umlage == Umlage.PRUEFEN && name in daten.einbezogen
                 if (umlage != Umlage.JA) offen += OffeneKostenart(name, gesamt, umlage, grund, einbezogen)
                 if (umlage == Umlage.JA || einbezogen) {
                     val flaechenanteil = if (direkt) 1.0 else daten.flaeche / daten.gesamtflaeche
-                    Kostenposition(name, direkt, gesamt, (gesamt * flaechenanteil * tage / jahrestage).roundToLong(), belege.map { it.belegId })
+                    val nachFlaeche = gesamt * flaechenanteil * tage / jahrestage
+                    val ids = belege.map { it.belegId }
+                    if (angabe == null) Kostenposition(name, direkt, gesamt, nachFlaeche.roundToLong(), ids)
+                    else (angabe.prozent / 100.0).let { p ->
+                        Kostenposition(name, false, gesamt, (gesamt * p * angabe.mieter!! / angabe.gesamt + nachFlaeche * (1 - p)).roundToLong(), ids, schluessel(angabe))
+                    }
                 } else null
             }
         return Abrechnung(daten, von, bis, tage, jahrestage, positionen, offen, cent(daten.vorauszahlungen))
     }
 
+    private fun schluessel(angabe: Verbrauchsangabe): String {
+        val einheit = angabe.einheit.trim().let { if (it.isEmpty()) "" else " $it" }
+        return "${angabe.prozent} % nach Verbrauch, ${zahl(angabe.mieter!!)} von ${zahl(angabe.gesamt)}$einheit" +
+            if (angabe.prozent < 100) ", ${100 - angabe.prozent} % nach Fläche" else ""
+    }
+
     /** Spätester Zugang beim Mieter: zwölf Monate nach Ende des Abrechnungsjahres. */
     fun frist(jahr: Int): LocalDate = LocalDate.of(jahr + 1, 12, 31)
 
-    fun ergebnis(abrechnung: Abrechnung): String = when {
-        abrechnung.saldoCent > 0 -> "Nachzahlung Mieter: ${euro(abrechnung.saldoCent)}"
-        abrechnung.saldoCent < 0 -> "Guthaben Mieter: ${euro(-abrechnung.saldoCent)}"
-        else -> "Ausgeglichen: ${euro(0)}"
-    }
+    fun ergebnis(abrechnung: Abrechnung): String = ergebnis(abrechnung.saldoCent)
 
     /** Anschreiben mit den vier Pflichtangaben: Gesamtkosten, Schlüssel, Anteil und Abzug der Vorauszahlungen. */
     fun anschreiben(abrechnung: Abrechnung): String = buildString {
@@ -148,7 +189,7 @@ object Nebenkostenabrechnung {
         appendLine("Guten Tag${if (daten.mieter.isBlank()) "" else " ${daten.mieter}"},")
         appendLine()
         appendLine("anbei erhalten Sie die Betriebskostenabrechnung für ${daten.jahr}.")
-        if (abrechnung.positionen.any { !it.direkt }) appendLine(
+        if (abrechnung.positionen.any { "nach Fläche" in it.schluessel }) appendLine(
             "Verteilerschlüssel „nach Fläche“: ${zahl(daten.flaeche)} m² Ihrer Wohnung von ${zahl(daten.gesamtflaeche)} m² insgesamt" +
                 if (abrechnung.ganzesJahr) "." else ", zeitanteilig nach Miettagen.")
         appendLine()
@@ -168,6 +209,12 @@ object Nebenkostenabrechnung {
         appendLine("Die Belege können Sie nach Absprache einsehen.")
         appendLine()
         append("Mit freundlichen Grüßen")
+    }
+
+    fun ergebnis(saldoCent: Long): String = when {
+        saldoCent > 0 -> "Nachzahlung Mieter: ${euro(saldoCent)}"
+        saldoCent < 0 -> "Guthaben Mieter: ${euro(-saldoCent)}"
+        else -> "Ausgeglichen: ${euro(0)}"
     }
 
     private fun cent(betrag: Double): Long = (betrag * 100.0).roundToLong()

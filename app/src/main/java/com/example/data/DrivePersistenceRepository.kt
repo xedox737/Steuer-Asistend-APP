@@ -303,6 +303,7 @@ class DrivePersistenceRepository(
             put("afaShorterReason", afaShorterReason)
             put("afaShorterDocumentId", afaShorterDocumentId)
             put("afaShorterConfirmed", afaShorterConfirmed)
+            putPropertyDetails(this@toJson)
         }.toString(4)
     }
 
@@ -331,7 +332,7 @@ class DrivePersistenceRepository(
             afaShorterReason = json.optString("afaShorterReason", ""),
             afaShorterDocumentId = json.optString("afaShorterDocumentId", ""),
             afaShorterConfirmed = json.optBoolean("afaShorterConfirmed", false)
-        ).also(::validateBackupProperty)
+        ).withPropertyDetails(json).also(::validateBackupProperty)
     }
 
     fun List<WohneinheitStatus>.toJson(): String {

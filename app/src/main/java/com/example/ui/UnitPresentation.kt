@@ -117,7 +117,11 @@ internal data class UnitProfile(
     val start: String,
     val duration: String,
     val term: String,
-    val lastRentChange: String
+    val lastRentChange: String,
+    /** Laufendes Mietverhältnis, zu dem der Kontakt gespeichert wird; null ohne eigenen Eintrag im Verlauf. */
+    val leaseId: Long? = null,
+    val phone: String = "",
+    val email: String = ""
 ) {
     val totalRent: Double get() = coldRent + utilities + other
 }
@@ -152,7 +156,8 @@ internal fun unitFacts(
             active?.endDate.isNullOrBlank() -> "unbefristet"
             else -> "bis ${DateFormatUtils.safeFormat(active!!.endDate)}"
         },
-        lastChange?.let { "ab ${DateFormatUtils.safeFormat(it)}" } ?: "keine erfasst"
+        lastChange?.let { "ab ${DateFormatUtils.safeFormat(it)}" } ?: "keine erfasst",
+        active?.id?.takeIf { rented }, active?.telefon.orEmpty().takeIf { rented }.orEmpty(), active?.email.orEmpty().takeIf { rented }.orEmpty()
     )
 }
 

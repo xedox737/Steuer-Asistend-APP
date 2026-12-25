@@ -30,7 +30,7 @@ class Phase8BBackupHistoryTest {
             audits.forEach { db.exportAuditDao().insertRun(it) }
             val before = LedgerPaymentPresentation.lastRentalPayment("p8b", "unit", emptyList(), listOf(assignment), emptyList(), listOf(tx))
             val payload = SupplementalDriveBackup.createPayload(context, db)
-            assertEquals(15, payload.getInt("schemaVersion"))
+            assertEquals(16, payload.getInt("schemaVersion"))
             db.clearAllTables()
             context.getSharedPreferences("tenant_history_prefs", 0).edit().clear().commit()
             repeat(2) { SupplementalDriveBackup.restorePayload(context, db, payload) }

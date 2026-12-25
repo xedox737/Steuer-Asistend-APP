@@ -80,7 +80,7 @@ internal fun InitialRentBatchDialog(property: PropertyMetadata, units: List<Wohn
                             val unit = units.first { PropertyUnitScopedData.stableUnitId(property.propertyId, it) == row.unitId }
                             val enabled = row.unitId in eligibleIds && !saving
                             Surface(Modifier.fillMaxWidth().testTag("rent_batch_unit_${row.unitId}"),
-                                shape = Ui2.shape, border = BorderStroke(0.5.dp, BorderColor)) {
+                                shape = Ui2.shape, border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -102,14 +102,14 @@ internal fun InitialRentBatchDialog(property: PropertyMetadata, units: List<Wohn
                                         }
                                     }
                                     if (preview) Text("${row.status} · ${row.tenant.ifBlank { "leer" }} · ${DateFormatUtils.safeFormat(row.start).ifBlank { "—" }} · Kalt ${row.cold} € · NK ${row.utilities} € · Sonstiges ${row.other} €")
-                                    else if (!enabled) Text("Vorhandene Mietdaten: Änderungen über Mietverlauf / Mieterwechsel.", color = SlateGray)
+                                    else if (!enabled) Text("Vorhandene Mietdaten: Änderungen über Mietverlauf / Mieterwechsel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     else InitialRentBatchFields(row, enabled, tableLayout, dateFields) { change(it) }
-                                    errors[row.unitId]?.let { Text(it, color = CrimsonRed) }
+                                    errors[row.unitId]?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
                                 }
                             }
                         }
                     }
-                    errors["save"]?.let { Text(it, color = CrimsonRed) }
+                    errors["save"]?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
                 }
             }
         }, confirmButton = {

@@ -23,11 +23,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ImmoPalette
 
 /**
  * Gemeinsamer Kopfbereich aller Seiten nach Vorlage: Logo, Name und Untertitel ohne eigene Fläche.
- * Feste helle Farben, solange die meisten Seiten darunter noch fest hell sind (wie die Navigation).
+ * Farben folgen dem hellen oder dunklen Design.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,22 +41,22 @@ internal fun AppHeader(tablet: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(Modifier.size(Ui2.iconTileSize), shape = Ui2.iconShape, color = ImmoPalette.BlueContainer) {
+                Surface(Modifier.size(Ui2.iconTileSize), shape = Ui2.iconShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Home, null, Modifier.size(22.dp), tint = ImmoPalette.OnBlueContainer)
+                        Icon(Icons.Outlined.Home, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("ImmoPilot", style = MaterialTheme.typography.titleLarge, fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold, color = ImmoPalette.Ink)
+                        fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                     Text("Immobilien. Finanzen. Steuern.", style = MaterialTheme.typography.bodySmall,
-                        color = ImmoPalette.InkMuted)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = ImmoPalette.Background,
-            scrolledContainerColor = ImmoPalette.Background
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background
         )
     )
 }

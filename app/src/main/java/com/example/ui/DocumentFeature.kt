@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.material3.MaterialTheme
 import com.example.util.DateFormatUtils
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -232,7 +233,7 @@ fun DocumentManagementScreen(
                             })
                         }
                     }
-                    Text("Wähle, ob das Dokument zum Gesamtobjekt oder zu einer Wohnung gehört.", fontSize = 12.sp, color = SlateGray)
+                    Text("Wähle, ob das Dokument zum Gesamtobjekt oder zu einer Wohnung gehört.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = { importUnitMenuOpen = true }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) {
                         Text(if (importUnitId.isBlank()) "Gesamtobjekt" else importUnits.firstOrNull { PropertyUnitScopedData.stableUnitId(importPropertyId, it) == importUnitId }?.label ?: "Wohneinheit")
                     }
@@ -308,8 +309,8 @@ internal fun DocumentDetailDialog(document: ManagedDocument, viewModel: ReceiptV
                 DetailRow("Speicherort", if (document.driveFolderId.isNullOrBlank()) "Nur lokal" else "Google Drive")
                 DetailRow("OCR", document.ocrStatus); DetailRow("KI-Analyse", document.aiAnalysisStatus)
                 DetailRow("Confidence", "${(document.aiConfidence * 100).toInt()} %"); DetailRow("Prüfstatus", document.reviewStatus)
-                if (document.extractedFieldsJson.isNotBlank()) { HorizontalDivider(); Text("Extrahierte Daten", fontWeight = FontWeight.Bold); Text(DateFormatUtils.displayText(document.extractedFieldsJson), fontSize = 10.sp) }
-                if (document.ocrText.isNotBlank()) { HorizontalDivider(); Text("Erkannter Text", fontWeight = FontWeight.Bold); Text(document.ocrText.take(4000), fontSize = 10.sp) }
+                if (document.extractedFieldsJson.isNotBlank()) { HorizontalDivider(); Text("Extrahierte Daten", fontWeight = FontWeight.Bold); Text(DateFormatUtils.displayText(document.extractedFieldsJson), fontSize = 12.sp, lineHeight = 16.sp) }
+                if (document.ocrText.isNotBlank()) { HorizontalDivider(); Text("Erkannter Text", fontWeight = FontWeight.Bold); Text(document.ocrText.take(4000), fontSize = 12.sp, lineHeight = 16.sp) }
                 OutlinedButton(onClick = { viewModel.runDocumentOcr(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("OCR erneut ausführen") }
                 Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
                 OutlinedButton(onClick = {
@@ -382,8 +383,8 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
         title = { Text("Erkannte Daten prüfen") },
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                reviewState.messages[document.documentId]?.let { Text(it, color = SlateGray, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().testTag("document_review_message")) }
-                Text("KI-Vorschlag ${(result.confidence * 100).toInt()} %. Nichts wird ohne Auswahl übernommen.", fontSize = 11.sp, color = SlateGray)
+                reviewState.messages[document.documentId]?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.fillMaxWidth().testTag("document_review_message")) }
+                Text("KI-Vorschlag ${(result.confidence * 100).toInt()} %. Nichts wird ohne Auswahl übernommen.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Dokumenttyp: ${typeLabel(selectedType)}") }
                 DropdownMenu(typeMenu, { typeMenu = false }) { ManagedDocumentType.entries.forEach { type -> DropdownMenuItem({ Text(typeLabel(type)) }, { selectedType = type; typeMenu = false }) } }
                 AppDateField(value = selectedDate, onValueChange = { selectedDate = it }, label = "Dokumentdatum", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("selectedDate", it) })
@@ -398,14 +399,14 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
                     }
                 }
                 proposals.forEachIndexed { index, proposal ->
-                    Card(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, BorderColor), shape = Ui2.shape) {
+                    Card(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape = Ui2.shape) {
                         Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
                             if (!proposal.confidence.isFinite() || proposal.confidence < 0.8) {
-                                Text("Bitte besonders prüfen: unsicherer Vorschlag", color = CrimsonRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text("Bitte besonders prüfen: unsicherer Vorschlag", color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
                             }
-                            Text(proposal.label, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text("Erkannt: ${com.example.util.DateFormatUtils.displayText(proposal.detectedValue)} • ${(proposal.confidence * 100).toInt()} %${proposal.sourcePage.takeIf(String::isNotBlank)?.let { " • $it" }.orEmpty()}", fontSize = 10.sp)
-                            if (proposal.currentValue.isNotBlank()) Text("Aktuell: ${com.example.util.DateFormatUtils.displayText(proposal.currentValue)}", fontSize = 10.sp, color = SlateGray)
+                            Text(proposal.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
+                            Text("Erkannt: ${com.example.util.DateFormatUtils.displayText(proposal.detectedValue)} • ${(proposal.confidence * 100).toInt()} %${proposal.sourcePage.takeIf(String::isNotBlank)?.let { " • $it" }.orEmpty()}", fontSize = 12.sp, lineHeight = 16.sp)
+                            if (proposal.currentValue.isNotBlank()) Text("Aktuell: ${com.example.util.DateFormatUtils.displayText(proposal.currentValue)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (proposal.key in setOf("kaufvertragsdatum", "nutzen_lasten", "vertragsbeginn", "vertragsende")) {
                                 AppDateField(proposal.editedValue ?: proposal.detectedValue,
                                     { value -> proposals = proposals.toMutableList().also { it[index] = proposal.copy(editedValue = value) } },
@@ -414,7 +415,7 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
                             } else OutlinedTextField(proposal.editedValue ?: proposal.detectedValue, { value -> proposals = proposals.toMutableList().also { it[index] = proposal.copy(editedValue = value) } }, label = { Text("Geprüfter Wert") }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(proposal.decision == DocumentFieldDecision.UEBERNEHMEN, { checked -> proposals = proposals.toMutableList().also { it[index] = proposal.copy(decision = if (checked) DocumentFieldDecision.UEBERNEHMEN else DocumentFieldDecision.AUSSTEHEND) } })
-                                Text("Übernehmen", fontSize = 11.sp)
+                                Text("Übernehmen", fontSize = 12.sp, lineHeight = 16.sp)
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { proposals = proposals.toMutableList().also { it[index] = proposal.copy(decision = DocumentFieldDecision.IGNORIEREN) } }) { Text("Ignorieren") }
                             }

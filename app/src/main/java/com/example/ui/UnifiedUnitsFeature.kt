@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.app.mietverhaeltnis.Mieterkontakt
 import com.example.data.ManagedDocument
 import com.example.data.PropertyMetadata
 import com.example.data.Receipt
@@ -176,6 +177,7 @@ private fun UnifiedUnitDetailScreen(
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
     var editUnit by remember { mutableStateOf(false) }
     var editRentalDetails by remember { mutableStateOf(false) }
+    var editContact by rememberSaveable { mutableStateOf(false) }
     var showStatusDialog by remember { mutableStateOf(false) }
     var detailsVersion by remember { mutableIntStateOf(0) }
 
@@ -347,6 +349,20 @@ private fun UnifiedUnitDetailScreen(
         )
     }
 
+    val leaseId = facts.leaseId
+    if (editContact && leaseId != null) {
+        UnitContactDialog(facts.tenant, facts.phone, facts.email, onDismiss = { editContact = false }) { phone, email ->
+            Mieterkontakt.speichern(context, property.propertyId, unitId, unit.name, leaseId, phone, email).also { problem ->
+                if (problem == null) { detailsVersion++; editContact = false; viewModel.syncAllToDriveAutomatically() }
+            }
+        }
+    }
+    fun openContact(action: String, address: String) {
+        runCatching { context.startActivity(android.content.Intent(action, android.net.Uri.parse(address))) }.onFailure {
+            android.widget.Toast.makeText(context, "Dafür ist keine passende App installiert.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     UnitDetailScreen(
         propertyName = property.name,
         facts = facts,
@@ -359,6 +375,9 @@ private fun UnifiedUnitDetailScreen(
             onBack = onBack,
             onEditUnit = { editUnit = true },
             onEditRental = { editRentalDetails = true },
+            onEditContact = { editContact = true },
+            onCall = { openContact(android.content.Intent.ACTION_DIAL, "tel:" + android.net.Uri.encode(facts.phone)) },
+            onMail = { openContact(android.content.Intent.ACTION_SENDTO, "mailto:" + android.net.Uri.encode(facts.email, "@")) },
             onTenantChange = { showHistory = true },
             onStatus = { showStatusDialog = true },
             onMonthlyCheck = { showMonthCheck = true },

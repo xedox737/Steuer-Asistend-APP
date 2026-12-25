@@ -36,7 +36,7 @@ Bestehende Buchungsliste nicht unbeauftragt ändern. Bei Miet-Ist Bankzuordnung,
 - Neue Immobilie: Seite `ui/PropertyCreationScreen.kt`, Entwurf, Prüfung und Anlegen `app/immobilien/ImmobilieAnlegen.kt`
 - `ui/PropertyUnitScopedData.kt`
 - `ui/RentIncomeFeature.kt`, `ui/RentOverviewPresentation.kt`
-- `ui/TenantHistoryFeature.kt`
+- `ui/TenantHistoryFeature.kt`; Telefon und E-Mail der Mieter `app/mietverhaeltnis/Mieterkontakt.kt`
 
 Stabile IDs sind die Identität; Namen oder Listenpositionen nicht als Ersatz verwenden.
 
@@ -108,8 +108,8 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | LOGBOOK | `LogbookScreen`; Fahrten und Standardrouten in `LogbookManagement.kt`, Vorschläge in `app/fahrtenbuch/Fahrtvorschlaege.kt` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen`; Prüfprotokoll in `DatevAuditHistory.kt` | DatevExportScreen.kt |
 
-Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt`, Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Nebenkostenabrechnung `UtilityStatementScreen.kt` (Berechnung und Anschreiben in `app/nebenkosten/Nebenkostenabrechnung.kt`), Wiederherstellungsstatus `RestoreStatusScreen.kt`.
+Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`, Sondertilgung in `app/darlehen/Sondertilgung.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt` (weitere Angaben: Formular `PropertyDetailsEditScreen.kt`, Felder und Prüfung `app/objekt/Objektangaben.kt`), Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Nebenkostenabrechnung `UtilityStatementScreen.kt` (Berechnung, Verbrauch und Anschreiben in `app/nebenkosten/Nebenkostenabrechnung.kt`, gespeicherte Abrechnungen in `app/nebenkosten/Abrechnungsablage.kt`), Wiederherstellungsstatus `RestoreStatusScreen.kt`.
 
-Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog`/`KiLearnedRulesDialog`, Drive-Dialoge `DriveRestore*Dialog`.
+Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog` (gelernte Händler-Regeln: `LearnedKnowledgeScreen.kt`), Drive-Dialoge `DriveRestore*Dialog`.
 
 `ReceiptViewModel.kt` (ab `class ReceiptViewModel`) bündelt Zustand und Aktionen aller Bereiche; gezielt nach dem Funktionsnamen suchen.

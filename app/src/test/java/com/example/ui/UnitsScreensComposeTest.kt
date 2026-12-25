@@ -104,6 +104,20 @@ class UnitsScreensComposeTest {
     private fun within(tag: String, text: String) = hasText(text) and hasAnyAncestor(hasTestTag(tag))
     private fun capture(name: String) = onView(isRoot()).captureRoboImage("build/reports/units/$name.png")
 
+    @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun tenantContactIsStoredWithTheLeaseAndOpensPhoneAndMail() {
+        open(); list("unit_card_u-1"); ui.onNodeWithTag("unit_card_u-1").performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("unit_call").assertDoesNotExist()
+        detail("unit_edit_contact"); ui.onNodeWithTag("unit_edit_contact").performScrollTo().performClick(); settleDialog()
+        ui.onNodeWithTag("contact_phone").performTextReplacement("0731 / 123"); ui.onNodeWithTag("contact_email").performTextReplacement("falsch")
+        ui.onNodeWithTag("contact_save").performClick(); ui.waitForIdle(); assertEquals("", TenantHistoryStore.load(ui.activity, "p-units", "u-1", "WE01").last().telefon)
+        ui.onNodeWithTag("contact_email").performTextReplacement("muster@example.org"); ui.onNodeWithTag("contact_save").performClick(); ui.waitForIdle()
+        assertEquals(listOf(leases.getValue("u-1")[0], leases.getValue("u-1")[1].copy(telefon = "0731 / 123", email = "muster@example.org")),
+            TenantHistoryStore.load(ui.activity, "p-units", "u-1", "WE01"))
+        val shadow = org.robolectric.Shadows.shadowOf(ui.activity)
+        detail("unit_call"); ui.onNodeWithTag("unit_call").performClick(); assertEquals("tel:0731%20%2F%20123", shadow.nextStartedActivity.data.toString())
+        ui.onNodeWithTag("unit_mail").performClick(); assertEquals("mailto:muster@example.org", shadow.nextStartedActivity.data.toString())
+    }
+
     @Test fun overviewShowsPaymentsFiltersAndPastMonths() {
         open(); capture("handy-uebersicht")
         ui.onNodeWithText("Mehrfamilienhaus A · 3 Einheiten, 2 vermietet").assertIsDisplayed()
@@ -213,7 +227,7 @@ class UnitsScreensComposeTest {
         val payment = UnitPaymentInfo(current, 14_600.0, 1_100.0, 13_500.0, UnitPaymentState.OPEN, null, null,
             (5 downTo 0).map { UnitMonthState(current.minusMonths(it.toLong()), if (it == 0) UnitPaymentState.OPEN else UnitPaymentState.PAID) })
         show { UnitDetailScreen("Mehrfamilienhaus A", profile, payment, emptyList(), emptyList(), emptyList(), null,
-            UnitDetailActions({}, {}, {}, {}, {}, {}, {})) }
+            UnitDetailActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})) }
         capture("$name-einheit")
         detail("unit_payment_status"); capture("$name-zahlungen")
         complete("14.600,00 €", "unit_rent"); complete("13.500,00 €", "unit_payment_status")

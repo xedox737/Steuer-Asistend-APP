@@ -147,8 +147,7 @@ class Phase6AConsistencyEmulatorTest : EmulatorTestSupport() {
         ui.waitUntil(10_000) { ui.onAllNodes(hasText("MW Testhandwerk")).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("MW Testhandwerk"))
         ui.onNodeWithText("MW Testhandwerk").performClick()
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Privat aufheben"))
-        ui.onNodeWithText("Privat aufheben").performClick()
+        ui.onNodeWithText("Privat aufheben").performScrollTo().performClick()
         ui.waitUntil(10_000) { model.bankTransactions.value.single().classification == BankTransactionClassification.NORMAL }
         systemBack(); clickMore("Einnahmen & Ausgaben")
         metric("Ausgaben", "119,00 €"); metric("Buchungen", "1")

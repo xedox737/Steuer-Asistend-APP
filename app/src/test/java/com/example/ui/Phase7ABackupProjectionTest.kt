@@ -28,7 +28,7 @@ class Phase7ABackupProjectionTest {
             transactions.forEach { database.bankDao().upsertTransaction(it) }
             val before = LedgerPaymentPresentation.entries(emptyList(), emptyList(), emptyList(), transactions)
             val payload = SupplementalDriveBackup.createPayload(context, database)
-            assertEquals(15, payload.getInt("schemaVersion"))
+            assertEquals(16, payload.getInt("schemaVersion"))
             database.clearAllTables()
             repeat(2) { SupplementalDriveBackup.restorePayload(context, database, payload) }
             assertEquals(loans, database.loanDao().getAllLoans())
