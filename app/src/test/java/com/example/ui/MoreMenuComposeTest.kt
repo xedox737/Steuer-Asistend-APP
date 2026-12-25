@@ -140,7 +140,7 @@ class MoreMenuComposeTest {
 
     private fun internalPages(back: Boolean) {
         openMore()
-        listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & 15%-Prüfung",
+        listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & Prüfung",
             "Gelernte Regeln" to "Gelerntes KI-Wissen", "Backup & Cloud" to "Datensicherung").forEach { (title, content) ->
             val groupIndex = groups.values.indexOfFirst { title in it }
             menu().performScrollToIndex(groupIndex)

@@ -43,8 +43,8 @@ class AppDateDisplayEmulatorTest : EmulatorTestSupport() {
         capture("date-tenancy-display")
 
         openProperty(property.propertyId)
-        ui.onNode(hasText("Notizen & Aufgaben") and hasClickAction()).performScrollTo().performClick()
-        ui.onNodeWithText("Sonstiges · fällig 11.10.2026").performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("Aufgaben & Fristen") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("11.10.2026", substring = true) and hasClickAction()).performScrollTo().assertIsDisplayed()
         noVisibleIsoDate()
         capture("date-task-display")
 

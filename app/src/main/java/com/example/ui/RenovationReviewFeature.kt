@@ -9,8 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,8 +50,8 @@ internal fun ReceiptObjectContextPicker(properties: List<PropertyMetadata>, prop
         val choices = listOf("" to "Gesamtobjekt / Allgemein") + units.map { it.unitId to it.name }
         ReviewDropdown("Einheit (optional)", choices.firstOrNull { it.first == unitId }, choices, { it.second },
             Modifier.fillMaxWidth().testTag("${tagPrefix}_unit"), properties.any { it.propertyId == propertyId }) { onUnit(it.first) }
-        if (properties.none { it.propertyId == propertyId }) Text("Bitte vor dem Speichern eine Immobilie wählen.", color = WarmOrange)
-        if (unitId.isNotBlank() && units.none { it.unitId == unitId }) Text("Die Einheit ist nicht mehr verfügbar. Bitte erneut auswählen.", color = WarmOrange)
+        if (properties.none { it.propertyId == propertyId }) Text("Bitte vor dem Speichern eine Immobilie wählen.", color = Ui2Tone.Warning.colors.content)
+        if (unitId.isNotBlank() && units.none { it.unitId == unitId }) Text("Die Einheit ist nicht mehr verfügbar. Bitte erneut auswählen.", color = Ui2Tone.Warning.colors.content)
     }
 }
 
@@ -64,51 +63,45 @@ internal fun RenovationErrorDialog(viewModel: ReceiptViewModel) {
         confirmButton = { TextButton(onClick = viewModel::clearRenovationError) { Text("OK") } }) }
 }
 
+private fun dateOrOpen(value: String) = receiptDisplayDate(value).ifBlank { "Offen" }
+
 @Composable
-private fun ReviewHeader(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy) }
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-    }
-}
+private fun RenovationNote(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 internal fun RenovationProgress(summary: RenovationReviewSummary) {
     Ui2Section("Sanierungs- & 15%-Prüfung", Modifier.testTag("renovation_progress")) {
-        Text(summary.property.name, fontWeight = FontWeight.Bold)
-        Text("Prüfzeitraum: ${receiptDisplayDate(summary.basis.monitorStartDate).ifBlank { "Offen" }} – ${receiptDisplayDate(summary.basis.monitorEndDate).ifBlank { "Offen" }}")
-        Text("Quelle: ${summary.startSource}", style = MaterialTheme.typography.bodySmall, color = SlateGray)
-        Text("Gebäude-Anschaffungskosten: ${NumberFormatter.format(summary.basis.buildingAcquisitionCosts)}")
-        Text("Quelle: bestehende AfA-Basis einschließlich anteiliger Erwerbsnebenkosten", style = MaterialTheme.typography.bodySmall, color = SlateGray)
-        if (summary.basis.allocationNeedsReview) Text("Kaufpreisaufteilung prüfen.", color = WarmOrange)
-        Text("15%-Grenze: ${NumberFormatter.format(summary.basis.limit15Percent)}")
-        Text("Bisher berücksichtigt (netto): ${NumberFormatter.format(summary.consideredNet)}", Modifier.testTag("renovation_considered"), fontWeight = FontWeight.Bold)
-        Text("Rest bis Grenze: ${NumberFormatter.format(summary.remaining)}")
         summary.usagePercent?.let { usage ->
             val color = when (summary.warning) {
-                RenovationWarning.NEUTRAL -> EmeraldGreen
-                RenovationWarning.HINWEIS -> WarmOrange
-                RenovationWarning.WARNUNG, RenovationWarning.GRENZE_ERREICHT -> CrimsonRed
-            }
+                RenovationWarning.NEUTRAL -> Ui2Tone.Success
+                RenovationWarning.HINWEIS -> Ui2Tone.Warning
+                RenovationWarning.WARNUNG, RenovationWarning.GRENZE_ERREICHT -> Ui2Tone.Danger
+            }.colors.content
             LinearProgressIndicator(progress = { (usage / 100).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = color)
-            Text("${String.format(java.util.Locale.GERMANY, "%.1f", usage)} % der Grenze", color = color)
-            if (summary.warning == RenovationWarning.GRENZE_ERREICHT) Text(RenovationReviewCalculator.RETROSPECTIVE_WARNING, color = color)
-            else if (summary.warning == RenovationWarning.WARNUNG) Text("Grenze fast erreicht – steuerlich prüfen.", color = color)
-            else if (summary.warning == RenovationWarning.HINWEIS) Text("Grenze nähert sich – Zuordnungen prüfen.", color = color)
-        } ?: Text("Gebäude-Anschaffungskosten fehlen. Bitte die vorhandenen AfA-/Kaufdaten ergänzen.", color = WarmOrange)
-        Text(RenovationReviewCalculator.NO_TAX_DECISION, fontWeight = FontWeight.Bold)
-        Text(RenovationReviewCalculator.PERIOD_NOTE, style = MaterialTheme.typography.bodySmall, color = SlateGray)
-        summary.errors.forEach { Text(it, color = CrimsonRed) }
+            Text("${String.format(java.util.Locale.GERMANY, "%.1f", usage)} % der Grenze", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color)
+            if (summary.warning == RenovationWarning.GRENZE_ERREICHT) Text(RenovationReviewCalculator.RETROSPECTIVE_WARNING, style = MaterialTheme.typography.bodyMedium, color = color)
+            else if (summary.warning == RenovationWarning.WARNUNG) Text("Grenze fast erreicht – steuerlich prüfen.", style = MaterialTheme.typography.bodyMedium, color = color)
+            else if (summary.warning == RenovationWarning.HINWEIS) Text("Grenze nähert sich – Zuordnungen prüfen.", style = MaterialTheme.typography.bodyMedium, color = color)
+        } ?: Text("Gebäude-Anschaffungskosten fehlen. Bitte die vorhandenen AfA-/Kaufdaten ergänzen.", style = MaterialTheme.typography.bodyMedium, color = Ui2Tone.Warning.colors.content)
+        Box(Modifier.testTag("renovation_considered")) { Ui2FactRow("Bisher berücksichtigt (netto)", NumberFormatter.format(summary.consideredNet)) }
+        Ui2FactRow("15%-Grenze", NumberFormatter.format(summary.basis.limit15Percent))
+        Ui2FactRow("Rest bis Grenze", NumberFormatter.format(summary.remaining))
+        Ui2FactRow("Gebäude-Anschaffungskosten", NumberFormatter.format(summary.basis.buildingAcquisitionCosts))
+        RenovationNote("Quelle: bestehende AfA-Basis einschließlich anteiliger Erwerbsnebenkosten")
+        if (summary.basis.allocationNeedsReview) Text("Kaufpreisaufteilung prüfen.", style = MaterialTheme.typography.bodyMedium, color = Ui2Tone.Warning.colors.content)
+        Text(RenovationReviewCalculator.NO_TAX_DECISION, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        RenovationNote(RenovationReviewCalculator.PERIOD_NOTE)
     }
 }
 
-/** Existing property section and existing More/monitor entry share this same screen. */
+/** „Sanierung & Prüfung“ nach Vorlage. Objektseite und „Mehr“ nutzen dieselbe Seite. */
 @Composable
-internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: PropertyMetadata, onBack: () -> Unit) {
+internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: PropertyMetadata, onProperty: (String) -> Unit, onBack: () -> Unit) {
     val summaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
     val documents by viewModel.managedDocuments.collectAsStateWithLifecycle()
     val summary = summaries[property.propertyId]
     var selectedMeasureId by rememberSaveable(property.propertyId) { mutableStateOf<String?>(null) }
+    var casesOpen by rememberSaveable(property.propertyId) { mutableStateOf(false) }
     var editorOpen by remember { mutableStateOf(false) }
     var editingMeasure by remember { mutableStateOf<RenovationMeasure?>(null) }
     var receiptPicker by remember { mutableStateOf(false) }
@@ -118,7 +111,13 @@ internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: Prope
     var assignmentReceipt by remember { mutableStateOf<Receipt?>(null) }
     var report by remember { mutableStateOf<File?>(null) }
     val selected = summary?.measures?.firstOrNull { it.id == selectedMeasureId }
-    val back = { if (selectedMeasureId != null) selectedMeasureId = null else onBack() }
+    val back = {
+        when {
+            selected != null -> selectedMeasureId = null
+            casesOpen -> casesOpen = false
+            else -> onBack()
+        }
+    }
     BackHandler(onBack = back)
     RenovationErrorDialog(viewModel)
     if (editorOpen) RenovationMeasureDialog(viewModel, property, editingMeasure, onDismiss = { editorOpen = false }) { editorOpen = false }
@@ -135,72 +134,125 @@ internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: Prope
             viewModel.saveRenovationMeasure(selected.copy(taxStatus = RenovationTaxStatus.STEUERBERATER_BESTAETIGT, status = RenovationStatus.BESTAETIGT)) { confirmReviewed = false }
         }) { Text("Bestätigung speichern") } }, dismissButton = { TextButton(onClick = { confirmReviewed = false }) { Text("Abbrechen") } })
     report?.let { RenovationReportDialog(it) { report = null } }
-    Column(Modifier.fillMaxSize()) {
-        ReviewHeader(if (selected == null) "Sanierung & 15%-Prüfung" else selected.name, back)
-        if (summary == null) { Text("Prüfung wird geladen …", Modifier.padding(Ui2.padding)); return@Column }
-        if (selected == null) {
-            LazyColumn(Modifier.fillMaxSize().testTag("renovation_overview"), contentPadding = PaddingValues(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-                item { RenovationProgress(summary) }
-                item { Button(onClick = { editingMeasure = null; editorOpen = true }, modifier = Modifier.fillMaxWidth().testTag("renovation_add_measure")) { Text("Maßnahme anlegen") } }
-                item { OutlinedButton(onClick = { viewModel.exportRenovationReport(property.propertyId) { report = it } }, modifier = Modifier.fillMaxWidth()) { Text("Steuerberater-Bericht exportieren") } }
-                item { Text("Maßnahmen", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-                if (summary.measures.isEmpty()) item { Text("Noch keine Maßnahmen. Reparaturbelege werden erst nach bewusster Zuordnung aufgenommen.") }
-                items(summary.measures, key = { it.id }) { measure ->
-                    val lines = summary.lines.filter { it.relation.renovationMeasureId == measure.id }
-                    Ui2Destination(measure.name, "${measure.status.label} · ${measure.taxStatus.label}\n${NumberFormatter.format(lines.filter { it.included }.sumOf { it.netCost ?: 0.0 })} berücksichtigt", Icons.Default.Build) { selectedMeasureId = measure.id }
-                }
-                item { Text("Offene Prüffälle (${summary.openCases.size + summary.errors.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-                items(summary.openCases, key = { it.relation.receiptInternalId }) { line -> RenovationReceiptLine(line) { assignmentReceipt = line.receipt } }
-            }
-        } else {
-            val measureLines = summary.lines.filter { it.relation.renovationMeasureId == selected.id }
-            val units = viewModel.getWohneinheitenForProperty(property)
-            LazyColumn(Modifier.fillMaxSize().testTag("renovation_measure_detail"), contentPadding = PaddingValues(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-                item { Ui2Section(selected.name) {
-                    Text(property.name)
-                    Text(units.firstOrNull { it.unitId == selected.unitId }?.name ?: if (selected.unitId.isBlank()) "Gesamtobjekt / Allgemein" else "Einheit nicht verfügbar")
-                    Text("Zeitraum: ${receiptDisplayDate(selected.startDate).ifBlank { "Offen" }} – ${receiptDisplayDate(selected.endDate).ifBlank { "Offen" }}")
-                    Text(selected.status.label); if (selected.description.isNotBlank()) Text(selected.description)
-                    Text("Summe brutto: ${NumberFormatter.format(measureLines.sumOf { it.grossCost })}")
-                    OutlinedButton(onClick = { editingMeasure = selected; editorOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Maßnahme bearbeiten") }
-                } }
-                item { Ui2Section("Steuerliche Einordnung") {
-                    Text("Prüfzeitraum: ${receiptDisplayDate(summary.basis.monitorStartDate).ifBlank { "Offen" }} – ${receiptDisplayDate(summary.basis.monitorEndDate).ifBlank { "Offen" }}")
-                    Text(selected.taxStatus.label)
-                    Text("Bruttokosten: ${NumberFormatter.format(measureLines.filter { it.grossCost >= 0 }.sumOf { it.grossCost })}")
-                    Text("Erstattungen / Gutschriften: ${NumberFormatter.format(kotlin.math.abs(measureLines.filter { it.grossCost < 0 }.sumOf { it.grossCost }))}")
-                    Text("Berücksichtigte Nettokosten: ${NumberFormatter.format(measureLines.filter { it.included }.sumOf { it.netCost ?: 0.0 })}")
-                    Text("Steuerberater-Notiz: ${selected.advisorNote.ifBlank { "Keine Notiz" }}")
-                    Text(RenovationReviewCalculator.NO_TAX_DECISION)
-                    if (selected.endDate.isNotBlank() && summary.basis.monitorEndDate.isNotBlank() && selected.startDate <= summary.basis.monitorEndDate && selected.endDate > summary.basis.monitorEndDate)
-                        Text("Maßnahme über Prüfzeitraum: zeitanteilige Kosten bitte steuerlich prüfen.", color = WarmOrange)
-                } }
-                item { Text("Belege & Nachweise", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-                items(measureLines, key = { it.relation.receiptInternalId }) { line -> RenovationReceiptLine(line) {
-                    line.receipt?.let { viewModel.openReceiptDetail(it.id, viewModel.currentScreen.value) }
-                } }
-                if (measureLines.isEmpty()) item { Text("Noch keine Belege zugeordnet.") }
-                items(selected.evidence, key = { it.documentId }) { evidence ->
-                    val doc = documents.firstOrNull { it.documentId == evidence.documentId && it.propertyId == property.propertyId }
-                    TextButton(onClick = { documentDetail = doc }, enabled = doc != null, modifier = Modifier.fillMaxWidth()) {
-                        Text("${evidence.role.label}: ${doc?.originalFilename ?: "Dokument nicht verfügbar"}")
-                    }
-                }
-                item { Button(onClick = { receiptPicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Belege zuordnen") } }
-                item { OutlinedButton(onClick = { evidencePicker = true }, modifier = Modifier.fillMaxWidth()) { Text("Nachweise referenzieren") } }
-                item { OutlinedButton(onClick = { viewModel.exportRenovationReport(property.propertyId) { report = it } }, modifier = Modifier.fillMaxWidth()) { Text("Steuerberater-Bericht exportieren") } }
-                item { OutlinedButton(onClick = { confirmReviewed = true }, modifier = Modifier.fillMaxWidth()) { Text("Als geprüft markieren") } }
+    val export = { viewModel.exportRenovationReport(property.propertyId) { report = it } }
+    when {
+        summary == null -> Ui2Page(RENOVATION_TITLE, RENOVATION_SUBTITLE, back, "renovation_loading") { Text("Prüfung wird geladen …", style = MaterialTheme.typography.bodyMedium) }
+        selected != null -> RenovationMeasurePage(viewModel, summary, selected, documents, back,
+            onEdit = { editingMeasure = selected; editorOpen = true }, onReceipts = { receiptPicker = true }, onEvidence = { evidencePicker = true },
+            onDocument = { documentDetail = it }, onExport = export, onReviewed = { confirmReviewed = true })
+        casesOpen -> RenovationCasesPage(summary, back) { assignmentReceipt = it }
+        else -> RenovationOverviewPage(viewModel, summary, onProperty, back, { casesOpen = true }, { selectedMeasureId = it },
+            { editingMeasure = null; editorOpen = true }, export)
+    }
+}
+
+private const val RENOVATION_TITLE = "Sanierung & Prüfung"
+private const val RENOVATION_SUBTITLE = "Maßnahmen, Kosten und offene Prüffälle"
+
+@Composable
+private fun RenovationOverviewPage(
+    viewModel: ReceiptViewModel, summary: RenovationReviewSummary, onProperty: (String) -> Unit, onBack: () -> Unit,
+    onCases: () -> Unit, onMeasure: (String) -> Unit, onAdd: () -> Unit, onExport: () -> Unit
+) = Ui2Page(RENOVATION_TITLE, RENOVATION_SUBTITLE, onBack, "renovation_overview") { twoColumns ->
+    val open = summary.openCases.size + summary.errors.size
+    val left: @Composable ColumnScope.() -> Unit = {
+        PropertyPickerCard(viewModel, summary.property, viewModel.getWohneinheitenForProperty(summary.property), "renovation_property", onProperty)
+        Ui2Card {
+            Ui2ListRow("Prüfzeitraum", Modifier.testTag("renovation_period"),
+                "${dateOrOpen(summary.basis.monitorStartDate)} – ${dateOrOpen(summary.basis.monitorEndDate)}", Icons.Outlined.CalendarMonth, Ui2Tone.Success)
+            RenovationNote("Quelle: ${summary.startSource}")
+        }
+        if (open > 0) Ui2Notice(if (open == 1) "1 Prüffall offen" else "$open Prüffälle offen", Ui2Tone.Warning, Icons.Outlined.ErrorOutline, "renovation_open_cases", onCases)
+        else Ui2Notice("Keine offenen Prüffälle", Ui2Tone.Success, Icons.Outlined.CheckCircle, "renovation_no_cases")
+        Ui2Section("Maßnahmen") {
+            if (summary.measures.isEmpty()) Text("Noch keine Maßnahmen. Reparaturbelege werden erst nach bewusster Zuordnung aufgenommen.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            summary.measures.forEachIndexed { index, measure ->
+                if (index > 0) Ui2RowDivider()
+                val net = summary.lines.filter { it.relation.renovationMeasureId == measure.id && it.included }.sumOf { it.netCost ?: 0.0 }
+                Ui2ListRow(measure.name, Modifier.testTag("renovation_measure_${measure.id}"),
+                    "${measure.status.label} · ${measure.taxStatus.label}\n${NumberFormatter.format(net)} berücksichtigt", Icons.Outlined.Build, Ui2Tone.Success,
+                    onClick = { onMeasure(measure.id) })
             }
         }
+    }
+    val right: @Composable ColumnScope.() -> Unit = {
+        RenovationProgress(summary)
+        Ui2PrimaryButton("Maßnahme anlegen", onAdd, Modifier.fillMaxWidth().testTag("renovation_add_measure"), icon = Icons.Outlined.Add)
+        Ui2SecondaryButton("Steuerberater-Bericht exportieren", onExport, Modifier.fillMaxWidth())
+    }
+    if (twoColumns) Ui2Columns(left, right) else { left(); right() }
+}
+
+@Composable
+private fun RenovationCasesPage(summary: RenovationReviewSummary, onBack: () -> Unit, onAssign: (Receipt?) -> Unit) =
+    Ui2Page("Prüffälle", "${summary.property.name} · ${summary.openCases.size + summary.errors.size} offen", onBack, "renovation_cases") {
+        if (summary.openCases.isEmpty() && summary.errors.isEmpty()) Ui2Notice("Keine offenen Prüffälle", Ui2Tone.Success, Icons.Outlined.CheckCircle, "renovation_no_cases")
+        summary.errors.forEach { Ui2Notice(it, Ui2Tone.Danger, Icons.Outlined.ErrorOutline, "renovation_error") }
+        if (summary.openCases.isNotEmpty()) RenovationReceiptLines(summary.openCases) { onAssign(it.receipt) }
+    }
+
+@Composable
+private fun RenovationMeasurePage(
+    viewModel: ReceiptViewModel, summary: RenovationReviewSummary, measure: RenovationMeasure, documents: List<ManagedDocument>, onBack: () -> Unit,
+    onEdit: () -> Unit, onReceipts: () -> Unit, onEvidence: () -> Unit, onDocument: (ManagedDocument?) -> Unit, onExport: () -> Unit, onReviewed: () -> Unit
+) = Ui2Page(measure.name, summary.property.name, onBack, "renovation_measure_detail") { twoColumns ->
+    val lines = summary.lines.filter { it.relation.renovationMeasureId == measure.id }
+    val units = viewModel.getWohneinheitenForProperty(summary.property)
+    val left: @Composable ColumnScope.() -> Unit = {
+        Ui2Section("Maßnahme") {
+            Ui2FactRow("Einheit", units.firstOrNull { it.unitId == measure.unitId }?.name ?: if (measure.unitId.isBlank()) "Gesamtobjekt / Allgemein" else "Einheit nicht verfügbar")
+            Ui2FactRow("Zeitraum", "${dateOrOpen(measure.startDate)} – ${dateOrOpen(measure.endDate)}")
+            Ui2FactRow("Status", measure.status.label)
+            Ui2FactRow("Summe brutto", NumberFormatter.format(lines.sumOf { it.grossCost }))
+            if (measure.description.isNotBlank()) Text(measure.description, style = MaterialTheme.typography.bodyMedium)
+            Ui2SecondaryButton("Maßnahme bearbeiten", onEdit, Modifier.fillMaxWidth())
+        }
+        Ui2Section("Steuerliche Einordnung") {
+            Ui2FactRow("Prüfzeitraum", "${dateOrOpen(summary.basis.monitorStartDate)} – ${dateOrOpen(summary.basis.monitorEndDate)}")
+            Ui2FactRow("Prüfstatus", measure.taxStatus.label)
+            Ui2FactRow("Bruttokosten", NumberFormatter.format(lines.filter { it.grossCost >= 0 }.sumOf { it.grossCost }))
+            Ui2FactRow("Erstattungen / Gutschriften", NumberFormatter.format(kotlin.math.abs(lines.filter { it.grossCost < 0 }.sumOf { it.grossCost })))
+            Ui2FactRow("Berücksichtigte Nettokosten", NumberFormatter.format(lines.filter { it.included }.sumOf { it.netCost ?: 0.0 }))
+            Ui2FactRow("Steuerberater-Notiz", measure.advisorNote.ifBlank { "Keine Notiz" })
+            RenovationNote(RenovationReviewCalculator.NO_TAX_DECISION)
+            if (measure.endDate.isNotBlank() && summary.basis.monitorEndDate.isNotBlank() && measure.startDate <= summary.basis.monitorEndDate && measure.endDate > summary.basis.monitorEndDate)
+                Text("Maßnahme über Prüfzeitraum: zeitanteilige Kosten bitte steuerlich prüfen.", style = MaterialTheme.typography.bodyMedium, color = Ui2Tone.Warning.colors.content)
+        }
+    }
+    val right: @Composable ColumnScope.() -> Unit = {
+        if (lines.isEmpty()) Ui2Section("Belege") {
+            Text("Noch keine Belege zugeordnet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else RenovationReceiptLines(lines) { line -> line.receipt?.let { viewModel.openReceiptDetail(it.id, viewModel.currentScreen.value) } }
+        if (measure.evidence.isNotEmpty()) Ui2Section("Nachweise") {
+            measure.evidence.forEachIndexed { index, evidence ->
+                if (index > 0) Ui2RowDivider()
+                val doc = documents.firstOrNull { it.documentId == evidence.documentId && it.propertyId == summary.property.propertyId }
+                Ui2ListRow(doc?.originalFilename ?: "Dokument nicht verfügbar", subtitle = evidence.role.label, icon = Icons.Outlined.Description,
+                    enabled = doc != null, onClick = { onDocument(doc) })
+            }
+        }
+        Ui2PrimaryButton("Belege zuordnen", onReceipts, Modifier.fillMaxWidth())
+        Ui2SecondaryButton("Nachweise referenzieren", onEvidence, Modifier.fillMaxWidth())
+        Ui2SecondaryButton("Steuerberater-Bericht exportieren", onExport, Modifier.fillMaxWidth())
+        Ui2SecondaryButton("Als geprüft markieren", onReviewed, Modifier.fillMaxWidth())
+    }
+    if (twoColumns) Ui2Columns(left, right) else { left(); right() }
+}
+
+@Composable
+private fun RenovationReceiptLines(lines: List<RenovationReviewLine>, onClick: (RenovationReviewLine) -> Unit) = Ui2Section("Belege") {
+    lines.forEachIndexed { index, line ->
+        if (index > 0) Ui2RowDivider()
+        RenovationReceiptLine(line) { onClick(line) }
     }
 }
 
 @Composable
-private fun RenovationReceiptLine(line: RenovationReviewLine, onClick: () -> Unit) {
-    Ui2Destination(line.receipt?.aussteller ?: "Beleg nicht verfügbar",
+private fun RenovationReceiptLine(line: RenovationReviewLine, onClick: () -> Unit) =
+    Ui2ListRow(line.receipt?.aussteller ?: "Beleg nicht verfügbar", Modifier.testTag("renovation_line_${line.relation.receiptInternalId}"),
         "${line.receipt?.getEffectiveDisplayId() ?: line.relation.receiptInternalId}\n${line.periodLabel} · ${line.relation.taxStatus.label}\n${line.issue ?: if (line.included) "Netto berücksichtigt: ${NumberFormatter.format(line.netCost)}" else "Nicht in Prüfsumme"}",
-        Icons.Default.Build, if (line.issue != null) WarmOrange else AccentBlue, onClick)
-}
+        Icons.Outlined.ReceiptLong, if (line.issue != null) Ui2Tone.Warning else Ui2Tone.Info, onClick = onClick)
 
 @Composable
 internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt) {
@@ -220,8 +272,8 @@ internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt
         Text("Prüfstatus: ${relation?.taxStatus?.label ?: "Nicht geprüft"}")
         Text(if (line?.included == true) "Für 15%-Prüfung berücksichtigt: ${NumberFormatter.format(line.netCost)} netto" else "Nicht in Prüfsumme")
         summaries[receipt.propertyId]?.usagePercent?.let { Text("Objekt: ${String.format(java.util.Locale.GERMANY, "%.1f", it)} % der Grenze") }
-        line?.issue?.let { Text(it, color = WarmOrange) }
-        if (relation != null && relation.propertyId != receipt.propertyId) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = WarmOrange)
+        line?.issue?.let { Text(it, color = Ui2Tone.Warning.colors.content) }
+        if (relation != null && relation.propertyId != receipt.propertyId) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = Ui2Tone.Warning.colors.content)
         if (relation?.advisorMarked == true) Text("Steuerberater-Vormerkung gespeichert", Modifier.testTag("renovation_advisor_marked"))
         Text(RenovationReviewCalculator.NO_TAX_DECISION, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { assign = true }, enabled = property != null && receipt.internalId.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("renovation_assign")) { Text("Maßnahme zuordnen") }
@@ -249,9 +301,9 @@ private fun RenovationAssignmentDialog(viewModel: ReceiptViewModel, receipt: Rec
             OutlinedTextField(net, { net = it }, label = { Text("Bestätigter Nettobetrag € (optional)") }, supportingText = {
                 Text("Ohne Eingabe werden belastbare Positions-/MwSt.-Daten verwendet. Gutschriften zieht die App ab.") }, modifier = Modifier.fillMaxWidth().testTag("renovation_assignment_net"))
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(advisor, { advisor = it }); Text("Steuerberater vormerken", Modifier.weight(1f)) }
-            if (measures.isEmpty()) Text("Eine Maßnahme kann in der Objektansicht unter Sanierung & 15%-Prüfung angelegt werden.")
+            if (measures.isEmpty()) Text("Eine Maßnahme kann in der Objektansicht unter Sanierung & Prüfung angelegt werden.")
             Text(RenovationReviewCalculator.NO_TAX_DECISION)
-            error?.let { Text(it, color = CrimsonRed) }
+            error?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
         }
     }, confirmButton = { TextButton(onClick = {
         val parsed = if (net.isBlank()) null else GermanNumberInput.parseNonNegative(net)
@@ -285,7 +337,7 @@ private fun RenovationMeasureDialog(viewModel: ReceiptViewModel, property: Prope
             ReviewDropdown("Steuerlicher Prüfstatus", taxStatus, RenovationTaxStatus.entries, { it.label }) { taxStatus = it }
             Text("Belege werden einzeln bewusst vorgemerkt. Dieser Status erteilt keine DATEV-Freigabe.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(note, { note = it }, label = { Text("Steuerberater-Notiz (optional)") }, modifier = Modifier.fillMaxWidth().testTag("renovation_measure_note"))
-            error?.let { Text(it, color = CrimsonRed) }
+            error?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
         }
     }, confirmButton = { TextButton(onClick = {
         if (!dateFields.isValid) { error = DateFormatUtils.INPUT_ERROR; return@TextButton }
@@ -349,20 +401,17 @@ private fun RenovationReportDialog(file: File, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
 }
 
+/** Einstieg über „Mehr“: beginnt mit der zuletzt gewählten Immobilie; andere lassen sich oben auswählen. */
 @Composable
 internal fun RenovationPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
     val properties by viewModel.properties.collectAsStateWithLifecycle()
-    var propertyId by rememberSaveable { mutableStateOf<String?>(null) }
-    val property = properties.firstOrNull { it.propertyId == propertyId }
-    if (property != null) { RenovationReviewScreen(viewModel, property) { propertyId = null }; return }
+    val active = properties.filter { it.status != "Archiviert" }
+    // Eigene Auswahl, damit ein Beleg aus einem anderen Objekt die Prüfung nicht umschaltet.
+    var propertyId by rememberSaveable { mutableStateOf(viewModel.selectedPropertyId.value) }
+    val property = active.firstOrNull { it.propertyId == propertyId } ?: active.firstOrNull()
+    if (property != null) { RenovationReviewScreen(viewModel, property, { propertyId = it }, onBack); return }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize()) {
-        ReviewHeader("Sanierung & 15%-Prüfung", onBack)
-        LazyColumn(contentPadding = PaddingValues(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            if (properties.isEmpty()) item { Text("Bitte zuerst eine Immobilie anlegen.") }
-            items(properties.filter { it.status != "Archiviert" }, key = { it.propertyId }) { item ->
-                Ui2Destination(item.name, item.adresse, Icons.Default.Build) { propertyId = item.propertyId }
-            }
-        }
+    Ui2Page(RENOVATION_TITLE, RENOVATION_SUBTITLE, onBack, "renovation_overview") {
+        Text("Bitte zuerst eine Immobilie anlegen.", style = MaterialTheme.typography.bodyMedium)
     }
 }

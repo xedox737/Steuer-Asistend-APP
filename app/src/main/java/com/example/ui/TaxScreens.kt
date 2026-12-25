@@ -146,9 +146,9 @@ private fun TaxOverviewPage(viewModel: ReceiptViewModel, tax: TaxYear, onAssista
     Ui2Page("Steuerliche Übersicht", "$name · Steuerjahr ${tax.year}", rememberSystemBack(), "tax_overview") { twoColumns ->
         val main: @Composable ColumnScope.() -> Unit = {
             TaxPropertyCard(viewModel, tax)
-            if (tax.open > 0) TaxNotice(if (tax.open == 1) "1 Prüfpunkt offen" else "${tax.open} Prüfpunkte offen",
+            if (tax.open > 0) Ui2Notice(if (tax.open == 1) "1 Prüfpunkt offen" else "${tax.open} Prüfpunkte offen",
                 if (tax.blocked > 0) Ui2Tone.Danger else Ui2Tone.Warning, Icons.Outlined.WarningAmber, "tax_open", onAssistant)
-            else TaxNotice("Keine offenen automatischen Prüfpunkte", Ui2Tone.Success, Icons.Outlined.CheckCircle, "tax_open")
+            else Ui2Notice("Keine offenen automatischen Prüfpunkte", Ui2Tone.Success, Icons.Outlined.CheckCircle, "tax_open")
             Ui2Card {
                 TaxCheckRow("Belege zuordnen", tax.checks("Belege freigegeben", "Miet-/Belegzuordnungen vollständig", "Schuldzinsen zugeordnet", "Keine Dubletten"), "tax_receipts", onAssistant)
                 Ui2RowDivider()
@@ -175,23 +175,8 @@ private fun TaxYear.checks(vararg titles: String) = checks.filter { it.title in 
 
 /** Immobilie, für die gerechnet wird; bei mehreren öffnet ein Tipp die Auswahl. */
 @Composable
-private fun TaxPropertyCard(viewModel: ReceiptViewModel, tax: TaxYear) {
-    val properties by viewModel.properties.collectAsStateWithLifecycle()
-    val choices = properties.filter { it.status != IMMOBILIE_ARCHIVIERT || it.propertyId == tax.property.propertyId }
-    var open by remember { mutableStateOf(false) }
-    val let = tax.units.count { it.status == "Vermietet" }
-    Box {
-        Ui2Card { Ui2ListRow(tax.property.name.ifBlank { "Keine Immobilie" }, Modifier.testTag("tax_property"),
-            if (tax.units.isEmpty()) "Noch keine Einheiten" else "${if (tax.units.size == 1) "1 Einheit" else "${tax.units.size} Einheiten"} · $let vermietet, ${tax.units.size - let} leer",
-            Icons.Outlined.Apartment, onClick = { open = true }.takeIf { choices.size > 1 },
-            trailing = if (choices.size < 2) null else ({ Icon(Icons.Default.ExpandMore, "Immobilie wählen") })) }
-        DropdownMenu(open, { open = false }) {
-            choices.forEach { property ->
-                DropdownMenuItem({ Text(property.name.ifBlank { property.propertyId }) }, { open = false; viewModel.selectProperty(property.propertyId) })
-            }
-        }
-    }
-}
+private fun TaxPropertyCard(viewModel: ReceiptViewModel, tax: TaxYear) =
+    PropertyPickerCard(viewModel, tax.property, tax.units, "tax_property", viewModel::selectProperty)
 
 @Composable
 private fun TaxCheckRow(title: String, checks: List<AnnualClosingCheck>, tag: String, onClick: () -> Unit, openText: String? = null) {
@@ -210,20 +195,6 @@ private fun ClosingCheckState.tone() = when (this) {
 }
 
 @Composable
-private fun TaxNotice(text: String, tone: Ui2Tone, icon: ImageVector, tag: String, onClick: (() -> Unit)? = null) {
-    val colors = tone.colors
-    Surface(Modifier.fillMaxWidth().testTag(tag).then(if (onClick != null) Modifier.clip(Ui2.shape).clickable(onClick = onClick) else Modifier),
-        shape = Ui2.shape, color = colors.container, contentColor = colors.content) {
-        Row(Modifier.heightIn(min = if (onClick != null) 48.dp else 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Icon(icon, null, Modifier.size(20.dp))
-            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
-        }
-    }
-}
-
-@Composable
 private fun TaxApprovalNotice(tax: TaxYear, tag: String) {
     val (text, tone) = when {
         tax.blocked > 0 -> "Nicht freigebbar: kritische Punkte offen" to Ui2Tone.Danger
@@ -231,7 +202,7 @@ private fun TaxApprovalNotice(tax: TaxYear, tag: String) {
         tax.approval.wasSet -> "Freigabe veraltet: Jahresdaten wurden geändert" to Ui2Tone.Warning
         else -> "Fachliche Freigabe erforderlich" to Ui2Tone.Warning
     }
-    TaxNotice(text, tone, Icons.Outlined.Shield, tag)
+    Ui2Notice(text, tone, Icons.Outlined.Shield, tag)
 }
 
 /** „Anlage-V-Jahresassistent“ nach Vorlage, ergänzt um Abschluss-Check, Mietprüfung und Einheiten. */
@@ -248,7 +219,7 @@ private fun TaxAssistantPage(tax: TaxYear, onBack: () -> Unit, onPreview: () -> 
         }
         item(key = "result") { TaxResultCard(tax.summary) }
         item(key = "status") {
-            TaxNotice(when {
+            Ui2Notice(when {
                 tax.blocked > 0 -> "NICHT BEREIT · ${tax.blocked} kritische${if (tax.blocked == 1) "r Punkt" else " Punkte"} offen"
                 tax.review > 0 -> "PRÜFEN · ${tax.review} ${if (tax.review == 1) "Punkt" else "Punkte"} vor Jahresabschluss"
                 else -> "BEREIT · keine offenen automatischen Prüfpunkte"
@@ -302,7 +273,7 @@ private fun TaxAssistantPage(tax: TaxYear, onBack: () -> Unit, onPreview: () -> 
         item(key = "preview") { Ui2Card { Ui2ListRow("Anlage V – Vorschau", Modifier.testTag("tax_preview"), "Werte mit Quelle und Prüfstand",
             Icons.Outlined.Description, Ui2Tone.Success, onClick = onPreview) } }
         item(key = "approval") { TaxApprovalCard(tax) }
-        item(key = "hint") { TaxNotice("Vorbereitungshilfe, keine Steuerberatung.", Ui2Tone.Info, Icons.Outlined.Info, "tax_hint") }
+        item(key = "hint") { Ui2Notice("Vorbereitungshilfe, keine Steuerberatung.", Ui2Tone.Info, Icons.Outlined.Info, "tax_hint") }
     }
 )
 
@@ -402,7 +373,7 @@ private fun TaxApprovalCard(tax: TaxYear) = Ui2Section("Manuelle Jahres-Freigabe
 @Composable
 private fun AnlageVPreviewPage(tax: TaxYear, onBack: () -> Unit) =
     Ui2Page("Anlage V – Vorschau", "${tax.property.name.ifBlank { "Keine Immobilie" }} · Steuerjahr ${tax.year}", onBack, "anlage_v_preview") { twoColumns ->
-        TaxNotice(when {
+        Ui2Notice(when {
             tax.blocked > 0 -> "Kritische Punkte offen: nicht ungeprüft in ELSTER übernehmen"
             tax.review > 0 -> "Werte vor der Übernahme prüfen"
             else -> "Automatische Prüfungen ohne offenen Punkt"

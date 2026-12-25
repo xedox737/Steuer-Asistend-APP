@@ -187,7 +187,7 @@ class PrimaryNavigationComposeTest {
     }
     @Test fun propertyUnitToEveryPrimaryRootIncludingActiveProperties() = matrix { openPropertyUnit() }
     @Test fun afaToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("AfA Gebäude", "Gebäude abschreiben") }
-    @Test fun monitorToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Sanierungs-Monitor", "Sanierung & 15%-Prüfung") }
+    @Test fun monitorToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Sanierungs-Monitor", "Sanierung & Prüfung") }
     @Test fun rulesToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Gelernte Regeln", "Gelerntes KI-Wissen") }
     @Test fun backupToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Backup & Cloud", "Datensicherung") }
     @Test fun receiptDetailToEveryPrimaryRootIncludingActiveReceipts() = matrix {
@@ -271,7 +271,7 @@ class PrimaryNavigationComposeTest {
         back()
         ui.onNodeWithTag("property_units_overview").assertExists()
         ui.onNodeWithContentDescription("Zurück").performClick()
-        ui.onNodeWithText("Notizen & Aufgaben").assertExists()
+        ui.onNodeWithTag("property_tasks").assertExists()
         back(); assertRoot(AppScreen.PROPERTIES)
     }
     @Test fun committedSaveFinishesWithoutOverridingANewerPrimaryDestination() {

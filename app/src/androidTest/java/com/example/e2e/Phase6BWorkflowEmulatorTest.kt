@@ -63,7 +63,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.waitUntil(10_000) { model.properties.value.any { it.propertyId == property.propertyId && it.gebaeudewert == 320_000.0 } }
         clickTab(AppScreen.PROPERTIES)
         ui.onNodeWithTag("property_card_${property.propertyId}").performScrollTo().performClick()
-        ui.onNode(hasText("Sanierung & 15%-Prüfung") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("Sanierung & Prüfung") and hasClickAction()).performScrollTo().performClick()
         // The screen first shows its loading state while the independent summary flow catches up.
         // Keep the display assertion, but synchronize with the actual destination like below after save.
         ui.waitUntil(10_000) { ui.onNodeWithTag("renovation_overview").isDisplayed() }
@@ -81,8 +81,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.onNodeWithTag("renovation_measure_save").performClick()
         ui.waitUntil(10_000) { model.renovationReview.value.measures.size == 1 }
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("renovation_overview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("renovation_overview").performScrollToNode(hasText("Bad OG links") and hasClickAction())
-        ui.onNode(hasText("Bad OG links") and hasClickAction()).performClick()
+        ui.onNode(hasText("Bad OG links") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithTag("renovation_measure_detail").assertIsDisplayed()
         ui.onNode(hasText("Belege zuordnen") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithTag("renovation_pick_receipt_681").performScrollTo().performClick()
@@ -93,8 +92,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.waitUntil(10_000) { ui.onAllNodes(statusInPopup).fetchSemanticsNodes().isEmpty() }
         ui.onNodeWithTag("renovation_assignment_save").performClick()
         ui.waitUntil(10_000) { model.renovationReview.value.relations.size == 1 }
-        ui.onNodeWithTag("renovation_measure_detail").performScrollToNode(hasText("MW Badhandwerk"))
-        ui.onNode(hasText("MW Badhandwerk") and hasClickAction()).assertIsDisplayed().performClick()
+        ui.onNode(hasText("MW Badhandwerk") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithTag("receipt_renovation_card").performScrollTo().assertIsDisplayed()
         ui.onNodeWithTag("renovation_mark_advisor").performScrollTo().performClick()
         ui.waitUntil(10_000) { model.renovationReview.value.relations.single().advisorMarked }
@@ -111,8 +109,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         capture("phase6b-measure-with-receipt")
         val folder = File(context.cacheDir, "reports")
         val previousReports = folder.listFiles().orEmpty().map { it.name }.toSet()
-        ui.onNodeWithTag("renovation_measure_detail").performScrollToNode(hasText("Steuerberater-Bericht exportieren") and hasClickAction())
-        ui.onNode(hasText("Steuerberater-Bericht exportieren") and hasClickAction()).performClick()
+        ui.onNode(hasText("Steuerberater-Bericht exportieren") and hasClickAction()).performScrollTo().performClick()
         ui.waitUntil(10_000) { folder.listFiles().orEmpty().any { it.name !in previousReports && it.name.startsWith("Sanierungspruefung-") } }
         ui.onNodeWithText("Steuerberater-Bericht erstellt").assertIsDisplayed()
         val pdf = folder.listFiles().orEmpty().single { it.name !in previousReports && it.name.startsWith("Sanierungspruefung-") }
@@ -121,11 +118,11 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         saveArtifact("phase6b-advisor-report.pdf", pdf.readBytes())
         capture("phase6b-advisor-report-dialog")
         ui.onNodeWithText("Schließen").performClick()
-        ui.onNodeWithContentDescription("Zurück").performClick()
+        ui.onNodeWithContentDescription("Zurück").performScrollTo().performClick()
         ui.onNodeWithTag("renovation_overview").assertIsDisplayed()
         capture("phase6b-object-renovation-overview")
-        ui.onNodeWithContentDescription("Zurück").performClick()
-        ui.onNode(hasText("Notizen & Aufgaben") and hasClickAction()).assertExists()
+        ui.onNodeWithContentDescription("Zurück").performScrollTo().performClick()
+        ui.onNode(hasText("Aufgaben & Fristen") and hasClickAction()).assertExists()
         assertEquals(AppScreen.PROPERTIES, model.currentScreen.value)
         assertEquals("Mit Fenster DG prüfen", model.renovationReview.value.measures.single().advisorNote)
         assertEquals("2026-10-10", model.renovationReview.value.measures.single().startDate)
@@ -133,12 +130,10 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         assertEquals("OFFEN", runBlocking(Dispatchers.IO) { db.receiptDao().getReceiptById(681)!!.freigabestatus })
         // The shared More entry must retain its own route when opening a measure receipt.
         clickMore("Sanierungs-Monitor")
-        ui.onNode(hasText("MFH Prüfhof") and hasClickAction()).performScrollTo().performClick()
+        // Der Einstieg über „Mehr“ beginnt mit der zuletzt gewählten Immobilie.
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("renovation_overview").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithTag("renovation_overview").performScrollToNode(hasText("Bad OG links") and hasClickAction())
-        ui.onNode(hasText("Bad OG links") and hasClickAction()).performClick()
-        ui.onNodeWithTag("renovation_measure_detail").performScrollToNode(hasText("MW Badhandwerk"))
-        ui.onNode(hasText("MW Badhandwerk") and hasClickAction()).performClick()
+        ui.onNode(hasText("Bad OG links") and hasClickAction()).performScrollTo().performClick()
+        ui.onNode(hasText("MW Badhandwerk") and hasClickAction()).performScrollTo().performClick()
         systemBack()
         assertEquals(AppScreen.MORE, model.currentScreen.value)
         ui.onNodeWithTag("renovation_measure_detail").assertIsDisplayed()

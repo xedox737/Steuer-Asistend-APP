@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -445,5 +446,20 @@ internal fun Ui2EmptyState(icon: ImageVector, title: String, text: String, actio
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onBackground)
         Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Ui2PrimaryButton(action, onAction, Modifier.fillMaxWidth())
+    }
+}
+
+/** Einzeiliger Hinweis in Bedeutungsfarbe; mit [onClick] antippbar. */
+@Composable
+internal fun Ui2Notice(text: String, tone: Ui2Tone, icon: ImageVector, tag: String, onClick: (() -> Unit)? = null) {
+    val colors = tone.colors
+    Surface(Modifier.fillMaxWidth().testTag(tag).then(if (onClick != null) Modifier.clip(Ui2.shape).clickable(onClick = onClick) else Modifier),
+        shape = Ui2.shape, color = colors.container, contentColor = colors.content) {
+        Row(Modifier.heightIn(min = if (onClick != null) 48.dp else 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp))
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
+        }
     }
 }

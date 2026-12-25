@@ -778,239 +778,6 @@ fun WohneinheitenStatusSection(
     }
 }
 
-/** The existing tax presentation moved from Start into More; the calculator is unchanged. */
-@Composable
-internal fun PropertyTaxUi2Screen(viewModel: ReceiptViewModel, monitor: Boolean, onBack: () -> Unit) {
-    if (monitor) { RenovationPortfolioScreen(viewModel, onBack); return }
-    val receipts by viewModel.receipts.collectAsStateWithLifecycle()
-    val propertyMetadataState by viewModel.propertyMetadata.collectAsStateWithLifecycle()
-    val metadata = propertyMetadataState ?: PropertyMetadata()
-    val taxPhase1 = com.example.data.TaxPropertyCalculator.calculate(metadata, receipts)
-    var showAfaDetails by remember { mutableStateOf(false) }
-    var showMonitorDetails by remember { mutableStateOf(false) }
-    var showEditPropertyDialog by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler(onBack = onBack)
-    if (showEditPropertyDialog) PropertyMetadataFormDialog(viewModel) { showEditPropertyDialog = false }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Ui2.padding),
-        verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück zu Mehr") }
-            Text(if (monitor) "Sanierungs-Monitor" else "AfA Gebäude", style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f))
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = Ui2.shape,
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
-            border = BorderStroke(1.dp, Color(0xFFD8E9FF))
-        ) {
-            Row(
-                Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = AccentBlue.copy(alpha = 0.12f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(if (monitor) Icons.Default.Build else Icons.Default.Assessment, null, tint = AccentBlue)
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        if (monitor) "Sanierung im Blick" else "Gebäude abschreiben",
-                        fontWeight = FontWeight.Bold,
-                        color = DarkNavy
-                    )
-                    Text(
-                        if (monitor) "Behalte Kosten, Zeitraum und die 15%-Prüfung im Blick."
-                        else "Verwalte deine Immobilien, berechne die AfA und behalte wichtige Daten im Blick.",
-                        fontSize = 12.sp,
-                        color = SlateGray
-                    )
-                }
-            }
-        }
-        Ui2Section(metadata.name.ifBlank { "Immobilie" }) {
-            Text(metadata.adresse, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { showEditPropertyDialog = true }) { Text("Stammdaten bearbeiten") }
-        }
-        if (!monitor) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, BorderColor),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("AfA Gebäude", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("${taxPhase1.afaRatePercent}% p.a.", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AccentBlue)
-                }
-                Text("Gebäude-Kaufpreisanteil: ${NumberFormatter.format(taxPhase1.buildingPurchaseShare)}", fontSize = 11.sp, color = SlateGray)
-                Text("Grund und Boden: ${NumberFormatter.format(taxPhase1.landPurchaseShare)}", fontSize = 11.sp, color = SlateGray)
-                Text("+ anteilige Anschaffungsnebenkosten: ${NumberFormatter.format(taxPhase1.buildingAncillaryShare)}", fontSize = 11.sp, color = SlateGray)
-                if (taxPhase1.allocationNeedsReview) {
-                    Text("⚠ Kaufpreisaufteilung weicht um ${NumberFormatter.format(taxPhase1.allocationDifference)} vom Gesamtkaufpreis ab.", fontSize = 10.sp, color = WarmOrange)
-                }
-                HorizontalDivider(color = BorderColor)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("AfA-Bemessungsgrundlage", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DarkNavy)
-                    Text(NumberFormatter.format(taxPhase1.buildingAcquisitionCosts), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("AfA volles Jahr", fontSize = 12.sp, color = SlateGray)
-                    Text(NumberFormatter.format(taxPhase1.annualAfa), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                }
-                if (taxPhase1.afaStartDate.isNotBlank()) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Erstes Jahr ab ${DateFormatUtils.safeFormat(taxPhase1.afaStartDate)}", fontSize = 11.sp, color = SlateGray)
-                        Text(NumberFormatter.format(taxPhase1.firstYearAfa), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = EmeraldGreen)
-                    }
-                }
-                Text(
-                    "Vorbereitungswert. Kaufpreisaufteilung, Nebenkosten und AfA bitte vor der Steuererklärung prüfen.",
-                    fontSize = 10.sp,
-                    color = SlateGray,
-                    lineHeight = 13.sp
-                )
-                TextButton(onClick = { showAfaDetails = true }, modifier = Modifier.align(Alignment.End)) {
-                    Text("Aufteilung & Nebenkosten anzeigen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-
-        } else {
-        val compactProgress15 = if (taxPhase1.limit15Percent > 0.0) {
-            (taxPhase1.relevantModernizationNet / taxPhase1.limit15Percent).toFloat().coerceIn(0f, 1f)
-        } else 0f
-        val compact15Color = when {
-            taxPhase1.is15PercentExceeded -> CrimsonRed
-            compactProgress15 >= 0.8f -> WarmOrange
-            else -> EmeraldGreen
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, if (taxPhase1.is15PercentExceeded) CrimsonRed else BorderColor),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("15%-Sanierungsmonitor", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("${"%.1f".format(taxPhase1.limitUsagePercent)}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = compact15Color)
-                }
-                LinearProgressIndicator(
-                    progress = { compactProgress15 },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = compact15Color,
-                    trackColor = Color(0xFFE2E8F0)
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Prüfsumme netto", fontSize = 11.sp, color = SlateGray)
-                    Text(NumberFormatter.format(taxPhase1.relevantModernizationNet), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("15%-Prüfwert", fontSize = 11.sp, color = SlateGray)
-                    Text(NumberFormatter.format(taxPhase1.limit15Percent), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                }
-                Text(
-                    "Zeitraum: ${DateFormatUtils.safeFormat(taxPhase1.monitorStartDate).ifBlank { "nicht festgelegt" }} bis ${DateFormatUtils.safeFormat(taxPhase1.monitorEndDate).ifBlank { "nicht festgelegt" }} • ${taxPhase1.candidateReceiptCount} potenziell relevante Belege" +
-                        if (taxPhase1.estimatedNetCount > 0) " • ${taxPhase1.estimatedNetCount} Nettobetrag/-beträge geschätzt" else "",
-                    fontSize = 10.sp,
-                    color = SlateGray,
-                    lineHeight = 13.sp
-                )
-                TextButton(onClick = { showMonitorDetails = true }, modifier = Modifier.align(Alignment.End)) {
-                    Text("Belege im Monitor anzeigen", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-                if (taxPhase1.is15PercentExceeded) {
-                    Text(
-                        "Prüfwert überschritten: steuerliche Einordnung fachlich prüfen.",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CrimsonRed
-                    )
-                }
-            }
-        }
-
-
-        }
-        if (showAfaDetails) {
-            AlertDialog(
-                onDismissRequest = { showAfaDetails = false },
-                title = { Text("AfA – Kaufpreisaufteilung", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kaufpreis: ${NumberFormatter.format(taxPhase1.purchasePrice)}", fontWeight = FontWeight.Bold)
-                        Text("Gebäude: ${NumberFormatter.format(taxPhase1.buildingPurchaseShare)}")
-                        Text("Grund und Boden: ${NumberFormatter.format(taxPhase1.landPurchaseShare)}")
-                        Text("Quelle: ${taxPhase1.allocationSource}", fontSize = 11.sp, color = SlateGray)
-                        HorizontalDivider()
-                        Text("Anschaffungsnebenkosten", fontWeight = FontWeight.Bold)
-                        if (taxPhase1.acquisitionCostDetails.isEmpty()) {
-                            Text("Keine Belege der Kategorie Anschaffungskosten vorhanden.", fontSize = 11.sp, color = SlateGray)
-                        } else {
-                            taxPhase1.acquisitionCostDetails.forEach { item ->
-                                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))) {
-                                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("${item.displayId} • ${DateFormatUtils.safeFormat(item.datum)}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        Text(item.description, fontSize = 10.sp)
-                                        Text("Gesamt: ${NumberFormatter.format(item.grossAmount)} • Gebäudeanteil: ${NumberFormatter.format(item.buildingAllocatedAmount)}", fontSize = 10.sp, color = SlateGray)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showAfaDetails = false }) { Text("Schließen") } }
-            )
-        }
-
-        if (showMonitorDetails) {
-            AlertDialog(
-                onDismissRequest = { showMonitorDetails = false },
-                title = { Text("15%-Monitor – Belegprüfung", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (taxPhase1.monitorDetails.isEmpty()) {
-                            Text("Keine Renovierungs-/Reparaturbelege vorhanden.", color = SlateGray)
-                        } else {
-                            taxPhase1.monitorDetails.forEach { item ->
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = if (item.included) Color(0xFFECFDF5) else Color(0xFFF8FAFC)),
-                                    border = BorderStroke(1.dp, if (item.included) EmeraldGreen.copy(alpha = 0.35f) else BorderColor)
-                                ) {
-                                    Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("${item.displayId} • ${DateFormatUtils.safeFormat(item.datum)}", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            Text(if (item.included) "EINBEZOGEN" else "AUSGESCHLOSSEN", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (item.included) EmeraldGreen else SlateGray)
-                                        }
-                                        Text(item.description, fontSize = 10.sp)
-                                        Text(item.reason, fontSize = 9.sp, color = SlateGray)
-                                        if (item.included) Text("Netto Prüfwert: ${NumberFormatter.format(item.netAmount)}" + if (item.estimatedNet) " (geschätzt)" else "", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showMonitorDetails = false }) { Text("Schließen") } }
-            )
-        }
-
-
-    }
-}
-
 @Composable
 fun QuickActionCard(
     modifier: Modifier = Modifier,
@@ -5081,14 +4848,14 @@ fun PropertyMetadataFormDialog(
                 Icon(
                     imageVector = Icons.Default.AccountBalance,
                     contentDescription = null,
-                    tint = AccentBlue,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
                     text = "Objekt-Stammdaten bearbeiten",
                     fontWeight = FontWeight.Black,
                     fontSize = 18.sp,
-                    color = DarkNavy
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
@@ -5102,7 +4869,7 @@ fun PropertyMetadataFormDialog(
                 Text(
                     text = "Trage hier die Stammdaten deines Anlageobjekts ein. Diese Daten bilden die Basis für Berechnungen wie die 15%-Grenze.",
                     fontSize = 12.sp,
-                    color = SlateGray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
                 )
 
@@ -5126,9 +4893,9 @@ fun PropertyMetadataFormDialog(
                 val missingFields = completenessChecks.filter { !it.second }.map { it.first }
 
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = Ui2.shape,
                     modifier = Modifier.fillMaxWidth().testTag("completeness_progress_card")
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -5139,15 +4906,15 @@ fun PropertyMetadataFormDialog(
                         ) {
                             Text(
                                 text = "Datenvollständigkeit (Anlage V)",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = DarkNavy
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "$completedCount von $totalCount (${(progressFraction * 100).toInt()}%)",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp, lineHeight = 16.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (progressFraction == 1f) EmeraldGreen else AccentBlue
+                                color = if (progressFraction == 1f) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.primary
                             )
                         }
 
@@ -5159,7 +4926,7 @@ fun PropertyMetadataFormDialog(
                                 .fillMaxWidth()
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFE2E8F0))
+                                .background(MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -5168,9 +4935,9 @@ fun PropertyMetadataFormDialog(
                                     .background(
                                         Brush.horizontalGradient(
                                             colors = if (progressFraction == 1f) {
-                                                listOf(EmeraldGreen.copy(alpha = 0.8f), EmeraldGreen)
+                                                listOf(Ui2Tone.Success.colors.content.copy(alpha = 0.8f), Ui2Tone.Success.colors.content)
                                             } else {
-                                                listOf(AccentBlue.copy(alpha = 0.8f), AccentBlue)
+                                                listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), MaterialTheme.colorScheme.primary)
                                             }
                                         )
                                     )
@@ -5187,22 +4954,22 @@ fun PropertyMetadataFormDialog(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = EmeraldGreen,
+                                    tint = Ui2Tone.Success.colors.content,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = "Perfekt! Alle notwendigen Datenpunkte sind erfasst.",
-                                    fontSize = 10.sp,
-                                    color = EmeraldGreen,
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = Ui2Tone.Success.colors.content,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
                         } else {
                             Text(
                                 text = "Es fehlen noch: ${missingFields.joinToString(", ")}",
-                                fontSize = 10.sp,
-                                color = SlateGray,
-                                lineHeight = 13.sp
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 16.sp
                             )
                         }
                     }
@@ -5215,11 +4982,7 @@ fun PropertyMetadataFormDialog(
                     isError = requiredErrors["name"] != null,
                     supportingText = { requiredErrors["name"]?.let { Text(it) } },
                     placeholder = { Text("z.B. Mehrfamilienhaus") },
-                    modifier = Modifier.fillMaxWidth().testTag("edit_property_name"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth().testTag("edit_property_name")
                 )
 
                 OutlinedTextField(
@@ -5228,11 +4991,7 @@ fun PropertyMetadataFormDialog(
                     label = { Text("Adresse *") },
                     isError = requiredErrors["address"] != null,
                     supportingText = { requiredErrors["address"]?.let { Text(it) } },
-                    modifier = Modifier.fillMaxWidth().testTag("edit_property_adresse"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth().testTag("edit_property_adresse")
                 )
 
                 OutlinedTextField(editType, { editType = it }, label = { Text("Objektart *") },
@@ -5247,11 +5006,7 @@ fun PropertyMetadataFormDialog(
                     onValueChange = { editWohnort = it },
                     label = { Text("Startadresse / Wohnort (Fahrtenbuch)") },
                     placeholder = { Text("z.B. Hauptstraße 1, 12345 Wohnstadt") },
-                    modifier = Modifier.fillMaxWidth().testTag("edit_property_wohnort"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth().testTag("edit_property_wohnort")
                 )
 
                 OutlinedTextField(
@@ -5259,11 +5014,7 @@ fun PropertyMetadataFormDialog(
                     onValueChange = { editBaujahr = it },
                     label = { Text("Baujahr") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth().testTag("edit_property_baujahr"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
+                    modifier = Modifier.fillMaxWidth().testTag("edit_property_baujahr")
                 )
 
                 Column(
@@ -5284,11 +5035,7 @@ fun PropertyMetadataFormDialog(
                         onValueChange = { editWohnflaeche = it },
                         label = { Text("Wohnfläche (m²)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f).testTag("edit_property_wohnflaeche"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
+                        modifier = Modifier.weight(1f).testTag("edit_property_wohnflaeche")
                     )
 
                     OutlinedTextField(
@@ -5296,21 +5043,16 @@ fun PropertyMetadataFormDialog(
                         onValueChange = { editGrundstuecksgroesse = it },
                         label = { Text("Grundstück (m²)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f).testTag("edit_property_grundstueck"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
+                        modifier = Modifier.weight(1f).testTag("edit_property_grundstueck")
                     )
                 }
 
-                viewModel.unitIdentityError(metadata)?.let { Text(it, color = CrimsonRed) }
+                viewModel.unitIdentityError(metadata)?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
                 editableUnits.forEachIndexed { index, unit ->
                     OutlinedTextField(
                         value = editedUnitNames[index], onValueChange = { editedUnitNames[index] = it },
                         label = { Text("Einheit ${index + 1}") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("edit_property_unit_${unit.unitId}"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
+                        modifier = Modifier.fillMaxWidth().testTag("edit_property_unit_${unit.unitId}")
                     )
                     TextButton(onClick = { editableUnits.removeAt(index); editedUnitNames.removeAt(index) }) { Text("Einheit entfernen") }
                 }
@@ -5331,11 +5073,7 @@ Row(
         onValueChange = { editGesamtKaufpreis = it },
         label = { Text("Gesamtkaufpreis (€)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.weight(1f).testTag("edit_property_kaufpreis"),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White
-        )
+        modifier = Modifier.weight(1f).testTag("edit_property_kaufpreis")
     )
 
     OutlinedTextField(
@@ -5343,11 +5081,7 @@ Row(
         onValueChange = { editGebaeudewert = it },
         label = { Text("Gebäudewert (€)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.weight(1f).testTag("edit_property_gebaeudewert"),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White
-        )
+        modifier = Modifier.weight(1f).testTag("edit_property_gebaeudewert")
     )
 }
 

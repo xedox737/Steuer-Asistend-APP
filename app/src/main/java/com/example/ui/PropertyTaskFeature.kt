@@ -1,55 +1,34 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ui
 
 import com.example.util.DateFormatUtils
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.PropertyMetadata
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -135,106 +114,105 @@ internal object PropertyTaskStore {
     }
 }
 
+internal enum class TaskFilter(val label: String) { OPEN("Offen"), OVERDUE("Überfällig"), DONE("Erledigt") }
+
+internal fun List<PropertyTask>.matching(filter: TaskFilter): List<PropertyTask> = filter { task ->
+    when (filter) {
+        TaskFilter.OPEN -> !task.done
+        TaskFilter.OVERDUE -> task.overdue
+        TaskFilter.DONE -> task.done
+    }
+}
+
+/** „Aufgaben & Fristen“ nach Vorlage; ein Tipp auf eine Aufgabe öffnet sie zum Bearbeiten. */
 @Composable
-internal fun PropertyTasksScreen(propertyId: String, units: List<WohneinheitStatus>) {
+internal fun PropertyTasksScreen(
+    viewModel: ReceiptViewModel, property: PropertyMetadata, units: List<WohneinheitStatus>, onProperty: (String) -> Unit, onBack: () -> Unit
+) {
+    val propertyId = property.propertyId
     val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
-    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember(propertyId) { mutableStateOf<PropertyTask?>(null) }
+    var showSheet by remember(propertyId) { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(TaskFilter.OPEN) }
     val read = remember(propertyId, version) { PropertyTaskStore.read(context, propertyId) }
-    val tasks = read.entries
     var storeError by remember(propertyId, version) { mutableStateOf(read.error) }
+    val tasks = read.entries
+    val shown = tasks.matching(filter)
 
-    if (showAdd) {
-        PropertyTaskBottomSheet(propertyId, units, onDismiss = { showAdd = false }) { task ->
-            if (PropertyTaskStore.upsert(context, task)) {
-                version++
-                showAdd = false
-            } else { storeError = StoredListRead.ERROR; showAdd = false }
-        }
+    if (showSheet) PropertyTaskBottomSheet(propertyId, units, editing, onDismiss = { showSheet = false }) { task ->
+        if (PropertyTaskStore.upsert(context, task)) version++ else storeError = StoredListRead.ERROR
+        showSheet = false
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Aufgaben & Fristen", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("Für diese Immobilie", fontSize = 12.sp, color = SlateGray)
-                }
-                Button(
-                    onClick = { showAdd = true },
-                    enabled = storeError == null,
-                    modifier = Modifier.widthIn(min = 176.dp).heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)
-                ) {
-                    Icon(Icons.Default.Add, null)
-                    Text(" Aufgabe hinzufügen", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-        }
-        storeError?.let { error -> item { Text(error, color = CrimsonRed) } }
-        if (tasks.isEmpty() && storeError == null) {
-            item { TaskEmptyState() }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)), border = BorderStroke(1.dp, Color(0xFFD9E9FF))) {
-                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarMonth, null, tint = AccentBlue)
-                        Text("Tipp: Fälligkeiten werden hier übersichtlich gesammelt.", fontSize = 12.sp, color = AccentBlue)
-                    }
-                }
-            }
-        }
-        items(tasks, key = { it.id }) { task ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = {
-                        val saved = PropertyTaskStore.upsert(
-                            context,
-                            task.copy(done = !task.done, updatedAt = java.time.Instant.now().toString())
-                        )
-                        if (saved) version++ else storeError = StoredListRead.ERROR
-                    }, enabled = storeError == null) {
-                        Icon(if (task.done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, tint = if (task.done) EmeraldGreen else AccentBlue)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(task.title, fontWeight = FontWeight.Bold, color = if (task.done) SlateGray else DarkNavy)
-                        Text(task.category + if (task.dueDate.isNotBlank()) " · fällig ${DateFormatUtils.safeFormat(task.dueDate)}" else "", fontSize = 10.sp, color = if (task.overdue) CrimsonRed else SlateGray)
-                        if (task.overdue) Text("ÜBERFÄLLIG", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
-                        if (task.note.isNotBlank()) Text(task.note, fontSize = 10.sp, color = SlateGray)
-                        if (task.unitId.isNotBlank()) {
-                            val label = units.firstOrNull { PropertyUnitScopedData.stableUnitId(propertyId, it) == task.unitId }?.label ?: "Einheit"
-                            Text(label, fontSize = 9.sp, color = AccentBlue)
+    val add: @Composable () -> Unit = {
+        Ui2PrimaryButton("Aufgabe hinzufügen", { editing = null; showSheet = true }, Modifier.fillMaxWidth().testTag("task_add"),
+            enabled = storeError == null, icon = Icons.Default.Add)
+    }
+    val row: @Composable (PropertyTask) -> Unit = { task ->
+        PropertyTaskRow(task, units.firstOrNull { PropertyUnitScopedData.stableUnitId(propertyId, it) == task.unitId }?.label, storeError == null, {
+            if (PropertyTaskStore.upsert(context, task.copy(done = !task.done, updatedAt = java.time.Instant.now().toString()))) version++
+            else storeError = StoredListRead.ERROR
+        }) { editing = task; showSheet = true }
+    }
+    BoxWithConstraints {
+        // Auf dem Handy bleibt „Aufgabe hinzufügen“ unten stehen, bei zwei Spalten steht es rechts.
+        val wide = usesTwoColumns(maxWidth.value - 2 * Ui2.screenPaddingTablet.value, LocalDensity.current.fontScale)
+        Column {
+            Box(Modifier.weight(1f)) {
+                Ui2Page("Aufgaben & Fristen", "Aufgaben zum Objekt", onBack, "property_tasks_page") {
+                    val head: @Composable ColumnScope.() -> Unit = {
+                        PropertyPickerCard(viewModel, property, units, "task_property", onProperty)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TaskFilter.entries.forEach { entry ->
+                                Ui2Choice("${entry.label} (${tasks.matching(entry).size})", filter == entry,
+                                    Modifier.testTag("task_filter_${entry.name}"), horizontalPadding = 12.dp) { filter = entry }
+                            }
+                        }
+                        storeError?.let { Ui2Notice(it, Ui2Tone.Danger, Icons.Outlined.ErrorOutline, "task_error") }
+                        if (shown.isEmpty() && storeError == null) Ui2Card(Modifier.testTag("task_empty")) {
+                            Text(when {
+                                tasks.isEmpty() -> "Noch keine Aufgaben"
+                                filter == TaskFilter.OPEN -> "Alles erledigt"
+                                filter == TaskFilter.OVERDUE -> "Nichts überfällig"
+                                else -> "Noch nichts erledigt"
+                            }, style = MaterialTheme.typography.titleMedium)
+                            if (tasks.isEmpty()) Text("Lege Erinnerungen für Mieter, Wartung oder Fristen an.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (wide) {
+                        val half = (shown.size + 1) / 2
+                        Ui2Columns({ head(); shown.take(half).forEach { row(it) } }, { shown.drop(half).forEach { row(it) }; add() })
+                    } else { head(); shown.forEach { row(it) } }
                 }
             }
+            if (!wide) Box(Modifier.padding(horizontal = Ui2.screenPadding, vertical = Ui2.spacing)) { add() }
         }
     }
 }
 
 @Composable
-private fun TaskEmptyState() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 32.dp, horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(Icons.Default.CalendarMonth, null, modifier = Modifier.padding(10.dp), tint = AccentBlue)
-            Text("Noch keine Aufgaben", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text("Lege Erinnerungen für Mieter, Wartung oder Fristen an.", fontSize = 12.sp, color = SlateGray)
+private fun PropertyTaskRow(task: PropertyTask, unit: String?, enabled: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {
+    val tone = Ui2Tone.Warning.colors
+    val muted = if (task.overdue) tone.content else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(onOpen, Modifier.fillMaxWidth().testTag("task_${task.id}"), enabled, shape = Ui2.shape,
+        color = if (task.overdue) tone.container else MaterialTheme.colorScheme.surface,
+        contentColor = if (task.overdue) tone.content else MaterialTheme.colorScheme.onSurface,
+        border = if (task.overdue) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(task.done, { onToggle() }, Modifier.testTag("task_done_${task.id}")
+                .semantics { contentDescription = if (task.done) "${task.title} wieder öffnen" else "${task.title} erledigen" }, enabled,
+                colors = if (task.overdue) CheckboxDefaults.colors(uncheckedColor = tone.content) else CheckboxDefaults.colors())
+            Column(Modifier.weight(1f)) {
+                Text(task.title + if (task.overdue) " · überfällig" else "", style = MaterialTheme.typography.titleSmall)
+                if (task.note.isNotBlank()) Text(task.note, style = MaterialTheme.typography.bodyMedium)
+                if (task.dueDate.isNotBlank()) Text((if (task.overdue) "Fällig seit " else "Bis ") + DateFormatUtils.safeFormat(task.dueDate),
+                    style = MaterialTheme.typography.bodySmall, fontWeight = if (task.overdue) FontWeight.Bold else null, color = muted)
+                Text(listOfNotNull(task.category, unit ?: "Einheit".takeIf { task.unitId.isNotBlank() }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = muted)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
         }
     }
 }
@@ -244,15 +222,17 @@ private fun TaskEmptyState() {
 private fun PropertyTaskBottomSheet(
     propertyId: String,
     units: List<WohneinheitStatus>,
+    initial: PropertyTask?,
     onDismiss: () -> Unit,
     onSave: (PropertyTask) -> Unit
 ) {
     val dateFields = rememberDateFieldValidation()
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Sonstiges") }
-    var selectedUnit by remember { mutableStateOf<WohneinheitStatus?>(null) }
+    var title by remember { mutableStateOf(initial?.title.orEmpty()) }
+    var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    var due by remember { mutableStateOf(initial?.dueDate.orEmpty()) }
+    var category by remember { mutableStateOf(initial?.category ?: "Sonstiges") }
+    // Die gespeicherte Einheiten-ID bleibt erhalten, auch wenn die Einheit nicht mehr in der Liste steht.
+    var unitId by remember { mutableStateOf(initial?.unitId.orEmpty()) }
     var showUnitPicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -263,29 +243,29 @@ private fun PropertyTaskBottomSheet(
         sheetState = sheetState
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Aufgabe hinzufügen", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
+            Text(if (initial == null) "Aufgabe hinzufügen" else "Aufgabe bearbeiten", style = MaterialTheme.typography.titleLarge)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+                item { OutlinedTextField(title, { title = it }, label = { Text("Titel") }, modifier = Modifier.fillMaxWidth().testTag("task_title"), singleLine = true) }
                 item { OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 3) }
                 item {
                     AppDateField(value = due, onValueChange = { due = it }, label = "Fällig am", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("due", it) })
                 }
                 item {
-                    Text("Kategorie", fontSize = 12.sp, color = SlateGray)
+                    Text("Kategorie", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         categories.forEach { value ->
-                            FilterChip(selected = category == value, onClick = { category = value }, label = { Text(value, fontSize = 12.sp) })
+                            FilterChip(selected = category == value, onClick = { category = value }, label = { Text(value, fontSize = 12.sp, lineHeight = 16.sp) })
                         }
                     }
                 }
                 item {
-                    Text("Einheit (optional)", fontSize = 12.sp, color = SlateGray)
+                    Text("Einheit (optional)", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = { showUnitPicker = true }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        Text(selectedUnit?.label ?: "Keine Einheit ausgewählt", Modifier.weight(1f), fontSize = 13.sp)
-                        Text("Auswählen", color = AccentBlue, fontSize = 12.sp)
+                        Text(if (unitId.isBlank()) "Keine Einheit ausgewählt" else units.firstOrNull { PropertyUnitScopedData.stableUnitId(propertyId, it) == unitId }?.label ?: "Einheit nicht mehr vorhanden", Modifier.weight(1f), fontSize = 13.sp)
+                        Text("Auswählen", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
-                error?.let { message -> item { Text(message, color = CrimsonRed, fontSize = 10.sp) } }
+                error?.let { message -> item { Text(message, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) } }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Abbrechen") }
@@ -297,20 +277,17 @@ private fun PropertyTaskBottomSheet(
                 else {
                     val now = java.time.Instant.now().toString()
                     onSave(
-                        PropertyTask(
-                            id = java.util.UUID.randomUUID().toString(),
-                            propertyId = propertyId,
-                            unitId = selectedUnit?.let { PropertyUnitScopedData.stableUnitId(propertyId, it) }.orEmpty(),
+                        (initial ?: PropertyTask(id = java.util.UUID.randomUUID().toString(), propertyId = propertyId, title = "", createdAt = now, updatedAt = now)).copy(
+                            unitId = unitId,
                             title = title.trim(),
                             note = note.trim(),
                             dueDate = due.trim(),
                             category = category.trim().ifBlank { "Sonstiges" },
-                            createdAt = now,
                             updatedAt = now
                         )
                     )
                 }
-                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = AccentBlue)) { Text("Speichern") }
+                }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("task_save")) { Text("Speichern") }
             }
         }
     }
@@ -320,9 +297,9 @@ private fun PropertyTaskBottomSheet(
             title = { Text("Einheit auswählen", fontWeight = FontWeight.Bold) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item { TextButton(onClick = { selectedUnit = null; showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text("Keine Einheit") } }
+                    item { TextButton(onClick = { unitId = ""; showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text("Keine Einheit") } }
                     items(units, key = { PropertyUnitScopedData.stableUnitId(propertyId, it) }) { unit ->
-                        TextButton(onClick = { selectedUnit = unit; showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text(unit.label) }
+                        TextButton(onClick = { unitId = PropertyUnitScopedData.stableUnitId(propertyId, unit); showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text(unit.label) }
                     }
                 }
             },

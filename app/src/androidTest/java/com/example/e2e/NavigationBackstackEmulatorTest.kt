@@ -26,7 +26,7 @@ class NavigationBackstackEmulatorTest : EmulatorTestSupport() {
 
         // A second genuine BACK must close the list, not reopen a departed detail.
         systemBack()
-        ui.onNodeWithText("Notizen & Aufgaben").assertExists()
+        ui.onNodeWithTag("property_tasks").assertExists()
         assertEquals(AppScreen.PROPERTIES, vm.currentScreen.value)
         ui.onNodeWithTag("unit_detail_list").assertDoesNotExist()
     }

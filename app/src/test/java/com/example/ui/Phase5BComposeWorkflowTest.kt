@@ -184,11 +184,8 @@ class Phase5BComposeWorkflowTest {
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun objectEditorContainsAndPersistsPurchaseTypeAndNotesWithSameIds() {
         seed()
-        ui.onNodeWithText("Stammdaten").performClick()
-        // The preceding lazy item is a single card taller than the viewport. Target its
-        // existing footer directly instead of repeatedly scanning that oversized item.
-        ui.onNodeWithTag("property_data").performScrollToIndex(2)
-        ui.onNodeWithText("Stammdaten bearbeiten").performClick()
+        ui.onNodeWithText("Stammdaten").performScrollTo().performClick()
+        ui.onNodeWithTag("property_edit_purchase").performScrollTo().performClick()
         settleEditorWindow()
         ui.onNodeWithTag("edit_property_notarielles_kaufdatum").performScrollTo().performTextReplacement("15.03.2021")
         ui.onNodeWithTag("edit_property_kaufpreis").performScrollTo().performTextReplacement("1.050.000,25")

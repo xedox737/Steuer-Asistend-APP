@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -176,8 +177,7 @@ internal object ImmobilienManagerProjection {
     }
 }
 
-private enum class PropertySection { DASHBOARD, UNITS, RENT, RENT_MATRIX, RECEIPTS, FINANCE, RENOVATIONS, DOCUMENTS, TAX, TASKS, UTILITIES_PREP, DATA }
-private enum class UnitDetailSection { OVERVIEW, TENANT, RENT, DOCUMENTS, COSTS }
+internal enum class PropertySection { DASHBOARD, UNITS, RENT, RECEIPTS, FINANCE, RENOVATIONS, DOCUMENTS, TAX, TASKS, UTILITIES_PREP, DATA }
 
 @Composable
 internal fun ImmobilienManagerScreen(
@@ -232,16 +232,13 @@ internal fun ImmobilienManagerScreen(
         LaunchedEffect(opened.propertyId) {
             if (selected?.propertyId != opened.propertyId) viewModel.selectProperty(opened.propertyId)
         }
-        // Noch nicht neu gestaltete Detailseiten behalten ihre bisherige Höchstbreite.
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = if (section == PropertySection.UNITS) androidx.compose.ui.unit.Dp.Unspecified else 900.dp).fillMaxSize()) {
-                PropertyDetailHost(
-                    viewModel, opened, section,
-                    bankAssignments, bankLinks, bankTransactions,
-                    { section = it }
-                ) { openedPropertyId = null }
-            }
-        }
+        PropertyDetailHost(
+            viewModel, opened, section,
+            bankAssignments, bankLinks, bankTransactions,
+            { section = it },
+            // Objektwechsel innerhalb einer Unterseite: Bereich bleibt, Objekt wechselt.
+            onProperty = { viewModel.selectProperty(it); openedPropertyId = it }
+        ) { openedPropertyId = null }
     }
 }
 
@@ -254,6 +251,7 @@ private fun PropertyDetailHost(
     bankLinks: List<com.example.data.BankReceiptLink>,
     bankTransactions: List<com.example.data.BankTransaction>,
     onSection: (PropertySection) -> Unit,
+    onProperty: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -285,110 +283,60 @@ private fun PropertyDetailHost(
     }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
-        if (!rentPlanOpen && section != PropertySection.FINANCE && section != PropertySection.UNITS && section != PropertySection.DOCUMENTS && section != PropertySection.RENOVATIONS && section != PropertySection.TAX) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { goBack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy)
-                }
-                Text(if (section == PropertySection.DASHBOARD) "Immobilie" else property.name, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                if (section == PropertySection.DASHBOARD) {
-                    IconButton(onClick = { deleteRequested = true }) {
-                        Icon(Icons.Default.Delete, "Immobilie löschen", tint = CrimsonRed)
-                    }
-                }
+        // Mieteingänge und Einnahmen/Ausgaben teilen sich ihre Seite mit „Mehr“ und erhalten hier den Objektkopf.
+        val headline = when (section) {
+            PropertySection.RENT -> "Mieteingänge".takeIf { !rentPlanOpen }
+            PropertySection.RECEIPTS -> "Einnahmen / Ausgaben"
+            PropertySection.UTILITIES_PREP -> "Nebenkosten"
+            else -> null
+        }
+        headline?.let { subtitle ->
+            Box(Modifier.padding(horizontal = Ui2.screenPadding)) {
+                Ui2PageHeader(property.name, subtitle, { goBack() }, "property_section_back")
             }
         }
         when (section) {
-            PropertySection.DASHBOARD -> PropertyReferenceDetail(property, currentRentSummary, viewModel, onSection)
+            PropertySection.DASHBOARD -> PropertyObjectScreen(
+                viewModel, property, units, currentRentSummary, propertyDocuments.size, propertyLoans.size,
+                { goBack() }, { deleteRequested = true }, onSection
+            )
             PropertySection.UNITS -> UnifiedPropertyUnitsScreen(viewModel, property, units, propertyReceipts, propertyDocuments, onAnnualDetails = { annualDetailsFromUnits = true; onSection(PropertySection.RENT) }, onBackToProperty = { onSection(PropertySection.DASHBOARD) })
             PropertySection.RENT -> RentIncomeWithTenantHistoryScreen(viewModel, propertyScoped = true, startWithYear = annualDetailsFromUnits, onPlanOpen = { rentPlanOpen = it })
-            PropertySection.RENT_MATRIX -> PropertyRentYearMatrix(property, units, propertyReceipts)
             PropertySection.RECEIPTS -> androidx.compose.runtime.key(property.propertyId) {
                 LedgerScreen(viewModel, propertyId = property.propertyId)
             }
             PropertySection.FINANCE -> LoansScreen(viewModel, property.propertyId) { onSection(PropertySection.DASHBOARD) }
-            PropertySection.RENOVATIONS -> RenovationReviewScreen(viewModel, property) { onSection(PropertySection.DASHBOARD) }
+            PropertySection.RENOVATIONS -> RenovationReviewScreen(viewModel, property, onProperty) { onSection(PropertySection.DASHBOARD) }
             PropertySection.DOCUMENTS -> DocumentManagementScreen(viewModel, propertyScoped = true, onBack = { onSection(PropertySection.DASHBOARD) })
             PropertySection.TAX -> PropertyTaxAssistant(viewModel) { onSection(PropertySection.DASHBOARD) }
-            PropertySection.TASKS -> PropertyTasksScreen(property.propertyId, units)
+            PropertySection.TASKS -> PropertyTasksScreen(viewModel, property, units, onProperty) { goBack() }
             PropertySection.UTILITIES_PREP -> PropertyUtilitiesPreparation()
-            PropertySection.DATA -> PropertyData(viewModel, property)
+            PropertySection.DATA -> PropertyDataScreen(viewModel, property, units.size) { goBack() }
         }
     }
     if (deleteRequested) AlertDialog(
         onDismissRequest = { deleteRequested = false },
         title = { Text("Immobilie archivieren?", fontWeight = FontWeight.Bold) },
         text = { Text("Das Objekt wird aus der aktiven Übersicht entfernt. Belege, Unterlagen, Buchungen und die stabile Objekt-ID bleiben vollständig erhalten.") },
-        confirmButton = { Button(onClick = { viewModel.deleteProperty(property); deleteRequested = false; onBack() }, colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)) { Text("Archivieren") } },
+        confirmButton = { Button(onClick = { viewModel.deleteProperty(property); deleteRequested = false; onBack() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Archivieren") } },
         dismissButton = { TextButton(onClick = { deleteRequested = false }) { Text("Abbrechen") } }
     )
-}
-
-@Composable
-private fun PropertyReferenceDetail(property: PropertyMetadata, summary: PropertyManagerSummary, viewModel: ReceiptViewModel, onSection: (PropertySection) -> Unit) {
-    val entries = listOf(
-        PropertySection.DATA to ("Stammdaten" to Icons.Default.HomeWork),
-        PropertySection.UNITS to ("Einheiten" to Icons.Default.Apartment),
-        PropertySection.RENT to ("Mieteingänge" to Icons.Default.Payments),
-        PropertySection.RECEIPTS to ("Einnahmen / Ausgaben" to Icons.Default.Receipt),
-        PropertySection.FINANCE to ("Finanzierung" to Icons.Default.AccountBalance),
-        PropertySection.DOCUMENTS to ("Objektunterlagen" to Icons.Default.Description),
-        PropertySection.TASKS to ("Notizen & Aufgaben" to Icons.Default.Assessment),
-        PropertySection.RENOVATIONS to ("Sanierung & 15%-Prüfung" to Icons.Default.Build)
-    )
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Card(shape = Ui2.shape, colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box {
-                        PropertyCoverImage(property, Modifier.fillMaxWidth().height(190.dp))
-                        PropertyImagePicker(property, viewModel, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-                    }
-                    Text(property.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.LocationOn, null, Modifier.size(17.dp), tint = SlateGray); Text(property.adresse, Modifier.padding(start = 4.dp), fontSize = 13.sp, color = SlateGray) }
-                    Row(Modifier.fillMaxWidth()) {
-                        PropertyMetric("${summary.unitCount}", "Einheiten", Modifier.weight(1f))
-                        PropertyMetric(NumberFormatter.format(summary.expectedRent), "Mieteinnahmen", Modifier.weight(1f))
-                        PropertyMetric("${GermanNumberInput.formatQuantity(property.wohnflaeche)} m²", "Wohnfläche", Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        item {
-            Card(shape = Ui2.shape, colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column { entries.forEachIndexed { index, (target, entry) ->
-                    if (index > 0) HorizontalDivider(color = BorderColor)
-                    PropertyReferenceRow(entry.first, entry.second) { onSection(target) }
-                } }
-            }
-        }
-    }
-}
-
-@Composable private fun PropertyMetric(value: String, label: String, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 1); Text(label, fontSize = 10.sp, color = SlateGray, maxLines = 1) }
-}
-
-@Composable private fun PropertyReferenceRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(23.dp), tint = AccentBlue); Text(label, Modifier.weight(1f).padding(start = 14.dp), fontSize = 14.sp, color = DarkNavy); Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(20.dp), tint = SlateGray)
-    }
 }
 
 @Composable internal fun PropertyCoverImage(property: PropertyMetadata, modifier: Modifier = Modifier) {
     val bitmap = remember(property.bildPfad) { property.bildPfad.takeIf { it.isNotBlank() }?.let {
         runCatching { BitmapFactory.decodeFile(com.example.data.LocalOriginalPath.resolveCurrent(it).absolutePath) }.getOrNull()
     } }
-    Card(modifier, shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF))) {
+    Card(modifier, shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = Ui2Tone.Info.colors.container)) {
         if (bitmap != null) Image(bitmap.asImageBitmap(), "Foto von ${property.name}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Default.HomeWork, null, Modifier.size(40.dp), tint = AccentBlue)
-            Text("Noch kein Objektbild", fontSize = 11.sp, color = SlateGray, maxLines = 1)
+            Icon(Icons.Default.HomeWork, null, Modifier.size(40.dp), tint = Ui2Tone.Info.colors.content)
+            Text("Noch kein Objektbild", style = MaterialTheme.typography.bodySmall, color = Ui2Tone.Info.colors.content, maxLines = 1)
         }
     }
 }
 
-@Composable private fun PropertyImagePicker(property: PropertyMetadata, viewModel: ReceiptViewModel, modifier: Modifier = Modifier) {
+@Composable internal fun PropertyImagePicker(property: PropertyMetadata, viewModel: ReceiptViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) com.example.data.OfflineBackupCoordinator.shared.launch(scope, Dispatchers.IO) {
         try {
@@ -402,389 +350,7 @@ private fun PropertyReferenceDetail(property: PropertyMetadata, summary: Propert
             }
         }
     } }
-    IconButton(onClick = { picker.launch("image/*") }, modifier = modifier.background(Color.White, androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.Default.CameraAlt, "Objektbild hinzufügen", tint = AccentBlue) }
-}
-
-@Composable
-private fun PropertyDashboard(
-    viewModel: ReceiptViewModel,
-    property: PropertyMetadata,
-    units: List<WohneinheitStatus>,
-    receipts: List<Receipt>,
-    documents: List<ManagedDocument>,
-    loans: List<Loan>,
-    onSection: (PropertySection) -> Unit
-) {
-    val context = LocalContext.current
-    val summary = ImmobilienManagerProjection.summary(units, receipts)
-    val unchecked = receipts.count { it.pruefstatus == "UNGEPRUEFT" || it.exportStatus == "ZU_PRUEFEN" }
-    val year = LocalDate.now().year
-    val yearReceipts = receipts.filter { it.datum.startsWith(year.toString()) }
-    val yearRentIncome = yearReceipts.filter(::isRentalIncomeReceipt).sumOf { it.bruttobetrag }
-    val yearExpenses = yearReceipts.filterNot(::isRentalIncomeReceipt).sumOf { it.bruttobetrag }
-    val annualLoanRates = loans.filter { it.aktiv }.sumOf { it.monatlicheRate * 12.0 }
-    val restDebt = loans.filter { it.aktiv }.sumOf { it.restschuld }
-    val managementCashflow = yearRentIncome - yearExpenses - annualLoanRates
-    val grossYield = if (property.gesamtKaufpreis > 0.0) summary.expectedRent * 12.0 / property.gesamtKaufpreis * 100.0 else null
-    val openTasks = remember(property.propertyId) { PropertyTaskStore.load(context, property.propertyId).count { !it.done } }
-
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Miete aktueller Monat", fontWeight = FontWeight.Bold, color = DarkNavy)
-                    LinearProgressIndicator(progress = { if (summary.expectedRent <= 0) 0f else (summary.actualRent / summary.expectedRent).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                    Text("Soll ${NumberFormatter.format(summary.expectedRent)} · Ist ${NumberFormatter.format(summary.actualRent)} · Offen ${NumberFormatter.format(summary.outstandingRent)}", fontSize = 11.sp)
-                    Text("${summary.vacantCount} freie/zu prüfende Einheiten · $unchecked ungeprüfte Belege · ${loans.count { it.aktiv }} aktive Darlehen", fontSize = 10.sp, color = SlateGray)
-                    Text("Steuerjahr $year · ${documents.size} Dokumente · $openTasks offene Aufgaben", fontSize = 10.sp, color = SlateGray)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
-                    Text("Schnellaktionen", fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Button(onClick = { viewModel.startReceiptForProperty(property.propertyId) }, modifier = Modifier.fillMaxWidth()) { Text("Beleg hinzufügen") }
-                    OutlinedButton(onClick = { onSection(PropertySection.RENT) }, modifier = Modifier.fillMaxWidth()) { Text("Miete prüfen") }
-                    OutlinedButton(onClick = { onSection(PropertySection.DOCUMENTS) }, modifier = Modifier.fillMaxWidth()) { Text("Dokumente öffnen") }
-                    OutlinedButton(onClick = { onSection(PropertySection.UNITS) }, modifier = Modifier.fillMaxWidth()) { Text("Mieter / Einheit öffnen") }
-                    OutlinedButton(onClick = { onSection(PropertySection.FINANCE) }, modifier = Modifier.fillMaxWidth()) { Text("Darlehen öffnen") }
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(14.dp), Arrangement.spacedBy(5.dp)) {
-                    Text("Wirtschaftlichkeit $year", fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("Mieteinnahmen Ist: ${NumberFormatter.format(yearRentIncome)}", fontSize = 11.sp)
-                    Text("Erfasste Ausgaben: ${NumberFormatter.format(yearExpenses)}", fontSize = 11.sp)
-                    Text("Darlehensraten p.a.: ${NumberFormatter.format(annualLoanRates)}", fontSize = 11.sp)
-                    Text("Restschuld: ${NumberFormatter.format(restDebt)}", fontSize = 11.sp)
-                    Text("Management-Cashflow: ${NumberFormatter.format(managementCashflow)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (managementCashflow >= 0) EmeraldGreen else CrimsonRed)
-                    grossYield?.let { Text("Bruttomietrendite auf Sollbasis: ${"%.2f".format(it)} %", fontSize = 11.sp) }
-                    Text("Managementansicht aus aktuell erfassten App-Daten. Keine steuerliche Gewinnermittlung; Tilgung wird hier nur als Liquiditätsabfluss über die Darlehensrate berücksichtigt.", fontSize = 9.sp, color = SlateGray)
-                }
-            }
-        }
-        val destinations = listOf(
-            Triple(PropertySection.UNITS, "Einheiten & Mieter", Icons.Default.Apartment),
-            Triple(PropertySection.RENT, "Mieteingänge", Icons.Default.Payments),
-            Triple(PropertySection.RENT_MATRIX, "Miet-Jahresübersicht", Icons.Default.CalendarMonth),
-            Triple(PropertySection.RECEIPTS, "Belege & Kosten", Icons.Default.Receipt),
-            Triple(PropertySection.FINANCE, "Finanzierung", Icons.Default.AccountBalance),
-            Triple(PropertySection.RENOVATIONS, "Sanierungen", Icons.Default.Build),
-            Triple(PropertySection.DOCUMENTS, "Dokumente", Icons.Default.Description),
-            Triple(PropertySection.TASKS, "Aufgaben & Fristen", Icons.Default.CalendarMonth),
-            Triple(PropertySection.UTILITIES_PREP, "Nebenkosten (geplant)", Icons.Default.Payments),
-            Triple(PropertySection.TAX, "Steuer & AfA", Icons.Default.Assessment),
-            Triple(PropertySection.DATA, "Objektdaten", Icons.Default.HomeWork)
-        )
-        items(destinations) { (target, label, icon) -> PropertyDestination(label, icon) { onSection(target) } }
-    }
-}
-
-@Composable private fun PropertyDestination(label: String, icon: ImageVector, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = AccentBlue); Text(label, Modifier.weight(1f).padding(start = 12.dp), fontWeight = FontWeight.Bold, color = DarkNavy)
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = SlateGray)
-        }
-    }
-}
-
-@Composable
-private fun PropertyUnits(
-    viewModel: ReceiptViewModel,
-    property: PropertyMetadata,
-    units: List<WohneinheitStatus>,
-    receipts: List<Receipt>,
-    documents: List<ManagedDocument>,
-    onBackToProperty: () -> Unit
-) {
-    var selectedUnitId by remember { mutableStateOf<String?>(null) }
-    val selected = units.firstOrNull { PropertyUnitScopedData.stableUnitId(property.propertyId, it) == selectedUnitId }
-    if (selected != null) {
-        UnitDetailScreen(viewModel, property, selected, receipts, documents) { selectedUnitId = null }
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBackToProperty) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy) }
-                Text("Einheiten & Mietverhältnisse", fontSize = 20.sp, fontWeight = FontWeight.Black, color = DarkNavy)
-            }
-        }
-        items(units, key = { PropertyUnitScopedData.stableUnitId(property.propertyId, it) }) { unit ->
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { selectedUnitId = PropertyUnitScopedData.stableUnitId(property.propertyId, unit) },
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, BorderColor)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(4.dp)) {
-                    Text("${unit.name} · ${unit.label}", fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Text("Status: ${unit.status}", fontSize = 11.sp, color = if (unit.status == "Vermietet") EmeraldGreen else WarmOrange)
-                    Text("Mieter: ${unit.mieter.ifBlank { "–" }}", fontSize = 11.sp)
-                    Text("Kaltmiete: ${NumberFormatter.format(unit.kaltmiete)} · Seit: ${DateFormatUtils.safeFormat(unit.mietvertragsstart).ifBlank { "–" }}", fontSize = 10.sp, color = SlateGray)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnitDetailScreen(
-    viewModel: ReceiptViewModel,
-    property: PropertyMetadata,
-    unit: WohneinheitStatus,
-    receipts: List<Receipt>,
-    documents: List<ManagedDocument>,
-    onBack: () -> Unit
-) {
-    val context = LocalContext.current
-    val bankAssignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
-    val bankLinks by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
-    val bankTransactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
-    var tab by remember { mutableStateOf(UnitDetailSection.OVERVIEW) }
-    var showHistory by remember { mutableStateOf(false) }
-    var showStatus by remember { mutableStateOf(false) }
-    val unitId = PropertyUnitScopedData.stableUnitId(property.propertyId, unit)
-    val unitReceipts = receipts.filter { receipt -> receipt.unitId == unitId || (receipt.unitId.isBlank() && (receipt.wohneinheit.equals(unit.name, true) || receipt.wohneinheit.equals(unit.label, true))) }
-    val unitDocs = documents.filter { it.unitId == unitId }
-    val month = RentTrackingLogic.month(
-        context, property.propertyId, unit, receipts, YearMonth.now(),
-        bankAssignments, bankLinks, bankTransactions
-    )
-    val nk = PropertyUnitScopedData.rentValue(context, property.propertyId, unit, "nk")
-    val other = PropertyUnitScopedData.rentValue(context, property.propertyId, unit, "other")
-
-    if (showHistory) {
-        TenantHistoryDialog(
-            unit = unit,
-            nebenkostenCurrent = nk,
-            sonstigeCurrent = other,
-            onDismiss = { showHistory = false },
-            onCurrentTenantChanged = { newPeriod ->
-                PropertyUnitScopedData.setRentValues(context, property.propertyId, unit, newPeriod.nebenkosten, newPeriod.sonstige)
-                viewModel.updateWohneinheit(unit.copy(status = "Vermietet", mieter = newPeriod.tenantName, kaltmiete = newPeriod.kaltmiete, mietvertragsstart = newPeriod.startDate))
-            },
-            onHistoryChanged = {},
-            propertyId = property.propertyId
-        )
-    }
-    if (showStatus) {
-        UnitStatusDialog(unit, onDismiss = { showStatus = false }) { status ->
-            viewModel.updateWohneinheit(unit.copy(status = status))
-            showStatus = false
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = DarkNavy) }
-            Text(unit.name, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = { showStatus = true }) { Icon(Icons.Default.Settings, "Optionen", tint = DarkNavy) }
-        }
-        UnitContextCard(property = property, unit = unit, onStatusClick = { showStatus = true })
-        val tabs = listOf(
-            UnitDetailSection.OVERVIEW to "Übersicht",
-            UnitDetailSection.TENANT to "Mieter",
-            UnitDetailSection.RENT to "Miete",
-            UnitDetailSection.DOCUMENTS to "Dokumente"
-        )
-        Row(Modifier.fillMaxWidth()) {
-            tabs.forEach { (value, label) ->
-                Tab(
-                    selected = tab == value,
-                    onClick = { tab = value },
-                    modifier = Modifier.weight(1f),
-                    text = { Text(label, maxLines = 1, fontSize = 11.sp) }
-                )
-            }
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            when (tab) {
-                UnitDetailSection.OVERVIEW -> {
-                    item { UnitInfoCard(unit) }
-                    item { OutlinedButton(onClick = { showStatus = true }, modifier = Modifier.fillMaxWidth()) { Text("Status ändern") } }
-                }
-                UnitDetailSection.TENANT -> {
-                    item { Text("Aktueller Mieter: ${unit.mieter.ifBlank { "–" }}", fontWeight = FontWeight.Bold) }
-                    item { Text("Mietbeginn: ${DateFormatUtils.safeFormat(unit.mietvertragsstart).ifBlank { "–" }}", color = SlateGray) }
-                    item { Button(onClick = { showHistory = true }, modifier = Modifier.fillMaxWidth()) { Text("Mieterverlauf / Mieterwechsel") } }
-                }
-                UnitDetailSection.RENT -> {
-                    item { Text("Aktueller Monat", fontWeight = FontWeight.Bold, color = DarkNavy) }
-                    item { Text("Soll ${NumberFormatter.format(month.expected)} · Ist ${NumberFormatter.format(month.actual)} · Offen ${NumberFormatter.format(month.missing)}") }
-                    item { Text("Kalt ${NumberFormatter.format(unit.kaltmiete)} · NK ${NumberFormatter.format(nk)} · Sonstiges ${NumberFormatter.format(other)}", fontSize = 10.sp, color = SlateGray) }
-                }
-                UnitDetailSection.DOCUMENTS -> {
-                    if (unitDocs.isEmpty()) item { Text("Keine Dokumente dieser Einheit.", color = SlateGray) }
-                    items(unitDocs, key = { it.documentId }) { doc ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Text(doc.title.ifBlank { doc.originalFilename }, fontWeight = FontWeight.Bold)
-                                Text(doc.documentType, fontSize = 9.sp, color = SlateGray)
-                            }
-                        }
-                    }
-                }
-                UnitDetailSection.COSTS -> Unit
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnitContextCard(property: PropertyMetadata, unit: WohneinheitStatus, onStatusClick: () -> Unit) {
-    val addressParts = property.adresse.split(',').map { it.trim() }.filter { it.isNotBlank() }
-    val street = addressParts.firstOrNull().orEmpty()
-    val postalCodeAndCity = addressParts.drop(1).joinToString(", ")
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = Ui2.shape,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF))) {
-                Icon(Icons.Default.Apartment, null, Modifier.padding(12.dp).size(28.dp), tint = AccentBlue)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(unit.label.ifBlank { unit.name }, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkNavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(property.name, fontSize = 12.sp, color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(street, fontSize = 11.sp, color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (postalCodeAndCity.isNotBlank()) Text(postalCodeAndCity, fontSize = 11.sp, color = SlateGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            OutlinedButton(
-                onClick = onStatusClick,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                border = BorderStroke(1.dp, AccentBlue)
-            ) { Text(unit.status, fontSize = 10.sp, color = AccentBlue, maxLines = 1) }
-        }
-    }
-}
-
-@Composable private fun UnitInfoCard(unit: WohneinheitStatus) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), Arrangement.spacedBy(5.dp)) {
-            Text(unit.label, fontWeight = FontWeight.Bold, color = DarkNavy)
-            Text("Status: ${unit.status}")
-            Text("Mieter: ${unit.mieter.ifBlank { "–" }}")
-            Text("Kaltmiete: ${NumberFormatter.format(unit.kaltmiete)}")
-            Text("Wohnfläche: ${unit.wohnflaeche} m²")
-            Text("Mietbeginn: ${DateFormatUtils.safeFormat(unit.mietvertragsstart).ifBlank { "–" }}")
-        }
-    }
-}
-
-@Composable private fun UnitStatusDialog(unit: WohneinheitStatus, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    val states = listOf("Vermietet", "Kündigung / Auszug geplant", "Leerstand", "Renovierung", "Vermarktung / Inseriert", "Neuvermietung geplant")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Status · ${unit.name}", fontWeight = FontWeight.Bold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { states.forEach { state -> OutlinedButton(onClick = { onSave(state) }, modifier = Modifier.fillMaxWidth()) { Text(state) } } } },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } }
-    )
-}
-
-@Composable
-private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<WohneinheitStatus>, receipts: List<Receipt>) {
-    val context = LocalContext.current
-    var year by remember { mutableIntStateOf(LocalDate.now().year) }
-    val rows = remember(property.propertyId, units, receipts, year) { RentTrackingLogic.year(context, property.propertyId, units, receipts, year) }
-    val totalExpected = rows.sumOf { it.expected }
-    val totalActual = rows.sumOf { it.actual }
-    val totalMissing = rows.sumOf { it.missing }
-    val suspicious = rows.sumOf { it.suspiciousMonths }
-    val monthNames = listOf("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                OutlinedButton(onClick = { year-- }) { Text("‹") }
-                Text("Miet-Jahresübersicht $year", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = DarkNavy)
-                OutlinedButton(onClick = { year++ }) { Text("›") }
-            }
-        }
-        item { Text("Soll ${NumberFormatter.format(totalExpected)} · Ist ${NumberFormatter.format(totalActual)} · Offen ${NumberFormatter.format(totalMissing)} · $suspicious auffällige Monate", fontSize = 11.sp, color = SlateGray) }
-        items(rows, key = { PropertyUnitScopedData.stableUnitId(property.propertyId, it.unit) }) { row ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(6.dp)) {
-                    Text(row.unit.label, fontWeight = FontWeight.Bold, color = DarkNavy)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.months.forEachIndexed { index, month ->
-                            val symbol = when (month.status) {
-                                RentPaymentStatus.PAID -> "●"
-                                RentPaymentStatus.PARTIAL -> "◐"
-                                RentPaymentStatus.MISSING -> "●"
-                                RentPaymentStatus.NO_EXPECTATION -> "○"
-                            }
-                            val color = when (month.status) {
-                                RentPaymentStatus.PAID -> EmeraldGreen
-                                RentPaymentStatus.PARTIAL -> WarmOrange
-                                RentPaymentStatus.MISSING -> CrimsonRed
-                                RentPaymentStatus.NO_EXPECTATION -> SlateGray
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(monthNames[index], fontSize = 9.sp, color = SlateGray)
-                                Text(symbol, fontSize = 18.sp, color = color)
-                            }
-                        }
-                    }
-                    Text("Soll ${NumberFormatter.format(row.expected)} · Ist ${NumberFormatter.format(row.actual)} · Offen ${NumberFormatter.format(row.missing)}", fontSize = 10.sp)
-                }
-            }
-        }
-        item { Text("Grün = bezahlt · Gelb = Teilzahlung/prüfen · Rot = offen · Grau = kein Soll", fontSize = 9.sp, color = SlateGray) }
-    }
-}
-
-@Composable private fun PropertyReceipts(receipts: List<Receipt>) {
-    var year by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("") }
-    val filtered = receipts.filter {
-        (year.isBlank() || it.datum.startsWith(year.trim())) &&
-            (category.isBlank() || it.hauptkategorie.contains(category.trim(), ignoreCase = true)) &&
-            (unit.isBlank() || it.wohneinheit.contains(unit.trim(), ignoreCase = true))
-    }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text("Belege & Kosten", fontSize = 20.sp, fontWeight = FontWeight.Black, color = DarkNavy)
-            Text("Bestehende Belege dieses Objekts – ohne Kopien", fontSize = 10.sp, color = SlateGray)
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, label = { Text("Jahr") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text("Kategorie filtern") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(unit, { unit = it }, label = { Text("Einheit filtern") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            }
-        }
-        items(filtered, key = { it.id }) { receipt ->
-            val isIncome = receipt.hauptkategorie in setOf("Miete, Nebenkosten & Kaution", "Sonstige Einnahmen")
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) { Text(receipt.aussteller, fontWeight = FontWeight.Bold); Text("${DateFormatUtils.safeFormat(receipt.datum)} · ${receipt.hauptkategorie} · ${receipt.wohneinheit}", fontSize = 10.sp, color = SlateGray) }
-                    Text((if (isIncome) "+ " else "− ") + NumberFormatter.format(receipt.bruttobetrag), fontWeight = FontWeight.Bold, color = if (isIncome) EmeraldGreen else CrimsonRed)
-                }
-            }
-        }
-    }
-}
-
-@Composable private fun PropertyRenovations(receipts: List<Receipt>) {
-    val renovations = receipts.filter { it.hauptkategorie.contains("Renovierungs") || it.hauptkategorie.contains("Instandhaltung") }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Sanierungen", fontSize = 20.sp, fontWeight = FontWeight.Black, color = DarkNavy); Text("15-%-Bewertung erfolgt unverändert im Steuerbereich.", fontSize = 11.sp, color = SlateGray) }
-        items(renovations, key = { it.id }) { Text("${DateFormatUtils.safeFormat(it.datum)} · ${it.beschreibung} · ${NumberFormatter.format(it.bruttobetrag)}", Modifier.fillMaxWidth().padding(8.dp)) }
-    }
+    IconButton(onClick = { picker.launch("image/*") }, modifier = modifier.background(MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.Default.CameraAlt, "Objektbild hinzufügen", tint = Ui2Tone.Info.colors.content) }
 }
 
 @Composable private fun PropertyUtilitiesPreparation() {
@@ -798,80 +364,6 @@ private fun PropertyRentYearMatrix(property: PropertyMetadata, units: List<Wohne
                 }
             }
         }
-    }
-}
-
-@Composable private fun PropertyData(viewModel: ReceiptViewModel, property: PropertyMetadata) {
-    var edit by remember { mutableStateOf(false) }
-    if (edit) PropertyMetadataFormDialog(viewModel = viewModel, property = property, onDismiss = { edit = false })
-    val unitCount = viewModel.getWohneinheitenForProperty(property).size
-    val allocationSource = when (property.kaufpreisAufteilungQuelle.uppercase()) {
-        "MANUELL" -> "Manuell"
-        "ABGELEITET" -> "Abgeleitet"
-        else -> property.kaufpreisAufteilungQuelle.ifBlank { "Nicht hinterlegt" }
-    }
-    LazyColumn(Modifier.fillMaxSize().testTag("property_data"), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Text("Stammdaten", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = DarkNavy) }
-        item {
-            Card(shape = Ui2.shape, colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column {
-                    PropertyCoverImage(property, Modifier.fillMaxWidth().height(190.dp).padding(10.dp))
-                    PropertyDataSection("Objekt") {
-                        PropertyFactRow("Name", property.name)
-                        PropertyFactDivider()
-                        PropertyFactRow("Adresse", property.adresse)
-                        PropertyFactDivider()
-                        PropertyFactRow("Objektart · Status", "${property.objektart} · ${property.status}")
-                    }
-                    PropertyDataSection("Flächen & Einheiten") {
-                        PropertyFactRow("Wohnfläche", "${property.wohnflaeche} m²")
-                        PropertyFactDivider()
-                        PropertyFactRow("Grundstücksfläche", "${property.grundstuecksgroesse} m²")
-                        PropertyFactDivider()
-                        PropertyFactRow("Anzahl Einheiten", unitCount.toString())
-                    }
-                    PropertyDataSection("Kauf & Steuer") {
-                        PropertyFactRow("Notarielles Kaufdatum", DateFormatUtils.safeFormat(property.notariellesKaufdatum))
-                        PropertyFactDivider()
-                        PropertyFactRow("Übergang Nutzen/Lasten", DateFormatUtils.safeFormat(property.uebergangNutzenLasten))
-                        PropertyFactDivider()
-                        PropertyFactRow("Gesamtkaufpreis", NumberFormatter.format(property.gesamtKaufpreis))
-                        PropertyFactDivider()
-                        PropertyFactRow("Gebäudewert", NumberFormatter.format(property.gebaeudewert))
-                        PropertyFactDivider()
-                        PropertyFactRow("Grund und Boden", NumberFormatter.format(property.grundUndBodenWert))
-                        PropertyFactDivider()
-                        PropertyFactRow("Aufteilungsquelle", allocationSource)
-                    }
-                    PropertyDataSection("Notizen", showDivider = false) {
-                        Text(
-                            property.notizen.ifBlank { "Keine Notizen hinterlegt." },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            fontSize = 13.sp,
-                            color = if (property.notizen.isBlank()) SlateGray else DarkNavy
-                        )
-                    }
-                }
-            }
-        }
-        item { Button(onClick = { edit = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Stammdaten bearbeiten") } }
-    }
-}
-
-@Composable private fun PropertyDataSection(title: String, showDivider: Boolean = true, content: @Composable () -> Unit) {
-    if (showDivider) HorizontalDivider(color = BorderColor)
-    Text(title, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-    content()
-}
-
-@Composable private fun PropertyFactDivider() {
-    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), color = BorderColor)
-}
-
-@Composable private fun PropertyFactRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(0.8f), fontSize = 12.sp, color = SlateGray)
-        Text(value, Modifier.weight(1.4f), fontSize = 13.sp, color = DarkNavy)
     }
 }
 
@@ -925,7 +417,7 @@ private fun MoreMenuOrPage(
     if (showLearnedRules) KiLearnedRulesDialog(viewModel) { showLearnedRules = false }
     if (page == "afa" || page == "monitor") {
         if (page == "afa") AfaPortfolioScreen(viewModel, onBack = back)
-        else PropertyTaxUi2Screen(viewModel, monitor = true, onBack = back)
+        else RenovationPortfolioScreen(viewModel, back)
         return
     }
     if (page == "rules") {
