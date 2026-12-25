@@ -94,6 +94,7 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     val assignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
     val units by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
     val importStatus by viewModel.bankImportStatus.collectAsStateWithLifecycle()
+    val importResult by viewModel.bankImportResult.collectAsStateWithLifecycle()
     val pendingAccountImports by viewModel.pendingBankAccountImports.collectAsStateWithLifecycle()
     val learningRules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     val undoNotice by viewModel.bankUndoNotice.collectAsStateWithLifecycle()
@@ -249,7 +250,9 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     } else {
         val systemBack = rememberSystemBack()
         val import = {
-            importLauncher.launch(arrayOf("text/csv", "text/xml", "application/xml", "application/zip", "application/x-zip-compressed", "application/octet-stream", "text/plain"))
+            // Android führt CSV je nach Quelle unter vielen Dateitypen und sperrt alles, was nicht genannt ist.
+            // Darum ist jede Datei wählbar; der Import prüft den Inhalt.
+            importLauncher.launch(arrayOf("*/*"))
         }
         // Suche, Konto, Status und Werkzeuge; auf breiten Tablets stehen sie links neben den Umsätzen.
         val controls: LazyListScope.() -> Unit = {
@@ -395,21 +398,28 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
             }
         )
     }
-    if (showImportDetails && !importStatus.isNullOrBlank()) {
+    val importMessage = importResult ?: importStatus?.takeIf { showImportDetails && it.isNotBlank() }
+    if (importMessage != null && pendingAccountImports.isEmpty()) {
+        val close = { showImportDetails = false; viewModel.dismissBankImportResult() }
         AlertDialog(
-            onDismissRequest = { showImportDetails = false },
+            modifier = Modifier.testTag("bank_import_result"),
+            onDismissRequest = close,
             shape = Ui2.shape,
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            title = { Text("Importdetails", fontWeight = FontWeight.Bold) },
+            title = { Text(when {
+                importResult == null -> "Importdetails"
+                importMessage.startsWith("Import fehlgeschlagen") -> "Import fehlgeschlagen"
+                else -> "Import abgeschlossen"
+            }, fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                    Text(importStatus.orEmpty(), fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(importMessage.removePrefix("Import fehlgeschlagen: "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showImportDetails = false }) { Text("Schließen") }
+                TextButton(onClick = close) { Text("Schließen") }
             }
         )
     }

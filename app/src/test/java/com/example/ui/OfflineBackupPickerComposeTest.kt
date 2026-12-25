@@ -239,6 +239,8 @@ class OfflineBackupPickerComposeTest {
         val importButton = ui.onNodeWithTag("offline_backup_import").performScrollTo()
         val pickerLaunchesBeforeImport = pickerLaunches
         val previousDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        // Die Erfolgsmeldung erscheint, kurz bevor die Seite nach dem Aufräumen wieder bedienbar ist.
+        ui.waitUntil(10_000) { ui.onAllNodes(hasTestTag("offline_backup_import") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         importButton.assertIsEnabled().performClick()
         ui.runOnIdle { assertEquals("Import picker did not open", pickerLaunchesBeforeImport + 1, pickerLaunches) }
         val confirmation = ui.onAllNodesWithText("Lokale Sicherung wiederherstellen?")

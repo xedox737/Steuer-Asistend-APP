@@ -257,22 +257,10 @@ object BankTransactionIdentity {
 }
 
 object BankImportParser {
-    private val bookingAliases = listOf("buchungstag", "buchungsdatum", "datum", "booking date")
-    private val valueAliases = listOf("wertstellung", "valutadatum", "value date")
-    private val counterpartyAliases = listOf(
-        "auftraggeber empfaenger", "auftraggeber/empfänger", "auftraggeber/empfaenger",
-        "zahlungspflichtiger zahlungsempfaenger", "zahlungspflichtiger/zahlungsempfänger",
-        "empfaenger", "empfänger", "auftraggeber", "name", "counterparty"
-    )
-    private val purposeAliases = listOf("verwendungszweck", "buchungstext", "text", "purpose", "umsatztext")
-    private val amountAliases = listOf("betrag", "umsatz", "amount")
-    private val debitAliases = listOf("soll", "belastung", "debit")
-    private val creditAliases = listOf("haben", "gutschrift", "credit")
-    private val currencyAliases = listOf("waehrung", "währung", "currency")
-    private val ibanAliases = listOf("iban", "gegenkonto iban", "empfaenger iban", "empfänger iban")
-    private val referenceAliases = listOf("referenz", "kundenreferenz", "end-to-end-referenz", "endtoendid", "bankreferenz")
-    private val ownIbanAliases = listOf("konto iban", "kontonummer/iban", "eigene iban")
-
+    /**
+     * Liest eine CSV-Umsatzdatei. Was die bisherige Erkennung versteht, bleibt unverändert: Aus denselben Zeilen
+     * müssen dieselben Buchungs-IDs entstehen, sonst legte ein erneuter Import Dubletten an.
+     */
     fun parseCsv(
         text: String,
         fallbackAccountName: String = "Importiertes Konto",
@@ -282,35 +270,32 @@ object BankImportParser {
         propertyId: String = "",
         unitId: String = ""
     ): BankImportBatch {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').lines().withIndex().filter { it.value.isNotBlank() }
-        require(lines.size >= 2) { "CSV enthält keine Buchungen." }
-        val delimiter = detectDelimiter(lines.first().value)
-        val rows = lines.map { splitCsvLine(it.value, delimiter) }
-        val headers = rows.first().map(::normalizeHeader)
-        fun indexOf(aliases: List<String>): Int = aliases.asSequence()
-            .map(::normalizeHeader)
-            .map(headers::indexOf)
-            .firstOrNull { it >= 0 } ?: -1
+        fun parse(layout: BankCsvLayout) = parseCsv(layout, fallbackAccountName, importedAt, importFileName, importRunId, propertyId, unitId)
+        val bank = BankCsvLayout.bank(text)
+        val plain = runCatching { parse(BankCsvLayout.plain(text)) }
+        // Nur die Sparkassen-Spalten widersprechen der bisherigen Deutung: Dort ist „Kontonummer/IBAN“ das fremde Konto.
+        plain.getOrNull()?.let { if (bank == null || !bank.foreignIbanInOwnColumn) return it }
+        return if (bank != null) parse(bank) else plain.getOrThrow()
+    }
 
-        val bookingIdx = indexOf(bookingAliases)
-        val valueIdx = indexOf(valueAliases)
-        val counterpartyIdx = indexOf(counterpartyAliases)
-        val purposeIdx = indexOf(purposeAliases)
-        val amountIdx = indexOf(amountAliases)
-        val debitIdx = indexOf(debitAliases)
-        val creditIdx = indexOf(creditAliases)
-        val currencyIdx = indexOf(currencyAliases)
-        val ibanIdx = indexOf(ibanAliases)
-        val refIdx = indexOf(referenceAliases)
-        val ownIbanIdx = indexOf(ownIbanAliases)
+    private fun parseCsv(
+        layout: BankCsvLayout, fallbackAccountName: String, importedAt: String, importFileName: String,
+        importRunId: String, propertyId: String, unitId: String
+    ): BankImportBatch {
+        val bookingIdx = layout.booking
+        val valueIdx = layout.value
+        val amountIdx = layout.amount
+        val debitIdx = layout.debit
+        val creditIdx = layout.credit
         require(bookingIdx >= 0) { "CSV-Spalte für Buchungsdatum wurde nicht erkannt." }
         require(amountIdx >= 0 || debitIdx >= 0 || creditIdx >= 0) { "CSV-Spalte für Betrag bzw. Soll/Haben wurde nicht erkannt." }
+        val (skipped, rows) = layout.rows.partition(layout::skips)
 
-        val ownIdentifiers = rows.drop(1).map { row ->
-            BankTransactionIdentity.normalizeAccountIdentifier(row.getOrNull(ownIbanIdx).orEmpty())
+        val ownIdentifiers = rows.map { row ->
+            BankTransactionIdentity.normalizeAccountIdentifier(row.cells.getOrNull(layout.ownIban).orEmpty())
         }.filter(String::isNotBlank).distinct()
         require(ownIdentifiers.size <= 1) { "Die CSV enthält mehrere eigene Kontokennungen. Bitte je Konto getrennt importieren." }
-        val ownIban = ownIdentifiers.firstOrNull().orEmpty()
+        val ownIban = ownIdentifiers.firstOrNull() ?: layout.headIban
         val accountId = BankTransactionIdentity.accountId("CSV", ownIban, fallbackAccountName)
         val seenCanonical = mutableMapOf<String, Int>()
         var errorRows = 0
@@ -318,13 +303,12 @@ object BankImportParser {
         val effectiveRunId = importRunId.ifBlank {
             BankTransactionIdentity.importRunId("CSV", importFileName.ifBlank { fallbackAccountName }, importedAt)
         }
-        val transactions = rows.drop(1).mapIndexedNotNull { index, row ->
-            val rowNumber = lines[index + 1].index + 1
-            val amount = parseCsvAmount(row, amountIdx, debitIdx, creditIdx)
+        val transactions = rows.mapNotNull { (rowNumber, row) ->
+            val amount = parseCsvAmount(row, amountIdx, debitIdx, creditIdx, layout::amount)
             val rawBookingDate = row.getOrNull(bookingIdx).orEmpty()
-            val bookingDate = normalizeDate(rawBookingDate)
+            val bookingDate = layout.date(rawBookingDate)
             val rawValueDate = row.getOrNull(valueIdx).orEmpty()
-            val valueDate = normalizeDate(rawValueDate)
+            val valueDate = layout.date(rawValueDate)
             if (amount == null) {
                 val raw = if (amountIdx >= 0 && row.getOrNull(amountIdx).orEmpty().isNotBlank()) row.getOrNull(amountIdx).orEmpty()
                     else listOf(debitIdx, creditIdx).filter { it >= 0 }.joinToString(" / ") { row.getOrNull(it).orEmpty() }
@@ -334,13 +318,13 @@ object BankImportParser {
             if (rawValueDate.isNotBlank() && valueDate.isBlank()) errors += BankImportIssue(rowNumber, "Wertstellungsdatum", rawValueDate, "Ungültiges")
             if (amount == null || bookingDate.isBlank() || (rawValueDate.isNotBlank() && valueDate.isBlank())) {
                 errorRows++
-                return@mapIndexedNotNull null
+                return@mapNotNull null
             }
-            val counterparty = row.getOrNull(counterpartyIdx).orEmpty().trim()
-            val purpose = row.getOrNull(purposeIdx).orEmpty().trim()
-            val currency = row.getOrNull(currencyIdx).orEmpty().trim().ifBlank { "EUR" }
-            val iban = row.getOrNull(ibanIdx).orEmpty().trim()
-            val reference = row.getOrNull(refIdx).orEmpty().trim()
+            val counterparty = row.getOrNull(if (amount < 0) layout.payee else layout.payer).orEmpty().trim()
+            val purpose = row.getOrNull(layout.purpose).orEmpty().trim()
+            val currency = row.getOrNull(layout.currency).orEmpty().trim().ifBlank { "EUR" }
+            val iban = row.getOrNull(layout.iban).orEmpty().trim()
+            val reference = row.getOrNull(layout.reference).orEmpty().trim()
             val canonical = listOf(bookingDate, valueDate, amount.toString(), counterparty, iban, purpose, reference).joinToString("|")
             val occurrence = seenCanonical.getOrDefault(canonical, 0)
             seenCanonical[canonical] = occurrence + 1
@@ -379,7 +363,7 @@ object BankImportParser {
             ),
             transactions = transactions,
             format = "CSV",
-            skippedRows = 0,
+            skippedRows = skipped.size,
             errorRows = errorRows,
             errors = errors
         )
@@ -489,7 +473,7 @@ object BankImportParser {
         )
     }
 
-    private fun parseCsvAmount(row: List<String>, amountIdx: Int, debitIdx: Int, creditIdx: Int): Double? {
+    private fun parseCsvAmount(row: List<String>, amountIdx: Int, debitIdx: Int, creditIdx: Int, parseAmount: (String) -> Double?): Double? {
         // A populated normal amount column remains authoritative. Soll/Haben is only
         // used when no normal amount is present on that row, preventing double booking.
         if (amountIdx >= 0) {
@@ -507,9 +491,6 @@ object BankImportParser {
             else -> null // ambiguous row: never create two or guessed bookings
         }
     }
-
-    private fun detectDelimiter(line: String): Char =
-        listOf(';', '\t', ',').maxByOrNull { candidate -> line.count { it == candidate } } ?: ';'
 
     internal fun splitCsvLine(line: String, delimiter: Char): List<String> {
         val result = mutableListOf<String>()
@@ -568,7 +549,7 @@ object BankImportParser {
         }.firstOrNull().orEmpty()
     }
 
-    private fun normalizeHeader(raw: String): String =
+    internal fun normalizeHeader(raw: String): String =
         raw.trim().removePrefix("\uFEFF").lowercase(java.util.Locale.GERMANY)
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
             .replace(Regex("[^a-z0-9]+"), " ").trim()
