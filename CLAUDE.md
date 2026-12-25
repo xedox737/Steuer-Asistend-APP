@@ -2,6 +2,9 @@
 
 @AGENTS.md
 
+## Produktziele
+Zielgruppe, Richtung und Modulaufbau stehen in `docs/PRODUCT.md`. Bei neuen Funktionen und Architekturfragen lesen.
+
 ## Arbeiten mit dem Umbauplan
 - Der Plan steht in `docs/PLAN.md`. Pro Sitzung genau **einen** Schritt bearbeiten: den ersten offenen.
 - Nur die für den Schritt nötigen Dateien lesen. Große Dateien (`ReceiptAppUi.kt`, `ReceiptViewModel.kt`, `DrivePersistenceRepository.kt`) gezielt durchsuchen, nie ganz laden.
