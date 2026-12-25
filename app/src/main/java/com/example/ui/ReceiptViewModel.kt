@@ -322,6 +322,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val _pendingBankAccountImports = MutableStateFlow<List<com.example.data.BankImportBatch>>(emptyList())
     val pendingBankAccountImports = _pendingBankAccountImports.asStateFlow()
 
+    /** Ergebnis des letzten Datei-Imports, bis der Nutzer es gelesen hat; sonst bliebe ein Fehlschlag unbemerkt. */
+    private val _bankImportResult = MutableStateFlow<String?>(null)
+    val bankImportResult: StateFlow<String?> = _bankImportResult.asStateFlow()
+    fun dismissBankImportResult() { _bankImportResult.value = null }
+    private fun finishBankImport(message: String) {
+        _bankImportStatus.value = message
+        _bankImportResult.value = message
+    }
+
     fun cancelBankAccountImport() {
         _pendingBankAccountImports.value = emptyList()
         _bankImportStatus.value = "Import abgebrochen. Es wurden keine Buchungen übernommen."
@@ -337,8 +346,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         com.example.data.BankAccount("bank-${java.util.UUID.randomUUID()}", it)
                     } ?: throw IllegalArgumentException("Bitte ein vorhandenes Konto wählen oder einen Kontonamen eingeben.")
                 val (inserted, duplicates) = persistBankImportBatches(batches, selected)
-                _bankImportStatus.value = "$inserted neue Buchungen • $duplicates Dubletten." +
-                    batches.flatMap { it.errors }.joinToString("\n", prefix = if (batches.any { it.errors.isNotEmpty() }) "\n" else "") { it.message }
+                finishBankImport("$inserted neue Buchungen • $duplicates Dubletten." +
+                    batches.flatMap { it.errors }.joinToString("\n", prefix = if (batches.any { it.errors.isNotEmpty() }) "\n" else "") { it.message })
             } catch (e: Exception) {
                 _pendingBankAccountImports.compareAndSet(emptyList(), batches)
                 _bankImportStatus.value = "Import fehlgeschlagen: ${e.message}"
@@ -2403,6 +2412,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     }
                     output.toByteArray()
                 } ?: throw IllegalArgumentException("Datei konnte nicht gelesen werden.")
+                com.example.data.BankImportFile.unsupportedReason(bytes)?.let { throw IllegalArgumentException(it) }
                 val now = java.time.Instant.now().toString()
                 suspend fun needsAccountSelection(batches: List<com.example.data.BankImportBatch>): Boolean {
                     val accounts = database.bankDao().getAllAccounts()
@@ -2429,7 +2439,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     val (inserted, duplicates) = persistBankImportBatches(parsed.batches)
                     val read = parsed.batches.sumOf { it.transactions.size }
                     val rowErrors = parsed.batches.sumOf { it.errorRows }
-                    _bankImportStatus.value = buildString {
+                    finishBankImport(buildString {
                         append("ZIP: ${parsed.totalEntries} Einträge • ${parsed.xmlEntries} XML • ${parsed.supportedCamtFiles} CAMT unterstützt")
                         append(" • $read Buchungen gelesen • $inserted neu • $duplicates Dubletten")
                         append(" • ${parsed.unsupportedFiles} nicht unterstützt • ${parsed.faultyFiles} fehlerhafte Dateien")
@@ -2439,7 +2449,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                             if (report.format.isNotBlank()) append(" (${report.format})")
                             append(" – ${report.message}")
                         }
-                    }
+                    })
                 } else {
                     val textContent = bytes.toString(Charsets.UTF_8)
                     val trimmed = textContent.trimStart()
@@ -2458,8 +2468,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         )
                     } else {
                         _bankImportStatus.value = "CSV erkannt • Buchungen werden geprüft …"
+                        // Früher mit falschem Zeichensatz gelesene Buchungen behalten ihre IDs, sonst entstünden Dubletten.
+                        val readBroken = database.bankDao().getAllTransactions().any { '\uFFFD' in it.counterparty || '\uFFFD' in it.purpose }
+                        val csvText = if (readBroken) textContent else com.example.data.BankImportFile.decode(bytes)
                         com.example.data.BankImportParser.parseCsv(
-                            text = textContent,
+                            text = csvText,
                             fallbackAccountName = displayName.substringBeforeLast('.'),
                             importedAt = now,
                             importFileName = displayName,
@@ -2473,16 +2486,16 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     }
                     val (inserted, duplicates) = persistBankImportBatches(listOf(batch))
                     val skippedOrInvalid = batch.skippedRows + batch.errorRows
-                    _bankImportStatus.value = buildString {
+                    finishBankImport(buildString {
                         append("${batch.format}: ${batch.transactions.size} gültige Buchungen erkannt • $inserted neu • $duplicates Dubletten")
                         if (skippedOrInvalid > 0) append(" • $skippedOrInvalid übersprungen/fehlerhaft")
                         append(".")
                         batch.errors.forEach { append("\n${it.message}") }
-                    }
+                    })
                 }
             } catch (e: Exception) {
                 DiagnosticLog.e("ReceiptViewModel", "Bank import failed")
-                _bankImportStatus.value = "Import fehlgeschlagen: ${e.message ?: "unbekannter Fehler"}"
+                finishBankImport("Import fehlgeschlagen: ${e.message ?: "unbekannter Fehler"}")
             }
         }
     }
