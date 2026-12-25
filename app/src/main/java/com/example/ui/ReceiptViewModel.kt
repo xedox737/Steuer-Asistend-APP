@@ -290,10 +290,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val _isAnalyzingTaxPlausibility = MutableStateFlow(false)
     val isAnalyzingTaxPlausibility = _isAnalyzingTaxPlausibility.asStateFlow()
 
-    private val _tenantUtilityStatement = MutableStateFlow<com.example.api.TenantUtilityStatement?>(null)
-    val tenantUtilityStatement = _tenantUtilityStatement.asStateFlow()
-    private val _isGeneratingUtilityStatement = MutableStateFlow(false)
-    val isGeneratingUtilityStatement = _isGeneratingUtilityStatement.asStateFlow()
+    private val _utilityStatementRequested = MutableStateFlow(false)
+    /** Die Übersicht der Immobilien soll direkt die Nebenkostenabrechnung öffnen. */
+    val utilityStatementRequested = _utilityStatementRequested.asStateFlow()
+    fun openUtilityStatement() { _utilityStatementRequested.value = true; setScreen(AppScreen.PROPERTIES) }
+    fun utilityStatementShown() { _utilityStatementRequested.value = false }
 
     private val _rentYieldReport = MutableStateFlow<com.example.api.RentYieldOptimizationReport?>(null)
     val rentYieldReport = _rentYieldReport.asStateFlow()
@@ -5848,41 +5849,6 @@ data class AiSearchUiState(
             ) }
             _taxPlausibilityReport.value = result
             _isAnalyzingTaxPlausibility.value = false
-        }
-    }
-
-    fun generateTenantUtilityStatement(
-        tenantName: String,
-        unitName: String,
-        sqm: Double,
-        totalBuildingSqm: Double? = null,
-        year: Int = java.time.LocalDate.now().year
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _isGeneratingUtilityStatement.value = true
-            val currentList = receipts.value
-            if (!sqm.isFinite() || sqm <= 0.0 || (totalBuildingSqm != null && (!totalBuildingSqm.isFinite() || totalBuildingSqm < 0.0))) {
-                _driveSyncStatus.value = "Bitte eine gültige positive Fläche eingeben."
-                _isGeneratingUtilityStatement.value = false
-                return@launch
-            }
-            val effectiveBuildingSqm = totalBuildingSqm ?: propertyMetadata.value?.wohnflaeche ?: 0.0
-            if (!effectiveBuildingSqm.isFinite() || effectiveBuildingSqm < 0.0) {
-                _driveSyncStatus.value = "Bitte die gespeicherte Gebäudefläche prüfen."
-                _isGeneratingUtilityStatement.value = false
-                return@launch
-            }
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.generateTenantUtilityStatement(
-                tenantName = tenantName,
-                unitName = unitName,
-                sqm = sqm,
-                totalBuildingSqm = effectiveBuildingSqm,
-                year = year,
-                receipts = currentList,
-                apiKeyOverride = key
-            ) }
-            _tenantUtilityStatement.value = result
-            _isGeneratingUtilityStatement.value = false
         }
     }
 

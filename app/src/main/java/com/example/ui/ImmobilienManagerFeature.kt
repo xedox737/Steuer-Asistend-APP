@@ -6,14 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.HomeWork
@@ -39,7 +37,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
@@ -47,7 +44,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
 import com.example.data.ManagedDocument
 import com.example.data.Loan
@@ -137,7 +133,7 @@ internal object ImmobilienManagerProjection {
     }
 }
 
-internal enum class PropertySection { DASHBOARD, UNITS, RENT, RECEIPTS, FINANCE, RENOVATIONS, DOCUMENTS, TAX, TASKS, UTILITIES_PREP, DATA }
+internal enum class PropertySection { DASHBOARD, UNITS, RENT, RECEIPTS, FINANCE, RENOVATIONS, DOCUMENTS, TAX, TASKS, UTILITIES, DATA }
 
 @Composable
 internal fun ImmobilienManagerScreen(
@@ -155,6 +151,20 @@ internal fun ImmobilienManagerScreen(
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PropertySection.DASHBOARD) }
     var showWizard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val opened = properties.firstOrNull { it.propertyId == openedPropertyId && it.status != IMMOBILIE_ARCHIVIERT }
+
+    val active = properties.filter { it.status != IMMOBILIE_ARCHIVIERT }
+    // Die Abrechnung startet mit der zuletzt gewählten Immobilie; wechseln lässt sie sich auf der Seite.
+    val openUtilities: () -> Unit = {
+        (active.firstOrNull { it.propertyId == selected?.propertyId } ?: active.firstOrNull())?.let {
+            viewModel.selectProperty(it.propertyId)
+            openedPropertyId = it.propertyId
+            section = PropertySection.UTILITIES
+        }
+    }
+    val utilitiesRequested by viewModel.utilityStatementRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(utilitiesRequested, active.isNotEmpty()) {
+        if (utilitiesRequested && active.isNotEmpty()) { openUtilities(); viewModel.utilityStatementShown() }
+    }
 
     if (showWizard) {
         PropertyCreationWizard(
@@ -186,7 +196,8 @@ internal fun ImmobilienManagerScreen(
                 section = PropertySection.DASHBOARD
             },
             onReactivate = { viewModel.reactivateProperty(it.propertyId) },
-            onAdd = { showWizard = true }
+            onAdd = { showWizard = true },
+            onUtilities = openUtilities.takeIf { active.isNotEmpty() }
         )
     } else {
         LaunchedEffect(opened.propertyId) {
@@ -239,7 +250,7 @@ private fun PropertyDetailHost(
         if (section == PropertySection.RENT && annualDetailsFromUnits) {
             annualDetailsFromUnits = false
             onSection(PropertySection.UNITS)
-        } else if (section == PropertySection.DASHBOARD) onBack() else onSection(PropertySection.DASHBOARD)
+        } else if (section == PropertySection.DASHBOARD || section == PropertySection.UTILITIES) onBack() else onSection(PropertySection.DASHBOARD)
     }
     BackHandler { goBack() }
     Column(Modifier.fillMaxSize()) {
@@ -247,7 +258,6 @@ private fun PropertyDetailHost(
         val headline = when (section) {
             PropertySection.RENT -> "Mieteingänge".takeIf { !rentPlanOpen }
             PropertySection.RECEIPTS -> "Einnahmen / Ausgaben"
-            PropertySection.UTILITIES_PREP -> "Nebenkosten"
             else -> null
         }
         headline?.let { subtitle ->
@@ -270,7 +280,7 @@ private fun PropertyDetailHost(
             PropertySection.DOCUMENTS -> DocumentManagementScreen(viewModel, propertyScoped = true, onBack = { onSection(PropertySection.DASHBOARD) })
             PropertySection.TAX -> PropertyTaxAssistant(viewModel) { onSection(PropertySection.DASHBOARD) }
             PropertySection.TASKS -> PropertyTasksScreen(viewModel, property, units, onProperty) { goBack() }
-            PropertySection.UTILITIES_PREP -> PropertyUtilitiesPreparation()
+            PropertySection.UTILITIES -> UtilityStatementScreen(viewModel, property, units, onProperty) { goBack() }
             PropertySection.DATA -> PropertyDataScreen(viewModel, property, units.size) { goBack() }
         }
     }
@@ -311,18 +321,4 @@ private fun PropertyDetailHost(
         }
     } }
     IconButton(onClick = { picker.launch("image/*") }, modifier = modifier.background(MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)) { Icon(Icons.Default.CameraAlt, "Objektbild hinzufügen", tint = Ui2Tone.Info.colors.content) }
-}
-
-@Composable private fun PropertyUtilitiesPreparation() {
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Nebenkosten", fontSize = 20.sp, fontWeight = FontWeight.Black, color = DarkNavy) }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
-                    Text("Für spätere Erweiterung vorbereitet", fontWeight = FontWeight.Bold)
-                    Text("In dieser Phase wird bewusst keine Nebenkostenabrechnung, kein Umlageschlüssel und keine Heizkostenberechnung erzeugt. Bestehende Beleg- und Mietlogik bleibt unverändert.", fontSize = 10.sp, color = SlateGray)
-                }
-            }
-        }
-    }
 }

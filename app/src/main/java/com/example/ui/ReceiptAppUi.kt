@@ -5284,9 +5284,6 @@ fun KiPowerCenterDialog(
     val isMatchingBankStatement by viewModel.isMatchingBankStatement.collectAsStateWithLifecycle()
     val bankStatementResetVersion by viewModel.bankStatementResetVersion.collectAsStateWithLifecycle()
 
-    val utilityStatement by viewModel.tenantUtilityStatement.collectAsStateWithLifecycle()
-    val isGeneratingUtility by viewModel.isGeneratingUtilityStatement.collectAsStateWithLifecycle()
-
     val rentReport by viewModel.rentYieldReport.collectAsStateWithLifecycle()
     val isOptimizingRent by viewModel.isOptimizingRentYield.collectAsStateWithLifecycle()
 
@@ -5321,11 +5318,6 @@ fun KiPowerCenterDialog(
             }
         }
     }
-
-    // Inputs for Nebenkosten
-    var tenantName by remember { mutableStateOf("Max Mustermann") }
-    var unitName by remember { mutableStateOf("WE 01 (OG Links)") }
-    var sqmText by remember { mutableStateOf("") }
 
     // Inputs for Mietpreis
     var locationText by remember { mutableStateOf("München / Deutschland") }
@@ -5784,106 +5776,10 @@ fun KiPowerCenterDialog(
                         // --- TAB 2: NEBENKOSTENABRECHNUNG ---
                         2 -> {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = tenantName,
-                                    onValueChange = { tenantName = it },
-                                    label = { Text("Mieter Name") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = unitName,
-                                        onValueChange = { unitName = it },
-                                        label = { Text("Wohneinheit") },
-                                        modifier = Modifier.weight(1.5f),
-                                        singleLine = true
-                                    )
-                                    OutlinedTextField(
-                                        value = sqmText,
-                                        onValueChange = { sqmText = it },
-                                        label = { Text("Fläche (m²)") },
-                                        isError = sqmText.isNotBlank() && NumberFieldInput.nonNegative(sqmText, positive = true).error != null,
-                                        supportingText = { NumberFieldInput.nonNegative(sqmText, positive = true).error?.let { Text(it) } },
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        val sqm = NumberFieldInput.nonNegative(sqmText, positive = true).value ?: return@Button
-                                        viewModel.generateTenantUtilityStatement(tenantName, unitName, sqm)
-                                    },
-                                    enabled = !isGeneratingUtility && NumberFieldInput.nonNegative(sqmText, positive = true).error == null,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isGeneratingUtility) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Abrechnung wird erstellt...", fontSize = 12.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Betriebskosten-Abrechnung generieren", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                utilityStatement?.let { statement ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                        border = BorderStroke(1.dp, EmeraldGreen.copy(alpha = 0.4f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("Ergebnis Nebenkostenabrechnung (${statement.period})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = DarkNavy)
-                                            Text("Mieteranteil: ${statement.tenantShareAmount} € • Vorauszahlungen: ${statement.prepaymentsAmount} €", fontSize = 11.sp, color = SlateGray)
-
-                                            Surface(
-                                                color = if (statement.balanceAmount >= 0) EmeraldGreen.copy(alpha = 0.15f) else CrimsonRed.copy(alpha = 0.15f),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = if (statement.balanceAmount >= 0) "Nachzahlung Mieter: +${statement.balanceAmount} €" else "Guthaben Mieter: ${statement.balanceAmount} €",
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp,
-                                                    color = if (statement.balanceAmount >= 0) EmeraldGreen else CrimsonRed
-                                                )
-                                            }
-
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text("Kostenaufschlüsselung:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                            statement.costBreakdown.forEach { item ->
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Text("${item.category} (${item.costKey})", fontSize = 10.5.sp, color = SlateGray, modifier = Modifier.weight(1f))
-                                                    Text("${item.tenantShare} €", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = DarkNavy)
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text("Anschreiben-Entwurf:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                            Surface(
-                                                color = Color.White,
-                                                shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                                            ) {
-                                                Text(
-                                                    text = statement.formalDraftText,
-                                                    fontSize = 10.sp,
-                                                    color = DarkNavy,
-                                                    modifier = Modifier.padding(8.dp),
-                                                    lineHeight = 14.sp
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                Text("Die Abrechnung wird ohne KI aus deinen geprüften Belegen, Wohnflächen und Vorauszahlungen gerechnet.",
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Ui2PrimaryButton("Nebenkostenabrechnung öffnen", { onDismiss(); viewModel.openUtilityStatement() },
+                                    Modifier.fillMaxWidth().testTag("ki_open_utility_statement"))
                             }
                         }
 

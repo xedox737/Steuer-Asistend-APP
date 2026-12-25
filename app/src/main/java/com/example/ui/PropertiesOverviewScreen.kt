@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,7 +63,8 @@ internal fun PropertiesOverviewScreen(
     summaryOf: (PropertyMetadata, List<WohneinheitStatus>, YearMonth) -> PropertyManagerSummary,
     onOpen: (PropertyMetadata) -> Unit,
     onReactivate: (PropertyMetadata) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onUtilities: (() -> Unit)? = null
 ) {
     var showArchive by rememberSaveable { mutableStateOf(false) }
     val (archived, active) = properties.partition { it.status == IMMOBILIE_ARCHIVIERT }
@@ -110,6 +112,12 @@ internal fun PropertiesOverviewScreen(
                 val units = unitsOf(property)
                 if (showArchive) ArchivedPropertyCard(property, units) { onReactivate(property) }
                 else PropertyOverviewCard(property, units, summaryOf(property, units, month), month) { onOpen(property) }
+            }
+            if (!showArchive && onUtilities != null) item(span = fullLine) {
+                Ui2Card(Modifier.fillMaxWidth()) {
+                    Ui2ListRow("Nebenkostenabrechnung", Modifier.testTag("open_utility_statement"), "Jahresabrechnung je Einheit",
+                        Icons.Outlined.Description, onClick = onUtilities)
+                }
             }
             if (!showArchive) item(span = fullLine) {
                 Box {

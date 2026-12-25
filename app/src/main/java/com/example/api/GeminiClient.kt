@@ -9,7 +9,6 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -179,27 +178,6 @@ data class TaxPlausibilityReport(
     @Json(name = "is15PercentLimitExceeded") val is15PercentLimitExceeded: Boolean = false,
     @Json(name = "findings") val findings: List<TaxFinding> = emptyList(),
     @Json(name = "summaryText") val summaryText: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class UtilityCostItem(
-    @Json(name = "category") val category: String = "",
-    @Json(name = "totalBuildingCost") val totalBuildingCost: Double = 0.0,
-    @Json(name = "costKey") val costKey: String = "",
-    @Json(name = "tenantShare") val tenantShare: Double = 0.0
-)
-
-@JsonClass(generateAdapter = true)
-data class TenantUtilityStatement(
-    @Json(name = "tenantName") val tenantName: String = "",
-    @Json(name = "unitName") val unitName: String = "",
-    @Json(name = "period") val period: String = "",
-    @Json(name = "totalOperatingCosts") val totalOperatingCosts: Double = 0.0,
-    @Json(name = "tenantShareAmount") val tenantShareAmount: Double = 0.0,
-    @Json(name = "prepaymentsAmount") val prepaymentsAmount: Double = 0.0,
-    @Json(name = "balanceAmount") val balanceAmount: Double = 0.0,
-    @Json(name = "costBreakdown") val costBreakdown: List<UtilityCostItem> = emptyList(),
-    @Json(name = "formalDraftText") val formalDraftText: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -856,75 +834,6 @@ object GeminiClient {
             } else null
         } catch (e: Exception) {
             DiagnosticLog.e(TAG, "Tax plausibility check failed")
-            null
-        }
-    }
-
-    // --- 2. KI-MIETNEBENKOSTEN- & BETRIEBSKOSTENABRECHNUNG ---
-    suspend fun generateTenantUtilityStatement(
-        tenantName: String,
-        unitName: String,
-        sqm: Double,
-        totalBuildingSqm: Double = 520.0,
-        year: Int = 2025,
-        receipts: List<com.example.data.Receipt>,
-        apiKeyOverride: CharArray? = null
-    ): TenantUtilityStatement? {
-        val apiKey = apiKeyOverride?.concatToString()?.trim().orEmpty()
-        if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") return null
-
-        val operatingReceipts = receipts.filter { 
-            it.hauptkategorie.contains("Betriebskosten", ignoreCase = true) ||
-            it.hauptkategorie.contains("Laufende", ignoreCase = true)
-        }.joinToString("\n") { r ->
-            "- ${r.datum}: ${r.aussteller} (${r.unterkategorie}) = ${r.bruttobetrag} EUR, WE: ${r.wohneinheit}"
-        }
-
-        val prompt = """
-            Erstelle eine formell korrekte deutsche Betriebskostenabrechnung (Mietnebenkostenabrechnung) für das Jahr $year.
-            Mieter: $tenantName, Wohneinheit: $unitName ($sqm m² von gesamt $totalBuildingSqm m²).
-            
-            Umlagefähige Ausgaben im Haus:
-            $operatingReceipts
-
-            Berechne den Anteil für den Mieter nach Wohnfläche ($sqm / $totalBuildingSqm) oder direkt zugeordneten Kosten.
-            Ggf. angenommene Vorauszahlungen des Mieters: 1800.00 EUR.
-
-            Erstelle ein exaktes JSON im Format:
-            {
-              "tenantName": "$tenantName",
-              "unitName": "$unitName",
-              "period": "01.01.$year - 31.12.$year",
-              "totalOperatingCosts": 12400.00,
-              "tenantShareAmount": 1950.00,
-              "prepaymentsAmount": 1800.00,
-              "balanceAmount": 150.00,
-              "costBreakdown": [
-                {
-                  "category": "Grundsteuer & Gebäudeversicherung",
-                  "totalBuildingCost": 3200.00,
-                  "costKey": "Wohnfläche ($sqm m² / $totalBuildingSqm m²)",
-                  "tenantShare": 492.30
-                }
-              ],
-              "formalDraftText": "Sehr geehrte/r $tenantName,\n\nhiermit erhalten Sie Ihre Betriebskostenabrechnung für das Jahr $year..."
-            }
-        """.trimIndent()
-
-        val request = GeminiRequest(
-            contents = listOf(Content(parts = listOf(Part(text = prompt)))),
-            generationConfig = GenerationConfig(responseMimeType = "application/json", temperature = 0.2)
-        )
-
-        return try {
-            val response = generateContentWithRetry(apiKey, request)
-            val jsonText = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-            if (jsonText != null) {
-                val cleaned = jsonText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-                moshi.adapter(TenantUtilityStatement::class.java).fromJson(cleaned)
-            } else null
-        } catch (e: Exception) {
-            DiagnosticLog.e(TAG, "Utility statement generation failed")
             null
         }
     }
