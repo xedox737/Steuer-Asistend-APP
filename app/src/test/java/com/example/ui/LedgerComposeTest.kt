@@ -174,8 +174,6 @@ class LedgerComposeTest {
         ui.onNodeWithText("DATEV Export").performScrollTo().performClick()
         assertEquals(AppScreen.DATEV_EXPORT, vm.currentScreen.value)
         ui.onNodeWithTag("accounting_tools").performScrollTo().performClick()
-        ui.onNodeWithTag("legacy_description_backfill_button").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithTag("existing_payment_backfill_button").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Saldenaufstellung").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("DATEV-Kontenrahmen SKR 03").performScrollTo().assertIsDisplayed()
         ui.onNodeWithTag("accounting_pdf").performScrollTo().performClick()

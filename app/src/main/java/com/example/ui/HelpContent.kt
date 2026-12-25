@@ -18,8 +18,8 @@ internal data class HelpSection(
 
 /** Häufigste Fragen, stehen auf der Hilfeseite ganz oben. */
 internal val topHelpQuestions = listOf(
-    HelpQuestion("top_restore", "Sicherung wiederherstellen?", "Öffne Mehr → Daten & Sicherung → Backup & Cloud und tippe auf „Sicherung wiederherstellen“. Wähle die Sicherung aus und prüfe die Vorschau, bevor du bestätigst. Für geschützte Sicherungen brauchst du das Passwort, das du beim Einrichten festgelegt hast."),
-    HelpQuestion("top_missing_receipt", "Warum fehlt ein Beleg?", "Prüfe zuerst unter Belege, ob noch ein Suchtext oder ein Filter aktiv ist. Gelöschte Belege findest du unter Mehr → Einstellungen → App-Einstellungen → Verwaltung & Belege → Papierkorb und kannst sie dort wiederherstellen."),
+    HelpQuestion("top_restore", "Sicherung wiederherstellen?", "Öffne Mehr → Daten & Sicherung und tippe auf „Sicherung wiederherstellen“. Wähle die Sicherung aus und prüfe die Vorschau, bevor du bestätigst. Für geschützte Sicherungen brauchst du das Passwort, das du beim Einrichten festgelegt hast."),
+    HelpQuestion("top_missing_receipt", "Warum fehlt ein Beleg?", "Prüfe zuerst unter Belege, ob noch ein Suchtext oder ein Filter aktiv ist. Gelöschte Belege findest du unter Mehr → Einstellungen → Dokumente & Datenpflege → Papierkorb und kannst sie dort wiederherstellen."),
     HelpQuestion("top_rent_payments", "Wie prüfe ich Mietzahlungen?", "Öffne Mehr → Finanzen → Mieteingänge. Dort vergleichst du Soll und Ist. Gibt es noch nicht zugeordnete Zahlungen, erscheint „Zahlungen prüfen“.")
 )
 
@@ -48,15 +48,15 @@ internal val helpSections = listOf(
         HelpQuestion("finance_overview", "Was zeigt die Finanzübersicht?", "Die Übersicht fasst Einnahmen, Ausgaben, Ergebnis, Verlauf und Buchungen zusammen. Filter helfen dir, nach Jahr, Immobilie, Kategorie und Zeitraum einzugrenzen.")
     )),
     HelpSection("tax", "DATEV & Steuern", Icons.Default.Assessment, Ui2Tone.Warning, listOf(
-        HelpQuestion("tax_datev", "Wo finde ich den DATEV-Export?", "Öffne Mehr → Steuern & Auswertung → DATEV Export."),
+        HelpQuestion("tax_datev", "Wo finde ich den DATEV-Export?", "Öffne Mehr → Steuern → DATEV Export."),
         HelpQuestion("tax_ai_export", "Werden KI-Ergebnisse automatisch exportiert?", "Nein. KI-Vorschläge müssen geprüft werden; ungeprüfte KI-Daten sollen nicht automatisch in DATEV übernommen werden.")
     )),
     HelpSection("backup", "Backup & Wiederherstellung", Icons.Default.Cloud, Ui2Tone.Success, listOf(
-        HelpQuestion("backup_location", "Wo finde ich Backup & Cloud?", "Öffne Mehr → Daten & Sicherung → Backup & Cloud."),
+        HelpQuestion("backup_location", "Wo finde ich die Datensicherung?", "Öffne Mehr → Daten & Sicherung."),
         HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung.")
     )),
     HelpSection("ai", "KI & API-Schlüssel", Icons.Default.AutoAwesome, Ui2Tone.Ai, listOf(
-        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini oder Google Routes ein?", "Öffne Mehr → Einstellungen → App-Einstellungen. Unter KI & Anbieter kannst du die vorhandenen Dienste konfigurieren."),
+        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini oder Google Routes ein?", "Öffne Mehr → Einstellungen. Unter KI & Anbieter kannst du die vorhandenen Dienste konfigurieren."),
         HelpQuestion("ai_keys", "Werden API-Schlüssel im Backup gespeichert?", "Nein. API-Schlüssel werden lokal geschützt gespeichert und nicht in die App-Sicherung oder Exporte aufgenommen.")
     )),
     HelpSection("logbook", "Fahrtenbuch", Icons.Default.DirectionsCar, Ui2Tone.Info, listOf(

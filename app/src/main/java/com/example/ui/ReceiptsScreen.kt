@@ -110,7 +110,6 @@ fun ReceiptsListScreen(viewModel: ReceiptViewModel) {
     var recycleBin by rememberSaveable { mutableStateOf(false) }
 
     zoom?.let { FullScreenReceiptPreviewDialog(it) { zoom = null } }
-    if (recycleBin) RecycleBinDialog(viewModel = viewModel, onDismiss = { recycleBin = false })
     toDelete?.let { pending ->
         ReceiptDeleteConfirmationDialog({ toDelete = null }) { toDelete = null; viewModel.deleteReceipt(pending.id) }
     }
@@ -126,6 +125,8 @@ fun ReceiptsListScreen(viewModel: ReceiptViewModel) {
     val margin = if (rail) Ui2.screenPaddingTablet else Ui2.screenPadding
     val listState = rememberLazyListState()
     val tableScroll = rememberScrollState()
+    // Erst nach allen gemerkten Werten, damit Filter und Scrollstand beim Zurückkehren erhalten bleiben.
+    if (recycleBin) { RecycleBinScreen(viewModel) { recycleBin = false }; return }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val split = rail && usesTwoColumns(maxWidth.value, scale) && view == ReceiptView.LIST && allReceipts.isNotEmpty()
         val preview = if (split) shown.firstOrNull { it.id == previewId } ?: shown.firstOrNull() else null
@@ -294,7 +295,8 @@ fun ReceiptRowItem(
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ReceiptThumbnailBox(receipt.imageUrl, receipt, Modifier.size(56.dp, 72.dp).testTag("receipt_thumbnail_${receipt.id}"), compact = true, onZoomClick = onZoomClick)
+            val bilder = LocalDarstellung.current
+            if (bilder.belegvorschauen) ReceiptThumbnailBox(receipt.imageUrl, receipt, Modifier.size(56.dp * bilder.groesse.faktor, 72.dp * bilder.groesse.faktor).testTag("receipt_thumbnail_${receipt.id}"), compact = true, onZoomClick = onZoomClick)
             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(receipt.aussteller.ifBlank { "Unbekannter Aussteller" }, style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -330,7 +332,8 @@ fun ReceiptGridCard(
         color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column {
-            Box(Modifier.fillMaxWidth().height(96.dp).background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp)) {
+            val bilder = LocalDarstellung.current
+            if (bilder.belegvorschauen) Box(Modifier.fillMaxWidth().height(96.dp * bilder.groesse.faktor).background(MaterialTheme.colorScheme.surfaceVariant).padding(5.dp)) {
                 ReceiptThumbnailBox(receipt.imageUrl, receipt, Modifier.fillMaxSize(), onZoomClick = onZoomClick)
             }
             Column(Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -164,7 +164,8 @@ class PersistentStorageInventoryTest {
             "temporary-repair" to """File\(context\.cacheDir,\s*"repair_file_[^"\n]+"\)""",
             "temporary-scan-repair" to """File\(context\.cacheDir,\s*"repair_scan_[^"\n]+\.jpg"\)""",
             "retained-camera-original" to """File\(context\.cacheDir,\s*"temp_receipt_[^"\n]+\.jpg"\)""",
-            "saved-bank-export" to """File\(context\.cacheDir,\s*"exports"\)""",
+            "saved-bank-export" to """File\(context\.cacheDir,\s*"exports"\)"""),
+        "com/example/ui/DataCareScreens.kt" to mapOf(
             "temporary-overview-repair" to """File\(context\.cacheDir,\s*"overview_repair_[^"\n]+"\)"""),
         "com/example/data/OfflineBackupService.kt" to mapOf(
             "technical-export-staging" to """File\(context\.cacheDir,\s*"offline-export-[^"\n]+"\)""",

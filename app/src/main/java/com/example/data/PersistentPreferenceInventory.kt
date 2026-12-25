@@ -34,6 +34,8 @@ internal object PersistentPreferenceInventory {
         // Folder IDs belong to the connected Drive, and are resolved from its mappings file.
         Store("category_folder_mappings_prefs", Kind.CACHE),
         Store("app_installation_prefs", Kind.LOCAL_ONLY),
+        // Bilder und Vorschaugröße gehören zum Bildschirm dieses Geräts, nicht zum Datenbestand.
+        Store("display_prefs", Kind.LOCAL_ONLY),
         Store("restore_journal_prefs", Kind.LOCAL_ONLY),
         Store("duplicate_cleanup_journals", Kind.LOCAL_ONLY),
         Store("metadata_duplicate_cleanup_audit", Kind.LOCAL_ONLY)

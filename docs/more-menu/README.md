@@ -1,5 +1,7 @@
 # Mehr-Menü logisch neu strukturieren
 
+> Historischer Stand. Seit Umbau-Schritt 11j (24.12.2026) steht das Menü in `ui/MoreScreen.kt` mit den Gruppen Finanzen, Steuern, Verwaltung und App; die Test-Tags `more_item_<Titel>` sind unverändert.
+
 Basis-main: `d880ea54b03a3a658cdcadd1ad1755c2af7349bc` (gemergter PR #100).
 Branch: `agent/more-menu-structure`. Kein Merge vorgesehen.
 

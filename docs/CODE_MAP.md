@@ -102,14 +102,14 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | RENT_OVERVIEW | `RentIncomeWithTenantHistoryScreen`; Monat in `RentMonthScreen.kt`, Jahr in `RentIncomeFeature.kt`, Mietverlauf in `RentPlanScreen.kt` | RentTenantWrapper.kt |
 | TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt` | TaxScreens.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
-| MORE | `MoreScreen` | ImmobilienManagerFeature.kt |
+| MORE | `MoreScreen` | MoreScreen.kt |
 | BANK | `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
 | DOCUMENTS | `DocumentManagementScreen`; Seiten in `DocumentsScreen.kt`, Aufbereitung in `DocumentPresentation.kt` | DocumentFeature.kt |
 | LOGBOOK | `LogbookScreen`; Fahrten und Standardrouten in `LogbookManagement.kt`, Vorschläge in `app/fahrtenbuch/Fahrtvorschlaege.kt` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen`; Prüfprotokoll in `DatevAuditHistory.kt` | DatevExportScreen.kt |
 
-Weitere Screens: Einstellungen `AppSettingsScreen.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt`, Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Wiederherstellungsstatus `RestoreStatusScreen.kt`.
+Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt`, Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Wiederherstellungsstatus `RestoreStatusScreen.kt`.
 
-Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog`/`KiLearnedRulesDialog`, Papierkorb `RecycleBinDialog`, Drive-Dialoge `DriveRestore*Dialog`.
+Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog`/`KiLearnedRulesDialog`, Drive-Dialoge `DriveRestore*Dialog`.
 
 `ReceiptViewModel.kt` (ab `class ReceiptViewModel`) bündelt Zustand und Aktionen aller Bereiche; gezielt nach dem Funktionsnamen suchen.

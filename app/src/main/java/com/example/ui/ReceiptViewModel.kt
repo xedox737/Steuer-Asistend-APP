@@ -185,6 +185,14 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
 
     private val sharedPrefs = com.example.data.PersistentPreferenceInventory.open(application, "google_drive_prefs")
+    private val darstellungStore = com.example.app.darstellung.DarstellungStore(application)
+    private val _darstellung = MutableStateFlow(darstellungStore.laden())
+    val darstellung: StateFlow<com.example.app.darstellung.Darstellung> = _darstellung.asStateFlow()
+    fun setDarstellung(wert: com.example.app.darstellung.Darstellung) {
+        darstellungStore.speichern(wert)
+        _darstellung.value = wert
+    }
+
     private val _aiProviderState = MutableStateFlow(AiProviderSettings.loadState(application))
     val aiProviderState: StateFlow<AiProviderState> = _aiProviderState.asStateFlow()
 

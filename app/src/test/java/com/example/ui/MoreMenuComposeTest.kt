@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -9,6 +8,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import com.example.MainActivity
 import com.example.data.OfflineBackupHistory
+import com.example.ui.theme.ImmoPalette
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.*
 import org.junit.Rule
@@ -24,22 +24,23 @@ import org.robolectric.annotation.GraphicsMode
 class MoreMenuComposeTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val vm get() = ViewModelProvider(ui.activity)[ReceiptViewModel::class.java]
+    // Kennungen der Einträge; die letzte Gruppe hat nach Vorlage keine Überschrift.
     private val groups = linkedMapOf(
         "Finanzen" to listOf("Bank & Kontoauszüge", "Einnahmen & Ausgaben", "Mieteingänge"),
-        "Steuern & Auswertung" to listOf("Steuerliche Übersicht", "AfA Gebäude", "Sanierungs-Monitor", "DATEV Export"),
+        "Steuern" to listOf("Steuerliche Übersicht", "AfA Gebäude", "Sanierungs-Monitor", "DATEV Export"),
         "Verwaltung" to listOf("Dokumentenakte", "Fahrtenbuch"),
-        "KI & Automatisierung" to listOf("Gelernte Regeln"),
-        "Daten & Sicherung" to listOf("Backup & Cloud"),
-        "Hilfe & Info" to listOf("Hilfe & FAQ", "Über ImmoPilot"),
-        "Einstellungen" to listOf("App-Einstellungen")
+        "App" to listOf("Gelernte Regeln", "Backup & Cloud", "Hilfe & FAQ", "Über ImmoPilot", "App-Einstellungen")
     )
+    private val success = ImmoPalette.OnGreenContainer
+    private val info = ImmoPalette.OnBlueContainer
+    private val warning = ImmoPalette.OnOrangeContainer
+    private val neutral = ImmoPalette.InkMuted
     private val iconColors = mapOf(
-        "Bank & Kontoauszüge" to AccentBlue, "Einnahmen & Ausgaben" to CrimsonRed,
-        "Mieteingänge" to AccentBlue, "Steuerliche Übersicht" to WarmOrange, "AfA Gebäude" to AccentBlue,
-        "Sanierungs-Monitor" to EmeraldGreen, "DATEV Export" to EmeraldGreen,
-        "Dokumentenakte" to AccentBlue, "Fahrtenbuch" to AccentBlue,
-        "Gelernte Regeln" to Color(0xFF7C3AED), "Backup & Cloud" to EmeraldGreen,
-        "Hilfe & FAQ" to AccentBlue, "Über ImmoPilot" to SlateGray, "App-Einstellungen" to SlateGray
+        "Bank & Kontoauszüge" to success, "Einnahmen & Ausgaben" to success, "Mieteingänge" to success,
+        "Steuerliche Übersicht" to warning, "AfA Gebäude" to success, "Sanierungs-Monitor" to warning, "DATEV Export" to success,
+        "Dokumentenakte" to info, "Fahrtenbuch" to info,
+        "Gelernte Regeln" to ImmoPalette.OnPurpleContainer, "Backup & Cloud" to warning,
+        "Hilfe & FAQ" to info, "Über ImmoPilot" to neutral, "App-Einstellungen" to neutral
     )
     private fun openMore() { ui.onNodeWithTag("nav_item_more").performClick(); ui.waitForIdle() }
     private fun menu() = ui.onNodeWithTag("more_menu")
@@ -72,14 +73,15 @@ class MoreMenuComposeTest {
         val navTop = ui.onNodeWithTag("bottom_navigation").fetchSemanticsNode().boundsInRoot.top
         val checked = mutableSetOf<String>()
         iconColors.forEach { (title, color) ->
-            val node = ui.onAllNodesWithTag("more_icon_$title", useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+            val node = ui.onAllNodesWithTag("more_item_$title").fetchSemanticsNodes().singleOrNull()
             if (node != null && ui.onNodeWithTag("more_item_$title").isDisplayed() && node.boundsInRoot.width > 0 && node.boundsInRoot.height > 0 &&
                 node.boundsInRoot.top >= menu().fetchSemanticsNode().boundsInRoot.top && node.boundsInRoot.bottom <= navTop) {
                 val bounds = node.boundsInRoot
                 val expected = color.toArgb()
                 var matching = 0
                 for (y in bounds.top.toInt().coerceAtLeast(0) until bounds.bottom.toInt().coerceAtMost(bitmap.height)) {
-                    for (x in bounds.left.toInt().coerceAtLeast(0) until bounds.right.toInt().coerceAtMost(bitmap.width)) {
+                    // Nur die 36 dp breite Symbolkachel am Zeilenanfang.
+                    for (x in bounds.left.toInt().coerceAtLeast(0) until (bounds.left + 36 * ui.activity.resources.displayMetrics.density).toInt()) {
                         val actual = bitmap.getPixel(x, y)
                         if (listOf(android.graphics.Color.red(actual) - android.graphics.Color.red(expected),
                                 android.graphics.Color.green(actual) - android.graphics.Color.green(expected),
@@ -116,7 +118,7 @@ class MoreMenuComposeTest {
         ui.onNodeWithText("Objekte & Steuern").assertDoesNotExist()
         menu().performScrollToIndex(0); shell()
         val colored = capture("393-overview").toMutableSet()
-        menu().performScrollToNode(hasTestTag("more_group_Einstellungen")); shell()
+        menu().performScrollToNode(hasTestTag("more_item_App-Einstellungen")); shell()
         colored += capture("393-end")
         assertEquals("Scroll screenshots must cover all colored icons", iconColors.keys, colored)
     }

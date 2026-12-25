@@ -10,10 +10,8 @@ import android.content.Intent
 import android.net.Uri
 import android.content.Context
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.compose.BackHandler
 import com.google.mlkit.vision.documentscanner.*
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.RotateLeft
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.FilterBAndW
@@ -51,13 +49,11 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Assessment
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -104,7 +100,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Calculate
 
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -118,7 +113,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Cloud
@@ -148,7 +142,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -205,7 +198,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.example.data.Receipt
 import com.example.data.PropertyMetadata
@@ -230,9 +222,18 @@ val NumberFormatter = DecimalFormat("#,##0.00 €").apply {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Was Übersichten und Belegliste an Bildern zeigen; gewählt unter App-Einstellungen → Bilder & Vorschauen. */
+internal val LocalDarstellung = androidx.compose.runtime.staticCompositionLocalOf { com.example.app.darstellung.Darstellung() }
+
 @Composable
 fun ReceiptAppUi(viewModel: ReceiptViewModel) {
+    val darstellung by viewModel.darstellung.collectAsStateWithLifecycle()
+    androidx.compose.runtime.CompositionLocalProvider(LocalDarstellung provides darstellung) { ReceiptAppContent(viewModel) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val primaryNavigationReset by viewModel.primaryNavigationReset.collectAsStateWithLifecycle()
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
@@ -3298,13 +3299,6 @@ fun LedgerScreen(viewModel: ReceiptViewModel, propertyId: String? = null) {
 internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
     val receipts by viewModel.receipts.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val isPaymentBackfillRunning by viewModel.isBackfillingPaymentMethods.collectAsStateWithLifecycle()
-    val paymentBackfillStatus by viewModel.paymentBackfillStatus.collectAsStateWithLifecycle()
-    val isDescriptionBackfillRunning by viewModel.isBackfillingDescriptions.collectAsStateWithLifecycle()
-    val descriptionBackfillStatus by viewModel.descriptionBackfillStatus.collectAsStateWithLifecycle()
-    val descriptionBackfillCandidates by viewModel.descriptionBackfillCandidates.collectAsStateWithLifecycle()
-    var showDescriptionBackfillPreview by remember { mutableStateOf(false) }
-
     // Calculate totals per DATEV Konto
     val kontoMap = receipts.groupBy { it.kontoNr }
     val sortedKonten = listOf("0050", "2110", "2120", "4830", "4670", "4970")
@@ -3519,120 +3513,11 @@ internal fun AccountingSupportPanel(viewModel: ReceiptViewModel) {
             Ui2ListRow("PDF-Bericht · Finanzamt", Modifier.testTag("accounting_pdf"), "Steuerjahr als PDF erstellen und teilen",
                 Icons.Default.Description, onClick = { showTaxYearDialog = true })
             Ui2RowDivider()
-            Ui2ListRow("Datenpflege & SKR03", Modifier.testTag("accounting_tools"), "Altbelege nacherkennen, Kontensalden",
-                Icons.Default.Build, Ui2Tone.Neutral, onClick = { toolsExpanded = !toolsExpanded },
+            Ui2ListRow("Kontensalden SKR 03", Modifier.testTag("accounting_tools"), "Summen je Konto aus allen Belegen",
+                Icons.Default.Calculate, Ui2Tone.Neutral, onClick = { toolsExpanded = !toolsExpanded },
                 trailing = { Icon(if (toolsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (toolsExpanded) "Einklappen" else "Ausklappen") })
         }
         if (toolsExpanded) Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, BorderColor)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Altbelege – Beschreibung nacherkennen", fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text(
-                    descriptionBackfillStatus ?: "Prüft nur leere oder offensichtlich durch Aussteller/Adresse ersetzte Beschreibungen. Andere Belegdaten bleiben unverändert.",
-                    fontSize = 11.sp,
-                    color = SlateGray
-                )
-                Button(
-                    onClick = { viewModel.analyzeLegacyDescriptions() },
-                    enabled = !isDescriptionBackfillRunning,
-                    modifier = Modifier.fillMaxWidth().testTag("legacy_description_backfill_button")
-                ) {
-                    Text(if (isDescriptionBackfillRunning) "Altbelege werden geprüft …" else "Altbelege prüfen")
-                }
-                if (descriptionBackfillCandidates.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { showDescriptionBackfillPreview = true },
-                        modifier = Modifier.fillMaxWidth().testTag("legacy_description_preview_button")
-                    ) {
-                        Text("Vorschau (${descriptionBackfillCandidates.size})")
-                    }
-                }
-            }
-        }
-
-        if (showDescriptionBackfillPreview && descriptionBackfillCandidates.isNotEmpty()) {
-            var selectedIds by remember(descriptionBackfillCandidates) {
-                mutableStateOf(descriptionBackfillCandidates.filter { it.isSafe }.map { it.receiptId }.toSet())
-            }
-            AlertDialog(
-                onDismissRequest = { showDescriptionBackfillPreview = false },
-                title = { Text("Beschreibungen prüfen", fontWeight = FontWeight.Bold, color = DarkNavy) },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "Sichere Treffer sind vorausgewählt. Es wird ausschließlich das Feld Beschreibung/Zweck geändert.",
-                            fontSize = 11.sp,
-                            color = SlateGray
-                        )
-                        descriptionBackfillCandidates.forEach { candidate ->
-                            val selected = candidate.receiptId in selectedIds
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                border = BorderStroke(1.dp, BorderColor)
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = selected,
-                                            onCheckedChange = { checked ->
-                                                selectedIds = if (checked) selectedIds + candidate.receiptId else selectedIds - candidate.receiptId
-                                            }
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(candidate.displayId, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DarkNavy)
-                                            Text(candidate.aussteller, fontSize = 10.sp, color = SlateGray)
-                                        }
-                                        Text(if (candidate.isSafe) "Sicher" else "Prüfen", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (candidate.isSafe) EmeraldGreen else Color(0xFFD97706))
-                                    }
-                                    Text("Grund: ${candidate.reason}", fontSize = 10.sp, color = SlateGray)
-                                    Text("Alt: ${candidate.oldDescription.ifBlank { "(leer)" }}", fontSize = 11.sp, color = Color(0xFF991B1B))
-                                    Text("Neu: ${candidate.newDescription}", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = DarkNavy)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.applyDescriptionBackfill(selectedIds)
-                            showDescriptionBackfillPreview = false
-                        },
-                        enabled = selectedIds.isNotEmpty()
-                    ) { Text("Ausgewählte übernehmen") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDescriptionBackfillPreview = false }) { Text("Abbrechen") }
-                }
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            border = BorderStroke(1.dp, BorderColor)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Zahlungsarten bestehender Belege", fontWeight = FontWeight.Bold, color = DarkNavy)
-                Text(paymentBackfillStatus ?: "Unbekannte Zahlungsarten können aus Belegtext und vorhandenen Originalbildern nacherkannt werden.", fontSize = 11.sp, color = SlateGray)
-                Button(
-                    onClick = { viewModel.backfillPaymentMethods() },
-                    enabled = !isPaymentBackfillRunning,
-                    modifier = Modifier.fillMaxWidth().testTag("existing_payment_backfill_button")
-                ) {
-                    Text(if (isPaymentBackfillRunning) "Nacherkennung läuft …" else "Zahlungsarten nacherkennen")
-                }
-            }
-        }
-
         Text(
             "DATEV-Kontenrahmen SKR 03",
             fontSize = 16.sp,
@@ -7138,154 +7023,6 @@ fun ConfirmRepairDocumentDialog(
 }
 
 @Composable
-fun DocumentStatusOverviewDialog(
-    viewModel: ReceiptViewModel,
-    onDismiss: () -> Unit
-) {
-    val receipts by viewModel.receipts.collectAsStateWithLifecycle()
-    val downloadStatusMap by viewModel.documentDownloadStatus.collectAsStateWithLifecycle()
-
-    val context = LocalContext.current
-
-    var selectedReceiptForRepair by remember { mutableStateOf<Receipt?>(null) }
-    var pendingRepairFile by remember { mutableStateOf<File?>(null) }
-    var pendingValidation by remember { mutableStateOf<FileValidationResult?>(null) }
-    var repairErrorMsg by remember { mutableStateOf<String?>(null) }
-
-    val repairFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { selectedUri ->
-            selectedReceiptForRepair?.let { receipt ->
-                try {
-                    val inputStream = context.contentResolver.openInputStream(selectedUri)
-                    val tempFile = File(context.cacheDir, "overview_repair_${System.currentTimeMillis()}")
-                    inputStream?.use { input ->
-                        tempFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    val validation = viewModel.validateFileForRepair(context, tempFile)
-                    if (validation.isValid) {
-                        pendingRepairFile = tempFile
-                        pendingValidation = validation
-                        repairErrorMsg = null
-                    } else {
-                        repairErrorMsg = validation.errorMessage ?: "Ungültiges Dokument"
-                    }
-                } catch (e: Exception) {
-                    repairErrorMsg = "Fehler beim Lesen der Datei: ${e.message}"
-                }
-            }
-        }
-    }
-
-    if (selectedReceiptForRepair != null && pendingRepairFile != null && pendingValidation != null) {
-        ConfirmRepairDocumentDialog(
-            receipt = selectedReceiptForRepair!!,
-            file = pendingRepairFile!!,
-            validation = pendingValidation!!,
-            viewModel = viewModel,
-            onDismiss = {
-                pendingRepairFile = null
-                pendingValidation = null
-                selectedReceiptForRepair = null
-            }
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(24.dp))
-                Text("Dokumenten-Status Übersicht", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = DarkNavy)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (repairErrorMsg != null) {
-                    Card(colors = CardDefaults.cardColors(containerColor = CrimsonRed.copy(alpha = 0.1f))) {
-                        Text(repairErrorMsg!!, fontSize = 11.sp, color = CrimsonRed, modifier = Modifier.padding(8.dp))
-                    }
-                }
-
-                Text(
-                    "Übersicht des Dokumenten-Status aller gespeicherten Belege:",
-                    fontSize = 12.sp,
-                    color = SlateGray
-                )
-
-                receipts.forEach { receipt ->
-                    val status = downloadStatusMap[receipt.id]
-                    val isMissingOrError = receipt.driveFileId.isNullOrEmpty() || status?.state == DocumentState.ERROR || status?.state == DocumentState.UNSUPPORTED
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isMissingOrError) CrimsonRed.copy(alpha = 0.05f) else EmeraldGreen.copy(alpha = 0.05f)
-                        ),
-                        border = BorderStroke(1.dp, if (isMissingOrError) CrimsonRed.copy(alpha = 0.3f) else EmeraldGreen.copy(alpha = 0.3f))
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "${receipt.getEffectiveDisplayId()}: ${receipt.aussteller}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
-                                    color = DarkNavy
-                                )
-                                Text(
-                                    if (isMissingOrError) "⚠️ Reparierbar / Fehlt" else "✓ In Ordnung",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isMissingOrError) CrimsonRed else EmeraldGreen
-                                )
-                            }
-                            Text(
-                                "Datum: ${DateFormatUtils.safeFormat(receipt.datum)} | ${receipt.bruttobetrag} € | ${receipt.hauptkategorie}",
-                                fontSize = 10.5.sp,
-                                color = SlateGray
-                            )
-                            if (isMissingOrError) {
-                                Button(
-                                    onClick = {
-                                        selectedReceiptForRepair = receipt
-                                        repairFilePickerLauncher.launch(arrayOf("image/*", "application/pdf"))
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    modifier = Modifier.align(Alignment.End)
-                                ) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Original nachreichen", fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss, colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)) {
-                Text("Schließen")
-            }
-        }
-    )
-}
-
-@Composable
 fun OriginalReceiptAuditDialog(
     report: com.example.data.OriginalReceiptAuditReport,
     onDismiss: () -> Unit,
@@ -7716,500 +7453,6 @@ fun MetadataDuplicateReportDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)
             ) {
                 Text("Schließen", fontWeight = FontWeight.Bold)
-            }
-        }
-    )
-}
-
-@Composable
-fun RecycleBinDialog(
-    viewModel: ReceiptViewModel,
-    onDismiss: () -> Unit
-) {
-    val deletedReceipts by viewModel.deletedReceipts.collectAsStateWithLifecycle()
-    val duplicateCleanupState by viewModel.duplicateCleanupState.collectAsStateWithLifecycle()
-    var receiptToPermanentlyDelete by remember { mutableStateOf<Receipt?>(null) }
-    var permanentDeleteError by remember { mutableStateOf<String?>(null) }
-    var showDeleteSuccess by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        viewModel.loadPendingDuplicateCleanupOperations()
-    }
-
-    when (val cleanupState = duplicateCleanupState) {
-        is DuplicateCleanupUiState.MergeConfirmation -> AlertDialog(
-            onDismissRequest = viewModel::dismissDuplicateCleanupState,
-            title = { Text("Dubletten sicher zusammenführen", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Erhalten bleibt: ${cleanupState.preview.canonical.displayId}")
-                    Text(
-                        "Entfernt werden: " +
-                            cleanupState.preview.duplicatesToRemove.joinToString { it.displayId }
-                    )
-                    Text(
-                        "Die gemeinsame Hauptdatei wird nicht gelöscht.",
-                        color = EmeraldGreen,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (cleanupState.preview.metadataPlan.orphanMetadataFileIds.isNotEmpty()) {
-                        Text(
-                            "Verwaiste Metadatendateien nach Bestätigung: " +
-                                cleanupState.preview.metadataPlan.orphanMetadataFileIds.joinToString()
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = viewModel::confirmDuplicateMerge) {
-                    Text("Zusammenführen")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = viewModel::dismissDuplicateCleanupState) {
-                    Text("Abbrechen")
-                }
-            }
-        )
-
-        is DuplicateCleanupUiState.WholeGroupConfirmation -> AlertDialog(
-            onDismissRequest = viewModel::dismissDuplicateCleanupState,
-            title = { Text("Gesamte Dublettengruppe löschen", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Alle Belegdatensätze und Metadaten werden gelöscht. " +
-                            "Die gemeinsame Hauptdatei wird exakt einmal und zuletzt gelöscht.",
-                        color = CrimsonRed
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = cleanupState.firstConfirmation,
-                            onCheckedChange = {
-                                viewModel.setWholeDuplicateGroupConfirmations(
-                                    it,
-                                    cleanupState.secondConfirmation
-                                )
-                            }
-                        )
-                        Text("Ich habe die vollständige Gruppe geprüft.")
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = cleanupState.secondConfirmation,
-                            onCheckedChange = {
-                                viewModel.setWholeDuplicateGroupConfirmations(
-                                    cleanupState.firstConfirmation,
-                                    it
-                                )
-                            }
-                        )
-                        Text("Ich bestätige die unwiderrufliche Löschung.")
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = viewModel::confirmWholeDuplicateGroupDeletion,
-                    enabled = cleanupState.firstConfirmation && cleanupState.secondConfirmation,
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
-                ) {
-                    Text("Gruppe endgültig löschen")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = viewModel::dismissDuplicateCleanupState) {
-                    Text("Abbrechen")
-                }
-            }
-        )
-
-        else -> Unit
-    }
-
-    if (receiptToPermanentlyDelete != null) {
-        AlertDialog(
-            onDismissRequest = { receiptToPermanentlyDelete = null },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = CrimsonRed)
-                    Text("Endgültig löschen?", fontWeight = FontWeight.Bold, color = DarkNavy, fontSize = 16.sp)
-                }
-            },
-            text = {
-                Text(
-                    "Möchten Sie den Beleg '${receiptToPermanentlyDelete!!.getEffectiveDisplayId()}' wirklich unwiderruflich und endgültig löschen?\n\n" +
-                    "Diese Aktion kann nicht rückgängig gemacht werden. Die zugehörigen Dateien auf Google Drive werden, falls vorhanden, endgültig gelöscht. " +
-                    "Lokale Bilder bleiben erhalten. Nicht mehr zugeordnete Bilder können Sie unter Datensicherung → Datenintegrität prüfen einzeln entfernen.",
-                    fontSize = 13.sp,
-                    color = DarkNavy
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val receipt = receiptToPermanentlyDelete!!
-                        receiptToPermanentlyDelete = null
-                        viewModel.permanentlyDeleteReceipt(receipt) { result ->
-                            when (result) {
-                                is com.example.data.PermanentDeleteResult.Success -> {
-                                    showDeleteSuccess = true
-                                    permanentDeleteError = null
-                                }
-                                is com.example.data.PermanentDeleteResult.Error -> {
-                                    permanentDeleteError = result.message
-                                    showDeleteSuccess = false
-                                }
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                    modifier = Modifier.testTag("confirm_permanent_delete_button")
-                ) {
-                    Text("Unwiderruflich löschen")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { receiptToPermanentlyDelete = null }) {
-                    Text("Abbrechen")
-                }
-            }
-        )
-    }
-
-    if (showDeleteSuccess) {
-        AlertDialog(
-            onDismissRequest = { showDeleteSuccess = false },
-            title = { Text("Erfolgreich gelöscht", fontWeight = FontWeight.Bold, color = EmeraldGreen) },
-            text = { Text("Der Beleg wurde lokal gelöscht. Unter Datensicherung → Datenintegrität prüfen können Sie nicht mehr zugeordnete Scanbilder ansehen und einzeln entfernen.", fontSize = 13.sp) },
-            confirmButton = {
-                Button(onClick = { showDeleteSuccess = false }, colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)) {
-                    Text("OK")
-                }
-            }
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = null,
-                    tint = CrimsonRed,
-                    modifier = Modifier.size(24.dp)
-                )
-                Text("🗑️ Papierkorb", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = DarkNavy)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 500.dp)
-            ) {
-                Text(
-                    "Hier befinden sich alle gelöschten Belege. Sie können diese wiederherstellen oder unwiderruflich aus der Cloud löschen.",
-                    fontSize = 12.sp,
-                    color = SlateGray,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
-
-                Button(
-                    onClick = viewModel::analyzeReceiptDuplicates,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .testTag("analyze_receipt_duplicates_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)
-                ) {
-                    Text("Dubletten prüfen")
-                }
-
-                when (val cleanupState = duplicateCleanupState) {
-                    DuplicateCleanupUiState.Loading -> {
-                        Text(
-                            "Dubletten werden rein lesend geprüft …",
-                            fontSize = 12.sp,
-                            color = SlateGray,
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        )
-                    }
-                    is DuplicateCleanupUiState.PendingOperations -> {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = WarmOrange.copy(alpha = 0.08f)
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    "Abgebrochene Bereinigung gefunden",
-                                    fontWeight = FontWeight.Bold,
-                                    color = WarmOrange
-                                )
-                                cleanupState.operationIds.sorted().forEach { operationId ->
-                                    Button(
-                                        onClick = {
-                                            viewModel.resumeDuplicateCleanupOperation(operationId)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Bereinigung fortsetzen")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    is DuplicateCleanupUiState.Ready -> {
-                        if (cleanupState.groups.isEmpty()) {
-                            Text(
-                                "Keine Dublettengruppen gefunden.",
-                                color = EmeraldGreen,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            )
-                        } else {
-                            cleanupState.groups.forEach { group ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = 8.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = WarmOrange.copy(alpha = 0.08f)
-                                    )
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            "Hauptdatei: ${group.mainDriveFileId}",
-                                            fontSize = 10.sp,
-                                            color = SlateGray
-                                        )
-                                        Text(
-                                            "Kanonisch: ${group.canonical.displayId}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
-                                        )
-                                        Text(
-                                            "${group.duplicatesToRemove.size} lokale Dublette(n)",
-                                            fontSize = 11.sp
-                                        )
-                                        Text(
-                                            "Hauptdatei wird nicht gelöscht",
-                                            color = EmeraldGreen,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Row {
-                                            TextButton(
-                                                onClick = {
-                                                    viewModel.requestDuplicateMerge(group)
-                                                },
-                                                modifier = Modifier.testTag(
-                                                    "safe_merge_duplicate_group_button"
-                                                )
-                                            ) {
-                                                Text("Dubletten sicher zusammenführen")
-                                            }
-                                            TextButton(
-                                                onClick = {
-                                                    viewModel.requestWholeDuplicateGroupDeletion(group)
-                                                }
-                                            ) {
-                                                Text(
-                                                    "Gesamte Gruppe löschen",
-                                                    color = CrimsonRed
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    is DuplicateCleanupUiState.Completed -> {
-                        Text(
-                            "Dublettenbereinigung abgeschlossen.",
-                            color = EmeraldGreen,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        )
-                    }
-                    is DuplicateCleanupUiState.Failed -> {
-                        Text(
-                            cleanupState.message,
-                            color = CrimsonRed,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        )
-                    }
-                    else -> Unit
-                }
-
-                permanentDeleteError?.let { err ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = CrimsonRed.copy(alpha = 0.08f)),
-                        border = BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.3f)),
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    ) {
-                        Text(
-                            text = err,
-                            color = CrimsonRed,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-
-                if (deletedReceipts.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = null,
-                                tint = Color.LightGray,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Der Papierkorb ist leer", color = Color.Gray, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).testTag("recycle_bin_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(deletedReceipts.size) { index ->
-                            val receipt = deletedReceipts[index]
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = receipt.aussteller.ifEmpty { "Unbekannter Aussteller" },
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = DarkNavy,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "Belegdatum: ${DateFormatUtils.safeFormat(receipt.datum)} • Betrag: ${NumberFormatter.format(receipt.bruttobetrag)}",
-                                                fontSize = 11.sp,
-                                                color = SlateGray
-                                            )
-                                            receipt.deletedAt?.let { delAt ->
-                                                if (delAt.isNotEmpty()) {
-                                                    Text(
-                                                        text = "Gelöscht am: $delAt",
-                                                        fontSize = 10.sp,
-                                                        color = CrimsonRed,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        if (receipt.syncStatus == "DELETE_PENDING") {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = WarmOrange.copy(alpha = 0.1f),
-                                                border = BorderStroke(1.dp, WarmOrange.copy(alpha = 0.4f)),
-                                                modifier = Modifier.padding(start = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = "Löschung ausstehend",
-                                                    fontSize = 9.sp,
-                                                    color = WarmOrange,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (receipt.syncStatus == "DELETE_PENDING") {
-                                            TextButton(
-                                                onClick = { viewModel.deleteReceipt(receipt.id) },
-                                                modifier = Modifier.testTag("retry_delete_pending_button_${receipt.id}")
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = WarmOrange)
-                                                    Text("Erneut versuchen", fontSize = 11.sp, color = WarmOrange, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        } else {
-                                            TextButton(
-                                                onClick = { viewModel.restoreReceipt(receipt) },
-                                                modifier = Modifier.testTag("restore_receipt_button_${receipt.id}")
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = EmeraldGreen)
-                                                    Text("Wiederherstellen", fontSize = 11.sp, color = EmeraldGreen, fontWeight = FontWeight.Bold)
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(6.dp))
-
-                                        TextButton(
-                                            onClick = { receiptToPermanentlyDelete = receipt },
-                                            modifier = Modifier.testTag("permanent_delete_receipt_button_${receipt.id}")
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(14.dp), tint = CrimsonRed)
-                                                Text("Endgültig löschen", fontSize = 11.sp, color = CrimsonRed, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkNavy)
-            ) {
-                Text("Schließen")
             }
         }
     )

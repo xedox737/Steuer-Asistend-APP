@@ -158,7 +158,7 @@ private fun PropertyOverviewCard(
         Modifier.clickable(role = Role.Button, onClickLabel = "Immobilie öffnen", onClick = onClick)
             .testTag("property_card_${property.propertyId}")
     ) {
-        PropertyCoverImage(property, Modifier.fillMaxWidth().height(112.dp))
+        if (LocalDarstellung.current.immobilienbilder) PropertyCoverImage(property, Modifier.fillMaxWidth().height(112.dp))
         PropertyHeadline(property, units, chevron = true)
         Text("Miete " + month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN)),
             style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
@@ -220,7 +220,7 @@ private fun PropertyRentTile(
 @Composable
 private fun ArchivedPropertyCard(property: PropertyMetadata, units: List<WohneinheitStatus>, onReactivate: () -> Unit) {
     PropertyCardSurface(Modifier.testTag("archived_property_${property.propertyId}")) {
-        PropertyCoverImage(property, Modifier.fillMaxWidth().height(112.dp))
+        if (LocalDarstellung.current.immobilienbilder) PropertyCoverImage(property, Modifier.fillMaxWidth().height(112.dp))
         PropertyHeadline(property, units, chevron = false)
         Text("Alle Belege, Unterlagen und Buchungen sind weiterhin gespeichert.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
