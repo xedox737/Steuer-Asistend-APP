@@ -74,7 +74,7 @@ class AppDatePersistenceEmulatorTest : EmulatorTestSupport() {
         assertEquals("2026-10-11", reloaded.logbookTrips.value.single().date)
         assertEquals("09:35", reloaded.logbookTrips.value.single().time)
         ui.waitUntil(10_000) { reloaded.receipts.value.any { it.id == trip.expenseReceiptId } }
-        ui.onNodeWithText("11.10.2026").performScrollTo().assertIsDisplayed()
+        ui.onNode(hasTestTag("logbook_last_trip") and hasText("11.10.2026", substring = true)).performScrollTo().assertIsDisplayed()
         capture("date-logbook-after-fresh-activity")
     }
 }

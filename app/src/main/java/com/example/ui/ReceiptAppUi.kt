@@ -270,7 +270,7 @@ fun ReceiptAppUi(viewModel: ReceiptViewModel) {
             Box(
                 // Diese Bereiche begrenzen ihre Seiten selbst: Neu gestaltete nutzen auf dem Tablet die ganze Breite.
                 modifier = Modifier
-                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.BANK, AppScreen.DOCUMENTS, AppScreen.RENT_OVERVIEW, AppScreen.LEDGER, AppScreen.MORE, AppScreen.PROPERTIES, AppScreen.TAX_CALCULATOR, AppScreen.DATEV_EXPORT)) Dp.Unspecified else 900.dp)
+                    .widthIn(max = if (currentScreen in setOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.BANK, AppScreen.DOCUMENTS, AppScreen.RENT_OVERVIEW, AppScreen.LEDGER, AppScreen.MORE, AppScreen.PROPERTIES, AppScreen.TAX_CALCULATOR, AppScreen.DATEV_EXPORT, AppScreen.LOGBOOK)) Dp.Unspecified else 900.dp)
                     .fillMaxSize()
             ) {
             // Recreate only screen-local navigation/dialog state on a primary click.
