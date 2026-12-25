@@ -26,6 +26,7 @@ Bei Dateiänderungen MIME-Type, persistente URI-Rechte, PDF/JPG/PNG/WEBP, Objekt
 - `ui/BankTransactionDetailScreen.kt` (Buchungsdetails), `ui/BankTransactionSplitFeature.kt` (Aufteilen)
 - `data/BankRentAssignments.kt`, `data/BankTransactionSplit.kt`
 - `data/BankingModels.kt`
+- Mietzahlungen zuordnen, lösen und abfragen: Aktionen in `app/mieteingang/Mieteingaenge.kt`, Mietdaten dafür aus `ui/Mietbestand.kt` (siehe `ANWENDUNGSSCHICHT.md`)
 
 Bestehende Buchungsliste nicht unbeauftragt ändern. Bei Miet-Ist Bankzuordnung, Belegverknüpfung, Splits, Teil-/Überzahlungen und Doppelzählung gemeinsam prüfen.
 

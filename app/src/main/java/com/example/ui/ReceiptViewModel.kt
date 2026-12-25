@@ -2865,24 +2865,23 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Fachliche Aktionen für Mieteingänge; hier werden nur die Meldungen formuliert. */
+    internal val mieteingaenge by lazy {
+        com.example.app.mieteingang.Mieteingaenge(database,
+            Mietbestand(getApplication(), database, { properties.value }, ::getWohneinheitenForProperty))
+    }
+
     fun confirmBankRentSuggestion(
         suggestion: BankRentSuggestion,
         asPartial: Boolean = false,
         allocatedAmount: Double? = null
-    ) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val transaction = database.bankDao().getTransaction(suggestion.transactionId) ?: return@launch
-            val alreadyConfirmed = database.bankRentAssignmentDao().confirmedRentAmount(
-                suggestion.propertyId, suggestion.unitId, suggestion.rentMonth
-            )
-            val openBefore = (suggestion.expectedAmount - alreadyConfirmed).coerceAtLeast(0.0)
-            val amount = allocatedAmount ?: if (asPartial) minOf(transaction.absoluteAmount, openBefore) else transaction.absoluteAmount
-            if (amount <= 0.0 || amount > transaction.absoluteAmount + 0.01) {
-                _bankImportStatus.value = "Mietzuordnung nicht gespeichert: Betrag ist unplausibel."
-                return@launch
-            }
-            persistBankRentAssignment(transaction, suggestion, amount, com.example.data.BankRentAssignmentSource.USER_CONFIRMED)
-        }
+    ) = runRentAction("Mietzuordnung nicht gespeichert: Betrag ist unplausibel.") {
+        mieteingaenge.vorschlagBestaetigen.ausfuehren(com.example.app.mieteingang.MietvorschlagBestaetigen.Eingabe(
+            suggestion.transactionId,
+            com.example.app.mieteingang.Mietzuordnung(suggestion.propertyId, suggestion.unitId, suggestion.rentMonth,
+                suggestion.tenantReference, suggestion.paymentType, suggestion.unitName, suggestion.tenantName),
+            suggestion.expectedAmount, asPartial, allocatedAmount
+        ))
     }
 
     fun confirmManualBankRentAssignment(
@@ -2892,114 +2891,33 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         rentMonth: String,
         tenantReference: String,
         allocatedAmount: Double
-    ) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val transaction = database.bankDao().getTransaction(transactionId) ?: return@launch
-            val property = properties.value.firstOrNull { it.propertyId == propertyId }
-            val month = runCatching { java.time.YearMonth.parse(rentMonth) }.getOrNull()
-            if (property == null || month == null || allocatedAmount <= 0.0 || allocatedAmount > transaction.absoluteAmount + 0.01) {
-                _bankImportStatus.value = "Manuelle Mietzuordnung ungültig."
-                return@launch
-            }
-            val unit = getWohneinheitenForProperty(property).firstOrNull {
-                PropertyUnitScopedData.stableUnitId(propertyId, it) == unitId
-            }
-            if (unit == null) {
-                _bankImportStatus.value = "Die gewählte Wohneinheit existiert nicht."
-                return@launch
-            }
-            val periods = TenantHistoryStore.load(getApplication(), propertyId, unitId, unit.name)
-            val validTenant = periods.any { "tenant-${it.id}" == tenantReference } ||
-                (periods.isEmpty() && tenantReference == "tenant-${-unitId.hashCode().toLong()}")
-            if (!validTenant) {
-                _bankImportStatus.value = "Das gewählte Mietverhältnis existiert nicht."
-                return@launch
-            }
-            val expected = RentTrackingLogic.month(getApplication(), propertyId, unit, receipts.value, month).expected
-            if (expected <= 0.01) {
-                _bankImportStatus.value = "Für diesen Mietmonat besteht kein Miet-Soll."
-                return@launch
-            }
-            val tenantName = periods.firstOrNull { "tenant-${it.id}" == tenantReference }?.tenantName ?: unit.mieter
-            val suggestion = BankRentSuggestion(
-                transactionId = transactionId, propertyId = propertyId, unitId = unitId,
-                tenantReference = tenantReference, tenantName = tenantName, rentMonth = rentMonth,
-                expectedAmount = expected, actualAmount = transaction.absoluteAmount,
-                difference = transaction.absoluteAmount - expected, score = 0,
-                confidence = RentMatchConfidence.NIEDRIG,
-                reasons = listOf("Manuell aus bestehenden Mietdaten gewählt"),
-                paymentType = RentPaymentClassifier.classify(transaction),
-                conflictState = RentConflictState.NONE,
-                remainingAmount = (expected - allocatedAmount).coerceAtLeast(0.0),
-                propertyLabel = property.name, unitName = unit.name
-            )
-            persistBankRentAssignment(transaction, suggestion, allocatedAmount, com.example.data.BankRentAssignmentSource.MANUAL)
-        }
+    ) = runRentAction("Manuelle Mietzuordnung ungültig.") {
+        mieteingaenge.manuellZuordnen.ausfuehren(com.example.app.mieteingang.MieteManuellZuordnen.Eingabe(
+            transactionId, propertyId, unitId, rentMonth, tenantReference, allocatedAmount))
     }
 
-    private suspend fun persistBankRentAssignment(
-        transaction: com.example.data.BankTransaction,
-        suggestion: BankRentSuggestion,
-        amount: Double,
-        source: String
-    ) {
-        val now = java.time.Instant.now().toString()
-        val assignment = com.example.data.BankRentAssignment(
-            assignmentId = com.example.data.BankRentAssignmentIdentity.id(
-                transaction.transactionId, suggestion.propertyId, suggestion.unitId, suggestion.rentMonth, suggestion.paymentType
-            ),
-            transactionId = transaction.transactionId,
-            propertyId = suggestion.propertyId,
-            unitId = suggestion.unitId,
-            rentMonth = suggestion.rentMonth,
-            tenantReference = suggestion.tenantReference,
-            allocatedAmount = amount,
-            paymentType = suggestion.paymentType,
-            status = com.example.data.BankRentAssignmentStatus.CONFIRMED,
-            source = source,
-            createdAt = now,
-            updatedAt = now
-        )
-        database.bankRentAssignmentDao().upsert(assignment)
-        if (transaction.propertyId.isBlank() || transaction.unitId.isBlank()) {
-            database.bankDao().upsertTransaction(transaction.copy(
-                propertyId = transaction.propertyId.ifBlank { suggestion.propertyId },
-                unitId = transaction.unitId.ifBlank { suggestion.unitId },
-                updatedAt = now
-            ))
-        }
-        // A confirmed rental assignment may become Phase-2A evidence, but never activates a rule.
-        val syntheticEvidenceReceipt = Receipt(
-            id = 0,
-            aussteller = suggestion.tenantName,
-            datum = transaction.bookingDate,
-            uhrzeit = "",
-            bruttobetrag = amount,
-            hauptkategorie = "Miete, Nebenkosten & Kaution",
-            unterkategorie = when (suggestion.paymentType) {
-                RentPaymentType.KAUTION -> "Kaution"
-                RentPaymentType.NEBENKOSTEN -> "Betriebskosten/Nachzahlung"
-                else -> "Warmmiete"
-            },
-            kontoNr = "",
-            beschreibung = transaction.purpose,
-            wohneinheit = suggestion.unitName,
-            mieter = suggestion.tenantName,
-            zahlungsart = "Überweisung",
-            propertyId = suggestion.propertyId,
-            unitId = suggestion.unitId
-        )
-        com.example.data.BankLearningService(database.bankLearningRuleDao()).recordConfirmed(transaction, syntheticEvidenceReceipt)
-        _dismissedBankRentTransactions.value = _dismissedBankRentTransactions.value - transaction.transactionId
-        _bankImportStatus.value = "Mietzahlung wurde vom Nutzer bestätigt. Keine automatische Beleg-, DATEV- oder Steuerbuchung."
-    }
+    fun unlinkBankRentAssignment(assignmentId: String) = runRentAction("") { mieteingaenge.zuordnungLoesen.ausfuehren(assignmentId) }
 
-    fun unlinkBankRentAssignment(assignmentId: String) {
+    private fun runRentAction(invalid: String, action: suspend () -> com.example.app.mieteingang.MieteingangErgebnis) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val assignment = database.bankRentAssignmentDao().getById(assignmentId) ?: return@launch
-            database.bankRentAssignmentDao().deleteById(assignmentId)
-            refreshBankTransactionStatus(assignment.transactionId)
-            _bankImportStatus.value = "Mietzuordnung wurde gelöst; Restbetrag und Mietstatus werden neu abgeleitet."
+            _bankImportStatus.value = when (val result = action()) {
+                is com.example.app.mieteingang.MieteingangErgebnis.Zugeordnet -> {
+                    _dismissedBankRentTransactions.value = _dismissedBankRentTransactions.value - result.zuordnung.transactionId
+                    "Mietzahlung wurde vom Nutzer bestätigt. Keine automatische Beleg-, DATEV- oder Steuerbuchung."
+                }
+                is com.example.app.mieteingang.MieteingangErgebnis.Geloest ->
+                    "Mietzuordnung wurde gelöst; Restbetrag und Mietstatus werden neu abgeleitet."
+                is com.example.app.mieteingang.MieteingangErgebnis.Abgelehnt -> when (result.fehler) {
+                    com.example.app.mieteingang.MieteingangFehler.BUCHUNG_FEHLT -> "Die Bankbuchung ist nicht mehr vorhanden."
+                    com.example.app.mieteingang.MieteingangFehler.EINHEIT_FEHLT -> "Die gewählte Wohneinheit existiert nicht."
+                    com.example.app.mieteingang.MieteingangFehler.MIETVERHAELTNIS_FEHLT -> "Das gewählte Mietverhältnis existiert nicht."
+                    com.example.app.mieteingang.MieteingangFehler.KEIN_SOLL -> "Für diesen Mietmonat besteht kein Miet-Soll."
+                    com.example.app.mieteingang.MieteingangFehler.ZUORDNUNG_FEHLT -> "Die Mietzuordnung ist nicht mehr vorhanden."
+                    com.example.app.mieteingang.MieteingangFehler.BETRAG_UNGUELTIG,
+                    com.example.app.mieteingang.MieteingangFehler.OBJEKT_FEHLT,
+                    com.example.app.mieteingang.MieteingangFehler.MONAT_UNGUELTIG -> invalid
+                }
+            }
         }
     }
 
