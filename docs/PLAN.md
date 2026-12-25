@@ -43,6 +43,41 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 ## Phase 5 – API und MCP (eigener Auftrag nötig)
 Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READINESS_ARCHITECTURE.md`.
 
+## Versionsplan (Vorschlag)
+Stand heute: `versionName` 1.0, `versionCode` 1406, Datenbank-Version 35 (`app/build.gradle.kts`, `ReceiptDatabase.kt`).
+
+Versionen steigen bewusst langsam: Die fertige App bleibt Version 1.
+
+| Version | Wann |
+|---|---|
+| 1.0 | bis die App fertig ist; nur `versionCode` zählt hoch |
+| 1.0.0 | fertige App: bereit zum Testen durch andere |
+| 1.0.1, 1.0.2 … | Fehlerbehebungen nach der Fertigstellung |
+| 1.1.0, 1.2.0 … | neue Funktionen, z. B. KI-Assistent, API, MCP |
+| 2.0.0 | nur auf ausdrückliche Entscheidung des Nutzers |
+
+Regeln:
+- `versionCode` steigt mit jeder ausgelieferten APK und wird nie zurückgesetzt.
+- Datenbank-Version nur bei Schemaänderung erhöhen; Migrationen bleiben nicht destruktiv (siehe `AGENTS.md`).
+- Ab 1.0.0 bekommt jeder Release einen Git-Tag `vX.Y.Z` und einen Eintrag in `CHANGELOG.md`.
+
+Vor 1.0.0:
+- „Fertig“ heißt: Die App ist bereit zum Testen durch andere.
+- Vorschlag: Phasen 1–3 abschließen (offen: Schritt 14), KI-Assistent (Phase 4) erst danach.
+- Emulatortests auf diesem Stand ausführen.
+- Prüfen, dass die APK keine eigenen API-Schlüssel oder persönlichen Daten enthält.
+- Festlegen, wie Tester die APK bekommen und Fehler melden.
+- App-ID (`applicationId`, derzeit `com.aistudio.steuerassistent.vnhqkp`) endgültig festlegen; im Play Store später nicht änderbar.
+- Mit eigenem Release-Schlüssel signieren und ihn sicher aufbewahren.
+- Erster Start: kurze Anleitung oder Beispieldaten für Tester.
+- Die App ohne KI-API-Schlüssel testen.
+- Knopf „Feedback senden“ oder Absturzmeldung vorsehen.
+- Kurze Datenschutzerklärung: was lokal bleibt, was an Google Drive oder KI-Anbieter geht.
+- Wiederherstellung und Update über eine ältere Version durchspielen.
+- Play Store: Neue persönliche Entwicklerkonten (nach dem 13.11.2023) brauchen vorher einen geschlossenen Test mit mindestens 12 Testern über 14 Tage.
+- Am Gerät prüfen: Kamera, Scanner, KI-Auswertung, Tastaturverhalten.
+- `versionName` auf 1.0.0 setzen, `versionCode` erhöhen, `CHANGELOG.md` anlegen, nach `main` übernehmen.
+
 ## Offene Fragen
 - Keine.
 
@@ -72,3 +107,4 @@ Vorher entscheiden: Wird ein Server gebraucht? Siehe `docs/COMMERCIAL_WEB_READIN
 - 25.12.2026, Schritt 11k: Neue Seite „Nebenkostenabrechnung“ (`UtilityStatementScreen.kt`), erreichbar über die Immobilienübersicht. Gerechnet wird ohne KI auf dem Gerät (`app/nebenkosten/Nebenkostenabrechnung.kt`): geprüfte Betriebskostenbelege der Immobilie, nach Wohnfläche oder direkt je Wohnung, tageweise bei Mieterwechsel, abzüglich der bestätigten oder vereinbarten Vorauszahlungen. Heizkosten des ganzen Hauses und unklare Kostenarten sind erst nach eigener Prüfung enthalten, Vermieterkosten nie. Ergebnis und Anschreiben lassen sich kopieren und teilen; gespeichert wird nichts. Die bisherige KI-Abrechnung ist ersetzt: Sie fand wegen eines falschen Kategorienamens nie einen Beleg und setzte immer 1.800 € Vorauszahlung an. Offen: Verteilung nach Verbrauch (Heizkostenverordnung) und Speichern fertiger Abrechnungen. Alles bestanden: 2077 Unit-Tests (13 neu), Lint 0 Fehler/211 Warnungen, Debug- und Test-APK, `git diff --check`. Emulatortests nicht gelaufen.
 - 25.12.2026, Schritt 12a: Offene Punkte aus Phase 2 erledigt. Dunkler Modus für Kopfbereich, Navigation und die übrigen hellen Seiten; „Gelernte Regeln“ (`LearnedKnowledgeScreen.kt`) nach neuem Design mit Rückfrage vor „Alle löschen“. Datenbank Version 35 (nur ergänzte Spalten): weitere Darlehensdaten und Sondertilgung, Gebäude, Grundbuch, Versicherung und Kontakte; Telefon und E-Mail der Mieter. Vollsicherungen der Version 34 bleiben einspielbar. Nebenkosten: Verteilung nach Verbrauch und gespeicherte Abrechnungen (`app/nebenkosten/Abrechnungsablage.kt`), Teil der Sicherung. Fahrtenbuch zeigt einen Eingabefehler nicht mehr doppelt. Alles bestanden: 2111 Unit-Tests (34 neu), Lint 0 Fehler/214 Warnungen, Debug- und Test-APK, `git diff --check`. Emulatortests grün (79 von 79, GitHub-Lauf 51777778773, auf dem Stand mit Schritt 13).
 - 25.12.2026, Schritt 13: Mietstatus abfragen, Vorschlag bestätigen, manuell zuordnen und Zuordnung lösen sind eigene Aktionen in `app/mieteingang/Mieteingaenge.kt` mit Gefahrenstufe und benannten Ergebnissen; `ReceiptViewModel` formuliert nur noch die Meldungen. Altfehler behoben: Beim Bestätigen blieb der Buchungsstatus offen, die Zahlung zählte in der Mietübersicht nicht; jetzt wird er wie beim Aufteilen neu berechnet. Schema unverändert. Alles bestanden: 2121 Unit-Tests (10 neu), Lint 0 Fehler/214 Warnungen, Debug- und Test-APK, `git diff --check`. Unit-Tests und Emulatortests (79 von 79) im GitHub-Lauf 51777778773.
+- 25.12.2026: Versionsplan ergänzt. Nur Dokumentation, `git diff --check`; keine Build-Prüfung.
