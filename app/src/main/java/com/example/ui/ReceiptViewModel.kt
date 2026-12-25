@@ -345,8 +345,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     ?: newAccountName.trim().takeIf(String::isNotBlank)?.let {
                         com.example.data.BankAccount("bank-${java.util.UUID.randomUUID()}", it)
                     } ?: throw IllegalArgumentException("Bitte ein vorhandenes Konto wählen oder einen Kontonamen eingeben.")
-                val (inserted, duplicates) = persistBankImportBatches(batches, selected)
-                finishBankImport("$inserted neue Buchungen • $duplicates Dubletten." +
+                val count = persistBankImportBatches(batches, selected)
+                finishBankImport("${count.inserted} neue Buchungen • ${count.duplicates} Dubletten${count.otherFormatText}." +
                     batches.flatMap { it.errors }.joinToString("\n", prefix = if (batches.any { it.errors.isNotEmpty() }) "\n" else "") { it.message })
             } catch (e: Exception) {
                 _pendingBankAccountImports.compareAndSet(emptyList(), batches)
@@ -355,22 +355,29 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private data class BankImportCount(val inserted: Int, val duplicates: Int, val otherFormat: Int) {
+        val otherFormatText get() = if (otherFormat == 0) "" else " • $otherFormat schon aus einem anderen Dateiformat vorhanden"
+    }
+
     private suspend fun persistBankImportBatches(
         batches: List<com.example.data.BankImportBatch>,
         selected: com.example.data.BankAccount? = null
-    ): Pair<Int, Int> = database.withTransaction {
+    ): BankImportCount = database.withTransaction {
         var inserted = 0
         var duplicates = 0
+        var otherFormat = 0
         for (batch in batches) {
             val dao = database.bankDao()
             val resolved = com.example.data.BankImportAccountResolver.resolve(batch, dao.getAllAccounts(), selected)
             dao.upsertAccount(resolved.account)
-            val results = dao.insertTransactions(resolved.transactions)
-            val added = results.count { it != -1L }
+            val known = com.example.data.BankCrossFormatDuplicates.find(resolved.transactions, dao.getAllTransactions())
+            val fresh = resolved.transactions.filter { it.transactionId !in known }
+            val added = dao.insertTransactions(fresh).count { it != -1L }
             inserted += added
-            duplicates += resolved.transactions.size - added
+            duplicates += fresh.size - added
+            otherFormat += resolved.transactions.size - fresh.size
         }
-        inserted to duplicates
+        BankImportCount(inserted, duplicates, otherFormat)
     }
     private val _bankUndoNotice = MutableStateFlow(BankUndoNotice())
     val bankUndoNotice: StateFlow<BankUndoNotice> = _bankUndoNotice.asStateFlow()
@@ -2431,17 +2438,21 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         zipFileName = displayName,
                         importedAt = now
                     )
+                    if (parsed.batches.isEmpty()) {
+                        val reasons = parsed.entryReports.filter { it.status != "IGNORED" }.map { it.message }.distinct().take(3).joinToString(" ")
+                        throw IllegalArgumentException("Das ZIP enthält keine lesbaren Umsätze. $reasons\nWähle beim Herunterladen das Format CAMT V8 (XML) oder CSV.")
+                    }
                     if (needsAccountSelection(parsed.batches)) {
                         _pendingBankAccountImports.value = parsed.batches
                         _bankImportStatus.value = "Bitte das Zielkonto für den Import auswählen."
                         return@launch
                     }
-                    val (inserted, duplicates) = persistBankImportBatches(parsed.batches)
+                    val count = persistBankImportBatches(parsed.batches)
                     val read = parsed.batches.sumOf { it.transactions.size }
                     val rowErrors = parsed.batches.sumOf { it.errorRows }
                     finishBankImport(buildString {
                         append("ZIP: ${parsed.totalEntries} Einträge • ${parsed.xmlEntries} XML • ${parsed.supportedCamtFiles} CAMT unterstützt")
-                        append(" • $read Buchungen gelesen • $inserted neu • $duplicates Dubletten")
+                        append(" • $read Buchungen gelesen • ${count.inserted} neu • ${count.duplicates} Dubletten${count.otherFormatText}")
                         append(" • ${parsed.unsupportedFiles} nicht unterstützt • ${parsed.faultyFiles} fehlerhafte Dateien")
                         if (rowErrors > 0) append(" • $rowErrors fehlerhafte Buchungen")
                         parsed.entryReports.forEach { report ->
@@ -2484,10 +2495,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         _bankImportStatus.value = "Bitte das Zielkonto für den Import auswählen."
                         return@launch
                     }
-                    val (inserted, duplicates) = persistBankImportBatches(listOf(batch))
+                    val count = persistBankImportBatches(listOf(batch))
                     val skippedOrInvalid = batch.skippedRows + batch.errorRows
                     finishBankImport(buildString {
-                        append("${batch.format}: ${batch.transactions.size} gültige Buchungen erkannt • $inserted neu • $duplicates Dubletten")
+                        append("${batch.format}: ${batch.transactions.size} gültige Buchungen erkannt • ${count.inserted} neu • ${count.duplicates} Dubletten${count.otherFormatText}")
                         if (skippedOrInvalid > 0) append(" • $skippedOrInvalid übersprungen/fehlerhaft")
                         append(".")
                         batch.errors.forEach { append("\n${it.message}") }

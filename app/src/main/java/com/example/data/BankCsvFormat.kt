@@ -127,7 +127,7 @@ internal class BankCsvLayout(
             return BankCsvLayout(all.drop(start + 1), names.column(bankBooking),
                 names.column(value + listOf("wertstellungsdatum", "wertstellung valuta", "valuta", "wert")),
                 names.column(purpose + listOf("payment reference", "vorgang")), names.column(bankAmount), names.column(debit), names.column(credit),
-                names.column(currency), names.column(iban + listOf("iban zahlungsbeteiligter", "iban beguenstigter auftraggeber", "partner iban") + if (own >= 0) listOf("kontonummer iban") else emptyList()),
+                names.column(currency), names.column(iban + listOf("iban zahlungsbeteiligter", "iban beguenstigter auftraggeber", "partner iban") + if (own >= 0) listOf("kontonummer iban", "kontonummer") else emptyList()),
                 names.column(reference + listOf("kundenreferenz end to end", "end to end id")),
                 if (own >= 0) own else names.column(ownIban),
                 if (both) payer else party, if (both) payee else party,

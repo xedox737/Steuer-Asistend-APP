@@ -54,6 +54,20 @@ class BankImportResultComposeTest {
         ui.onNodeWithText("Import abgeschlossen").assertIsDisplayed(); ui.onNodeWithText("1 neu", substring = true).assertIsDisplayed(); close()
         import("umsaetze-2.csv", csv); ui.onNodeWithText("0 neu • 1 Dubletten", substring = true).assertIsDisplayed(); close()
         val saved = runBlocking { db.bankDao().getAllTransactions() }.single()
+        // Dieselbe Buchung aus dem ZIP der Bank, auf mehr als 50 Tagesdateien verteilt, und eine weitere.
+        fun camt(day: String, amount: String, name: String) = """<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08"><BkToCstmrAcctRpt><Rpt>
+            <Acct><Id><IBAN>DE02120300000000202051</IBAN></Id><Ccy>EUR</Ccy></Acct><Ntry><Amt Ccy="EUR">$amount</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+            <BookgDt><Dt>$day</Dt></BookgDt><ValDt><Dt>$day</Dt></ValDt><AcctSvcrRef>REF-$day</AcctSvcrRef><NtryDtls><TxDtls><RltdPties><Dbtr><Pty><Nm>$name</Nm></Pty></Dbtr>
+            <DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct></RltdPties></TxDtls></NtryDtls></Ntry></Rpt></BkToCstmrAcctRpt></Document>"""
+        fun zip(files: Map<String, String>) = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip -> files.forEach { (name, text) -> zip.putNextEntry(java.util.zip.ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() } }
+        }.toByteArray()
+        val days = (0L until 60L).map { java.time.LocalDate.parse("2026-12-01").minusDays(it).toString() }
+        import("camt.zip", zip(days.associate { "$it.xml" to camt(it, "950.00", "Jörg Müller") }))
+        ui.onNodeWithText("59 neu • 0 Dubletten • 1 schon aus einem anderen Dateiformat vorhanden", substring = true).assertExists(); close()
+        assertEquals(60, runBlocking { db.bankDao().getAllTransactions() }.size)
+        import("leer.zip", zip(mapOf("alt.xml" to camt("2026-12-01", "1.00", "X").replace("001.08", "001.02"))))
+        ui.onNodeWithText("Import fehlgeschlagen").assertIsDisplayed(); ui.onNodeWithText("CAMT V8", substring = true).assertExists()
         assertEquals("Jörg Müller", saved.counterparty); assertEquals("2026-12-01", saved.bookingDate)
     }
 }
