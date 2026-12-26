@@ -7,7 +7,7 @@ import com.example.data.BankTransaction
 import com.example.data.BankTransactionClassification
 import com.example.data.BankClassificationPolicy
 import java.time.LocalDate
-import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal enum class BankCompactFilter {
@@ -49,8 +49,6 @@ internal data class BankDateGroup(
 )
 
 internal enum class BankSort(val label: String) { NEWEST("Neueste zuerst"), OLDEST("Älteste zuerst") }
-
-internal data class BankMonthGroup(val key: String, val label: String, val transactions: List<BankTransaction>)
 
 internal object BankCompactUiPolicy {
     private val whitespace = Regex("\\s+")
@@ -127,13 +125,19 @@ internal object BankCompactUiPolicy {
         )
     }
 
-    /** Umsätze je Monat in der gewählten Reihenfolge; solche ohne lesbares Datum stehen immer am Ende. */
-    fun months(transactions: List<BankTransaction>, sort: BankSort): List<BankMonthGroup> {
-        val (dated, undated) = group(transactions).partition { parseDate(it.key) != null }
+    /** Umsätze je Tag in der gewählten Reihenfolge; solche ohne lesbares Datum stehen immer am Ende. */
+    fun days(transactions: List<BankTransaction>, sort: BankSort, today: LocalDate = LocalDate.now()): List<BankDateGroup> {
+        val (dated, undated) = group(transactions, today).partition { parseDate(it.key) != null }
         val days = if (sort == BankSort.NEWEST) dated else dated.asReversed().map { it.copy(transactions = it.transactions.asReversed()) }
-        return days.groupBy { YearMonth.from(parseDate(it.key)) }.map { (month, values) ->
-            BankMonthGroup(month.toString(), monthLabel(month), values.flatMap { it.transactions })
-        } + listOfNotNull(undated.flatMap { it.transactions }.takeIf { it.isNotEmpty() }?.let { BankMonthGroup("", "Datum unbekannt", it) })
+        return days.map { it.copy(label = dayLabel(LocalDate.parse(it.key), today)) } + undated
+    }
+
+    private val dayFormat = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN)
+    private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.GERMAN)
+
+    private fun dayLabel(date: LocalDate, today: LocalDate): String {
+        val day = when (date) { today -> "Heute"; today.minusDays(1) -> "Gestern"; else -> date.format(weekdayFormat) }
+        return "$day, ${date.format(dayFormat)}"
     }
 
     /** Entgelte und Abschlüsse nennen keinen Zahlungspartner; dann sagt der Verwendungszweck mehr. */

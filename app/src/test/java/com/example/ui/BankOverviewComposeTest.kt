@@ -27,6 +27,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -76,11 +77,12 @@ class BankOverviewComposeTest {
         ui.mainClock.advanceTimeBy(400); ui.waitForIdle()
         onView(isRoot()).captureRoboImage("build/reports/bank/$name.png")
     }
-    /** Das Auswahlblatt ist ein eigenes Fenster. */
-    private fun captureSheet(name: String) {
-        ui.mainClock.advanceTimeBy(600); ui.waitForIdle()
-        onView(isRoot()).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).captureRoboImage("build/reports/bank/$name.png")
+    /** Das Menü klappt direkt unter seinem Feld auf und schiebt den Rest nach unten. */
+    private fun assertMenuBelow(tag: String) {
+        val gap = ui.onNodeWithTag("${tag}_choices").getUnclippedBoundsInRoot().top - ui.onNodeWithTag(tag).getUnclippedBoundsInRoot().bottom
+        assertTrue("Abstand $gap", gap >= 0.dp && gap <= 12.dp)
     }
+    private fun action(label: String) { ui.onNodeWithTag("bank_actions").performClick(); ui.onNodeWithText(label).performScrollTo().performClick(); ui.waitForIdle() }
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun toRow(id: String) = ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_row_$id"))
     private fun choose(tag: String, option: String) {
@@ -101,7 +103,7 @@ class BankOverviewComposeTest {
         seed(); ui.onNodeWithText("Werkzeuge").assertDoesNotExist()
         ui.onNodeWithTag("bank_summary").assertTextEquals("6 Umsätze · +${NumberFormatter.format(500.0)} · ${NumberFormatter.format(-909.3)}")
             .assertContentDescriptionEquals("6 Umsätze, Eingänge ${NumberFormatter.format(500.0)}, Ausgänge ${NumberFormatter.format(-909.3)}")
-        ui.onNodeWithText("November 2026").assertExists()
+        ui.onNodeWithText("Sonntag, 8. November 2026").assertExists()
         choose("bank_sort", "Älteste zuerst"); waitFor("bank_row_t1"); capture("handy-aelteste")
         fun top(id: String) = ui.onNodeWithTag("bank_row_$id").getUnclippedBoundsInRoot().top
         assertTrue(top("t1") < top("t2"))
@@ -113,8 +115,9 @@ class BankOverviewComposeTest {
         seed(); capture("handy-liste")
         toRow("t1"); capture("handy-liste-unten")
         ui.onNodeWithTag("bank_row_t1").assert(hasText("500,00 €", substring = true))
-        // Das Blatt nennt je Status die Anzahl und hakt die aktuelle Wahl ab.
-        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); captureSheet("handy-status")
+        // Die Liste nennt je Status die Anzahl und hakt die aktuelle Wahl ab.
+        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); capture("handy-status")
+        assertMenuBelow("bank_filter")
         ui.onNode(hasText("Teilweise") and isSelectable()).assertTextContains("1").assertIsNotSelected()
         ui.onNode(hasText("Alle") and isSelectable()).assertTextContains("6").assertIsSelected()
         ui.onNode(hasText("Alle") and isSelectable()).performClick(); ui.waitForIdle()
@@ -137,8 +140,9 @@ class BankOverviewComposeTest {
     @Test fun longPressSelectsSeveralPaymentsForOneChange() {
         seed(); toRow("t1"); ui.onNodeWithTag("bank_row_t1").performTouchInput { longClick() }
         toRow("t2"); ui.onNodeWithTag("bank_row_t2").performClick()
-        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_selection")); capture("handy-auswahl")
-        ui.onNodeWithText("2 ausgewählt").assertExists(); ui.onNodeWithText("Erledigt").performScrollTo().performClick()
+        ui.onNodeWithText("2 ausgewählt").assertIsDisplayed(); capture("handy-auswahl")
+        ui.onNodeWithTag("bank_actions").performClick(); capture("handy-auswahl-liste"); ui.onNodeWithTag("bank_actions").performClick()
+        action("Als erledigt markieren")
         ui.onNodeWithText("Massenänderung prüfen").assertIsDisplayed()
         assertTrue(runBlocking { db.bankDao().getAllTransactions() }.none { it.reviewState == BankReviewState.DONE })
         ui.onNode(hasText("Ändern") or hasText("Nur unbelegte ändern")).performClick()
@@ -152,22 +156,66 @@ class BankOverviewComposeTest {
         ui.onNode(hasText("Vermietung") and isSelectable()).performClick()
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("bank_row_t6").fetchSemanticsNodes().isEmpty() }
         toRow("t1"); ui.onNodeWithTag("bank_row_t1").performTouchInput { longClick() }
-        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_selection"))
-        ui.onNodeWithTag("bank_select_all").assertTextContains("Alle 4 auswählen").performClick()
+        ui.onNodeWithTag("bank_select_all").assertTextContains("Alle 4").assertIsOff().performClick()
         ui.onNodeWithText("4 ausgewählt").assertExists(); capture("handy-alle-ausgewaehlt")
-        ui.onNodeWithTag("bank_select_all").assertTextContains("Auswahl aufheben").performClick()
+        ui.onNodeWithTag("bank_select_all").assertIsOn().performClick()
         ui.waitForIdle(); ui.onNodeWithTag("bank_selection").assertDoesNotExist()
 
         toRow("t1"); ui.onNodeWithTag("bank_row_t1").performTouchInput { longClick() }
-        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_selection"))
         ui.onNodeWithTag("bank_select_all").performClick()
-        ui.onNodeWithText("Immobilie").performScrollTo().performClick(); ui.onNode(hasText("Haus A", substring = true) and hasClickAction()).performClick()
+        action("Immobilie zuweisen"); ui.onNode(hasText("Haus A", substring = true) and hasClickAction()).performClick()
         ui.onNodeWithText("4 Bankbuchungen ausgewählt.").assertIsDisplayed()
         assertTrue("Erst nach der Prüfung wird gespeichert", runBlocking { db.bankDao().getAllTransactions() }.all { it.propertyId.isBlank() })
         ui.onNode(hasText("Ändern") or hasText("Nur unbelegte ändern")).performClick()
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.count { it.propertyId == "haus-a" } == 4 }
         assertEquals("Ausgeblendete Umsätze bleiben unberührt", setOf("t5", "t6"),
             vm.bankTransactions.value.filter { it.propertyId.isBlank() }.map { it.transactionId }.toSet())
+    }
+
+    @Test fun selectionBoxStaysWhileScrollingAndBackEndsOnlyTheSelection() {
+        seed()
+        runBlocking { db.bankDao().insertTransactions((10..60).map { BankTransaction("n$it", "k1", "2026-10-${10 + it % 10}", amount = -1.0 * it, counterparty = "Laden $it") }) }
+        // Die Liste wird im Hintergrund berechnet; erst die Summenzeile zeigt, dass sie vollständig ist.
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodes(hasTestTag("bank_summary") and hasText("57 Umsätze", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        toRow("n30"); ui.onNodeWithTag("bank_row_n30").performTouchInput { longClick() }; ui.waitForIdle()
+        ui.onNodeWithTag("bank_row_n30").assertIsDisplayed().assertIsSelected()
+        val top = ui.onNodeWithTag("bank_selection").getUnclippedBoundsInRoot().top
+        ui.onNodeWithTag("bank_filter").assertDoesNotExist()
+        listOf("t6", "n10", "n59").forEach { id ->
+            toRow(id); ui.onNodeWithTag("bank_row_$id").assertIsDisplayed()
+            ui.onNodeWithTag("bank_selection").assertIsDisplayed(); assertEquals(top, ui.onNodeWithTag("bank_selection").getUnclippedBoundsInRoot().top)
+            assertTrue(ui.onNodeWithTag("bank_transaction_list").getUnclippedBoundsInRoot().top >= ui.onNodeWithTag("bank_selection").getUnclippedBoundsInRoot().bottom)
+        }
+        ui.onNodeWithText("1 ausgewählt").assertIsDisplayed()
+        back(); ui.onNodeWithTag("bank_selection").assertDoesNotExist(); assertEquals(AppScreen.BANK, vm.currentScreen.value)
+        ui.onNodeWithTag("bank_row_n59").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w387dp-h844dp-port-320dpi") fun longNamesNeverMoveTheAmount() {
+        seed()
+        runBlocking { db.bankDao().insertTransactions(listOf(BankTransaction("lang", "k1", "2026-11-08", amount = 14097.4,
+            counterparty = "Muster Abgaskomponenten und Metallverarbeitung GmbH & Co. KG", purpose = "Gehalt 10/26 mit sehr langem Verwendungszweck ohne Ende"))) }
+        val model = vm
+        var scale by mutableStateOf(1f)
+        ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme {
+            CompositionLocalProvider(LocalDensity provides Density(2f, scale)) { BankScreen(model) }
+        } } }
+        waitFor("bank_row_lang")
+        for (value in listOf(1f, 1.15f, 1.3f)) {
+            ui.runOnIdle { scale = value }; ui.waitForIdle(); toRow("lang")
+            fun row(id: String) = ui.onNodeWithTag("bank_row_$id").getUnclippedBoundsInRoot()
+            toRow("t6"); val normal = row("t6"); toRow("lang"); val long = row("lang")
+            assertTrue("Schrift $value: gleich hoch, ${long.bottom - long.top}", abs((long.bottom - long.top).value - (normal.bottom - normal.top).value) <= 2f)
+            val amount = ui.onNodeWithText("+${NumberFormatter.format(14097.4)}", useUnmergedTree = true)
+            val bounds = amount.getUnclippedBoundsInRoot()
+            assertTrue("Schrift $value: Betrag rechts", long.right - bounds.right <= 14.dp)
+            val results = mutableListOf<TextLayoutResult>()
+            amount.fetchSemanticsNode().let { node ->
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+                assertTrue("Schrift $value: Betrag ganz lesbar", results.single().getLineRight(0) <= node.size.width + 1f)
+            }
+        }
+        capture("handy-lang-130")
     }
 
     @Test fun categoryMenuOpensDirectlyBelowItsRow() {
@@ -224,7 +272,7 @@ class BankOverviewComposeTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsControlsNextToTheList() {
         seed(); capture("tablet-liste")
-        ui.onNodeWithTag("bank_sort").performClick(); waitFor("bank_sort_choices"); captureSheet("tablet-sortieren")
+        ui.onNodeWithTag("bank_sort").performClick(); waitFor("bank_sort_choices"); capture("tablet-sortieren")
         ui.onNode(hasText("Neueste zuerst") and isSelectable()).performClick(); ui.waitForIdle()
         fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(bounds("bank_transaction_list").left >= bounds("bank_controls").right)
@@ -246,7 +294,8 @@ class BankOverviewComposeTest {
         val title = ui.onNodeWithText("Bank & Kontoauszüge").getUnclippedBoundsInRoot()
         assertTrue("Der Titel bleibt einzeilig: ${title.bottom - title.top}", title.bottom - title.top < 36.dp)
         ui.onNodeWithTag("bank_row_t7").assert(hasText("Abrechnung 30.10.2026") and hasText("Ohne Zahlungspartner"))
-        ui.onNodeWithTag("bank_account").performClick(); waitFor("bank_account_choices"); captureSheet("handy-115-konto")
+        ui.onNodeWithTag("bank_account").performClick(); waitFor("bank_account_choices"); capture("handy-115-konto")
+        assertMenuBelow("bank_account")
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-port-320dpi") fun largeFontInDarkModeStaysReadable() {
@@ -257,7 +306,7 @@ class BankOverviewComposeTest {
         } } }
         waitFor("bank_transaction_list"); capture("klein-dunkel-200")
         ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_filter"))
-        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); captureSheet("klein-dunkel-200-status")
+        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); capture("klein-dunkel-200-status")
         // Auch die letzte Möglichkeit ist bei großer Schrift erreichbar.
         ui.onNode(hasText("Erledigt") and isSelectable()).performScrollTo().assertIsDisplayed()
         ui.onNode(hasText("Alle") and isSelectable()).performScrollTo().performClick(); ui.waitForIdle()

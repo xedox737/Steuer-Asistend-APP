@@ -101,12 +101,15 @@ class BankCompactUiPolicyTest {
         assertTrue(BankCompactUiPolicy.group(emptyList(), LocalDate.of(2026, 9, 10)).isEmpty())
     }
 
-    @Test fun monthsFollowTheChosenOrderAndKeepUnreadableDatesAtTheEnd() {
+    @Test fun daysFollowTheChosenOrderAndKeepUnreadableDatesAtTheEnd() {
         fun on(id: String, date: String) = BankTransaction(id, "k", date, amount = -1.0)
-        val source = listOf(on("a", "2025-12-31"), on("b", "2026-01-02"), on("c", "2026-01-02"), on("d", "2026-01-05"), on("x", "unklar"))
-        fun ids(sort: BankSort) = BankCompactUiPolicy.months(source, sort).map { month -> month.label to month.transactions.map { it.transactionId } }
-        assertEquals(listOf("Januar 2026" to listOf("d", "c", "b"), "Dezember 2025" to listOf("a"), "Datum unbekannt" to listOf("x")), ids(BankSort.NEWEST))
-        assertEquals(listOf("Dezember 2025" to listOf("a"), "Januar 2026" to listOf("b", "c", "d"), "Datum unbekannt" to listOf("x")), ids(BankSort.OLDEST))
-        assertTrue(BankCompactUiPolicy.months(emptyList(), BankSort.NEWEST).isEmpty())
+        val source = listOf(on("a", "2025-12-31"), on("b", "2026-01-02"), on("c", "2026-01-02"), on("d", "2026-01-05"), on("x", "unklar"), on("y", ""))
+        val today = LocalDate.of(2026, 1, 5)
+        fun ids(sort: BankSort) = BankCompactUiPolicy.days(source, sort, today).map { day -> day.label to day.transactions.map { it.transactionId } }
+        val unreadable = setOf("unklar" to listOf("x"), "Datum unbekannt" to listOf("y"))
+        assertEquals(listOf("Heute, 5. Januar 2026" to listOf("d"), "Freitag, 2. Januar 2026" to listOf("c", "b"), "Mittwoch, 31. Dezember 2025" to listOf("a")), ids(BankSort.NEWEST).take(3))
+        assertEquals(listOf("Mittwoch, 31. Dezember 2025" to listOf("a"), "Freitag, 2. Januar 2026" to listOf("b", "c"), "Heute, 5. Januar 2026" to listOf("d")), ids(BankSort.OLDEST).take(3))
+        BankSort.entries.forEach { assertEquals(unreadable, ids(it).drop(3).toSet()) }
+        assertTrue(BankCompactUiPolicy.days(emptyList(), BankSort.NEWEST).isEmpty())
     }
 }
