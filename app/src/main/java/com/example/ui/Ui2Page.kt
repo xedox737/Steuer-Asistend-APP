@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -79,10 +80,15 @@ internal fun Ui2PageHeader(
 @Composable
 private fun Ui2FittingTitle(title: String) = BoxWithConstraints {
     val style = MaterialTheme.typography.titleLarge
-    val needed = rememberTextMeasurer().measure(title, style, softWrap = false, maxLines = 1).size.width
-    val factor = (constraints.maxWidth - 1f) / needed
-    val fitted = if (factor < 1f && factor >= .8f) style.copy(fontSize = style.fontSize * factor, lineHeight = style.lineHeight * factor) else style
-    Text(title, Modifier.semantics { heading() }, style = fitted, color = MaterialTheme.colorScheme.onBackground)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fitted = remember(title, style, density, constraints.maxWidth) {
+        // Jede Stufe wird gemessen: Android vergrößert kleine Schrift stärker als große, Umrechnen läge daneben.
+        (20 downTo 16).asSequence().map { style.copy(fontSize = style.fontSize * (it / 20f), lineHeight = style.lineHeight * (it / 20f)) }
+            .firstOrNull { measurer.measure(title, it, softWrap = false, maxLines = 1).size.width < constraints.maxWidth }
+    }
+    Text(title, Modifier.semantics { heading() }, style = fitted ?: style, softWrap = fitted == null, maxLines = if (fitted == null) Int.MAX_VALUE else 1,
+        color = MaterialTheme.colorScheme.onBackground)
 }
 
 /** Zwei gleich breite, oben bündige Spalten. */
