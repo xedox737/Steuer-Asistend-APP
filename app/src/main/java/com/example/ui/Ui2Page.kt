@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 
 /** Zwei Spalten erst, wenn jede Spalte auch bei großer Schrift gut lesbar breit bleibt. */
@@ -55,19 +56,33 @@ internal fun Ui2Page(
 
 /** Kopf einer Unterseite: Zurück-Pfeil, Titel und Untertitel. */
 @Composable
-internal fun Ui2PageHeader(title: String, subtitle: String, onBack: () -> Unit, backTag: String, backLabel: String = "Zurück") {
+internal fun Ui2PageHeader(
+    title: String, subtitle: String, onBack: () -> Unit, backTag: String, backLabel: String = "Zurück", action: (@Composable () -> Unit)? = null
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
         IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag(backTag)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, tint = MaterialTheme.colorScheme.onBackground)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+            if (action != null) Ui2FittingTitle(title)
+            else Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground)
             Text(subtitle, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        action?.let { Spacer(Modifier.width(8.dp)); it() }
     }
+}
+
+/** Neben einer Aktion bleibt der Titel bei leicht vergrößerter Schrift einzeilig; erst wenn er dafür zu klein würde, bricht er um. */
+@Composable
+private fun Ui2FittingTitle(title: String) = BoxWithConstraints {
+    val style = MaterialTheme.typography.titleLarge
+    val needed = rememberTextMeasurer().measure(title, style, softWrap = false, maxLines = 1).size.width
+    val factor = (constraints.maxWidth - 1f) / needed
+    val fitted = if (factor < 1f && factor >= .8f) style.copy(fontSize = style.fontSize * factor, lineHeight = style.lineHeight * factor) else style
+    Text(title, Modifier.semantics { heading() }, style = fitted, color = MaterialTheme.colorScheme.onBackground)
 }
 
 /** Zwei gleich breite, oben bündige Spalten. */

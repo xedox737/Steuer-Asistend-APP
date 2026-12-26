@@ -192,14 +192,14 @@ class CaptureAndPaymentComposeTest {
         assertTrue(vm.bankLoanAssignments.value.isEmpty())
     }
 
-    @Test fun messageNeverCoversTheLastButtons() {
+    @Test @Config(qualifiers = "w320dp-h640dp-port-320dpi") fun messageNeverCoversTheLastButtons() {
         seed(AppScreen.BANK); openPayment()
         ui.onNodeWithText("Buchung ignorieren").performScrollTo().performClick(); waitFor("bank_message")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Privat aufheben").fetchSemanticsNodes().isNotEmpty() }
-        // Der Hinweis steht noch, während der nächste Knopf ganz unten gedrückt wird.
+        // Der Hinweis steht noch, während der nächste Knopf gedrückt wird; die Seite endet darüber, also liegt nie etwas darunter.
         ui.onNodeWithText("Privat aufheben").performScrollTo(); ui.onNodeWithTag("bank_message").assertIsDisplayed()
-        val message = ui.onNodeWithTag("bank_message").getUnclippedBoundsInRoot(); val button = ui.onNodeWithText("Privat aufheben").getUnclippedBoundsInRoot()
-        assertTrue("Knopf bis ${button.bottom}, Hinweis ab ${message.top}", button.bottom <= message.top)
+        val message = ui.onNodeWithTag("bank_message").getUnclippedBoundsInRoot(); val page = ui.onNodeWithTag("bank_transaction_detail").getUnclippedBoundsInRoot()
+        assertTrue("Seite bis ${page.bottom}, Hinweis ab ${message.top}", page.bottom <= message.top)
         ui.onNodeWithText("Privat aufheben").performClick()
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().classification == BankTransactionClassification.NORMAL }
     }
