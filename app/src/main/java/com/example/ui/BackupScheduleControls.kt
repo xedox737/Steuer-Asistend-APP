@@ -1,5 +1,7 @@
 package com.example.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.Manifest
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -218,8 +220,9 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
     }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(12.dp).widthIn(max = 400.dp).fillMaxWidth()) {
+            val dayMenu = rememberUi2Menu()
             val compact = maxHeight < 540.dp || LocalDensity.current.fontScale > 1.6f
-            val showClock = input == null && (!compact || clockOnly)
+            val showClock = input == null && (!compact || clockOnly) && !dayMenu.open
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -246,20 +249,17 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                             Text(target, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        CadenceButtons(cadence) { cadence = it }
+                        CadenceButtons(cadence) { dayMenu.close(); cadence = it }
                         if (cadence == OfflineBackupSchedule.Cadence.WEEKLY) {
-                            var expanded by remember { mutableStateOf(false) }
-                            Box {
-                                TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Wochentag")
-                                    Spacer(Modifier.weight(1f))
-                                    Text(day.getDisplayName(TextStyle.FULL, Locale.GERMAN))
-                                    Icon(Icons.Outlined.ArrowDropDown, null)
-                                }
-                                DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                                    DayOfWeek.entries.forEach { choice ->
-                                        DropdownMenuItem(text = { Text(choice.getDisplayName(TextStyle.FULL, Locale.GERMAN)) },
-                                            onClick = { day = choice; expanded = false })
+                            // Die Wochentage dürfen scrollen, damit „Speichern“ auch auf kleinen Bildschirmen erreichbar bleibt.
+                            Ui2ChoiceCard(dayMenu.open, Modifier.weight(1f, fill = false)) {
+                                Ui2ChoiceHeader(Ui2MenuIcons.calendar, day.getDisplayName(TextStyle.FULL, Locale.GERMAN), "schedule_day", "Wochentag wählen",
+                                    dayMenu.open, "Wochentag", onToggle = dayMenu::toggle)
+                                if (dayMenu.open) {
+                                    Ui2RowDivider()
+                                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                                        Ui2ChoiceList(DayOfWeek.entries.map { Ui2Option(it, it.getDisplayName(TextStyle.FULL, Locale.GERMAN), Ui2MenuIcons.calendar) },
+                                            day, "schedule_day") { dayMenu.close(); day = it }
                                     }
                                 }
                             }
@@ -269,7 +269,7 @@ private fun ScheduleDialog(current: OfflineBackupSchedule.Rule?, drive: Boolean,
                     }
                     if (!clockOnly) Row(verticalAlignment = Alignment.CenterVertically) {
                         if (compact && input == null) {
-                            TextButton(onClick = { clockOnly = true }) { Text("Uhrzeit · $time Uhr") }
+                            TextButton(onClick = { dayMenu.close(); clockOnly = true }) { Text("Uhrzeit · $time Uhr") }
                         } else Text("Uhrzeit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                         IconButton(onClick = {
                             if (input == null) input = LocalTime.of(clock.hour, clock.minute).toString()

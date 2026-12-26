@@ -70,15 +70,6 @@ internal fun LogbookReceiptPicker(receipts: List<Receipt>, onDismiss: () -> Unit
 }
 
 @Composable
-internal fun LogbookPropertyPicker(properties: List<PropertyMetadata>, onDismiss: () -> Unit, onSelect: (PropertyMetadata) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Immobilie auswählen") }, text = {
-        Column(Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState())) {
-            properties.forEach { property -> TextButton(onClick = { onSelect(property) }) { Text(property.name.ifBlank { property.adresse }) } }
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } })
-}
-
-@Composable
 internal fun LogbookTripBrowser(trips: List<LogbookTrip>, onBack: () -> Unit, onOpen: (LogbookTrip) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -104,10 +95,7 @@ internal fun LogbookTripBrowser(trips: List<LogbookTrip>, onBack: () -> Unit, on
     var shown by rememberSaveable(search, year, month, cancelled) { mutableStateOf(TRIPS_PER_PAGE) }
     Ui2Page("Alle Fahrten", "${filtered.size} von ${trips.size} · ${filtered.filter { it.cancelledAt.isBlank() }.sumOf { it.taxDistanceKm }.germanKm()}", onBack, "logbook_trips") {
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().testTag("logbook_search"), label = { Text("Fahrten suchen") }, singleLine = true, shape = Ui2.controlShape)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LogbookFilter("Jahr", year, listOf("") + trips.map { it.date.take(4) }.distinct().sortedDescending()) { year = it }
-            LogbookFilter("Monat", month, listOf("") + (1..12).map { it.toString().padStart(2, '0') }) { month = it }
-        }
+        LogbookPeriodFilter(year, trips.map { it.date.take(4) }.distinct().sortedDescending(), month, { year = it }) { month = it }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(cancelled, role = Role.Checkbox) { cancelled = it }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Checkbox(cancelled, null)
             Text("Stornierte Fahrten anzeigen", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
@@ -131,13 +119,27 @@ internal fun LogbookTripBrowser(trips: List<LogbookTrip>, onBack: () -> Unit, on
 
 private const val TRIPS_PER_PAGE = 50
 
+/** Jahr und Monat nebeneinander; die Liste klappt darunter in voller Breite auf. */
 @Composable
-private fun LogbookFilter(label: String, selected: String, options: List<String>, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Ui2SecondaryButton("$label: ${selected.ifBlank { "Alle" }}", { expanded = true }, icon = Icons.Default.ExpandMore)
-        DropdownMenu(expanded, { expanded = false }) {
-            options.forEach { value -> DropdownMenuItem(text = { Text(value.ifBlank { "Alle" }) }, onClick = { onSelect(value); expanded = false }) }
+private fun LogbookPeriodFilter(year: String, years: List<String>, month: String, onYear: (String) -> Unit, onMonth: (String) -> Unit) {
+    val yearMenu = rememberUi2Menu()
+    val monthMenu = rememberUi2Menu()
+    fun monthName(value: String) = value.toIntOrNull()?.let { java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.GERMAN) } ?: "Alle Monate"
+    Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
+            Ui2ChoiceCard(yearMenu.open, Modifier.weight(1f)) {
+                Ui2ChoiceHeader(Ui2MenuIcons.calendar, year.ifBlank { "Alle Jahre" }, "logbook_year", "Jahr wählen", yearMenu.open, onToggle = yearMenu::toggle)
+            }
+            Ui2ChoiceCard(monthMenu.open, Modifier.weight(1f)) {
+                Ui2ChoiceHeader(Ui2MenuIcons.calendar, monthName(month), "logbook_month", "Monat wählen", monthMenu.open, onToggle = monthMenu::toggle)
+            }
+        }
+        if (yearMenu.open) Ui2ChoiceCard(true) {
+            Ui2ChoiceList((listOf("") + years).map { Ui2Option(it, it.ifBlank { "Alle Jahre" }, Ui2MenuIcons.calendar) }, year, "logbook_year") { yearMenu.close(); onYear(it) }
+        }
+        if (monthMenu.open) Ui2ChoiceCard(true) {
+            Ui2ChoiceList((listOf("") + (1..12).map { it.toString().padStart(2, '0') }).map { Ui2Option(it, monthName(it), Ui2MenuIcons.calendar) },
+                month, "logbook_month") { monthMenu.close(); onMonth(it) }
         }
     }
 }

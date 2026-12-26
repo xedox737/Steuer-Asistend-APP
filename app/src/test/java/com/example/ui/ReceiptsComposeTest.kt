@@ -106,6 +106,30 @@ class ReceiptsComposeTest {
         ui.onNodeWithTag("receipt_review_open").assertDoesNotExist()
     }
 
+    @Test fun editorMenusOpenBelowTheFieldAndKeepTheirRules() {
+        seed()
+        runBlocking { db.receiptDao().insertReceipt(stored(801).copy(propertyId = "")) }
+        ui.runOnIdle { vm.createProperty(PropertyMetadata(id = 72, propertyId = "haus-b", name = "Haus B"),
+            listOf(com.example.ui.WohneinheitStatus("WE07", "WE07", "Leer", "", 0.0, 40.0, "", "we-7"))) }
+        ui.waitUntilAndroidState(15_000) { vm.properties.value.any { it.propertyId == "haus-b" } && vm.receipts.value.any { it.id == 801 && it.propertyId.isBlank() } }
+        ui.onNodeWithTag("receipt_item_801").performClick(); waitFor("receipt_review")
+        ui.onNodeWithTag("receipt_review_BETRAG").performScrollTo().performClick(); waitFor("receipt_inline_editor")
+        fun open(tag: String) { ui.onNodeWithTag(tag).performScrollTo().performClick(); waitFor("${tag}_choices") }
+        fun choose(tag: String, option: String) {
+            open(tag); ui.onNode(hasText(option) and hasAnyAncestor(hasTestTag("${tag}_choices"))).performScrollTo().performClick(); ui.waitForIdle()
+            ui.onNodeWithTag("${tag}_choices").assertDoesNotExist(); ui.onNodeWithTag(tag).assertTextContains(option)
+        }
+        val category = com.example.ui.ReceiptCategories.mainCategories.last()
+        open("edit_receipt_hauptkategorie"); capture("handy-bearbeiten-kategorie")
+        back(); ui.onNodeWithTag("edit_receipt_hauptkategorie_choices").assertDoesNotExist(); ui.onNodeWithTag("receipt_inline_editor").assertExists()
+        choose("edit_receipt_hauptkategorie", category)
+        ui.onNodeWithTag("edit_receipt_unterkategorie").assertTextContains(com.example.ui.ReceiptCategories.subCategoriesMap.getValue(category).first())
+        ui.onNodeWithTag("edit_receipt_property").performScrollTo().assertTextContains("Nicht zugeordnet")
+        choose("edit_receipt_property", "Haus B"); choose("edit_receipt_wohneinheit_dropdown", "WE07"); capture("handy-bearbeiten-einheit")
+        // Beim Wechsel der Immobilie darf keine fremde Einheit übrig bleiben.
+        choose("edit_receipt_property", "Haus A"); ui.onNodeWithTag("edit_receipt_wohneinheit_dropdown").assertTextContains("Gesamtobjekt / Allgemein")
+    }
+
     @Test fun missingAmountBlocksConfirmation() {
         seed()
         runBlocking { db.receiptDao().insertReceipt(stored(801).copy(bruttobetrag = 0.0)) }

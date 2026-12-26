@@ -494,15 +494,6 @@ private fun CaptureForm(viewModel: ReceiptViewModel, draft: ReceiptCaptureDraft,
 private fun CaptureField(label: String, value: String, tag: String, onChange: (String) -> Unit) =
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag), label = { Text(label) }, shape = Ui2.controlShape)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CaptureDropdown(label: String, value: String, options: List<String>, tag: String, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded, { expanded = !expanded }, Modifier.fillMaxWidth()) {
-        OutlinedTextField(value, {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth().testTag(tag), readOnly = true,
-            label = { Text(label) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, shape = Ui2.controlShape)
-        ExposedDropdownMenu(expanded, { expanded = false }) {
-            options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
-        }
-    }
-}
+private fun CaptureDropdown(label: String, value: String, options: List<String>, tag: String, onSelect: (String) -> Unit) =
+    Ui2Dropdown(label, value, options, { it }, tag, Ui2MenuIcons.category, onSelect = onSelect)

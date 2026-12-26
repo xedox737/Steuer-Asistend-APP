@@ -88,19 +88,9 @@ internal fun InitialRentBatchDialog(property: PropertyMetadata, units: List<Wohn
                                             rows = rows.map { if (it.unitId == row.unitId) it.copy(included = included) else it }
                                         }, enabled = enabled, modifier = Modifier.testTag("rent_batch_select_${row.unitId}"))
                                         Text(unit.label.ifBlank { unit.name }, Modifier.weight(1f).testTag("rent_batch_name_${row.unitId}"))
-                                        if (!preview && enabled) {
-                                            var expanded by remember(row.unitId) { mutableStateOf(false) }
-                                            Box {
-                                                OutlinedButton(onClick = { expanded = true }, enabled = !saving,
-                                                    modifier = Modifier.testTag("rent_batch_status_${row.unitId}")) { Text(row.status) }
-                                                DropdownMenu(expanded, { expanded = false }) {
-                                                    InitialRentInput.statuses.forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = {
-                                                        change(row.copy(status = status)); expanded = false
-                                                    }) }
-                                                }
-                                            }
-                                        }
                                     }
+                                    if (!preview && enabled) Ui2Dropdown("Status", row.status, InitialRentInput.statuses, { it },
+                                        "rent_batch_status_${row.unitId}", Ui2MenuIcons.status, enabled = !saving) { change(row.copy(status = it)) }
                                     if (preview) Text("${row.status} · ${row.tenant.ifBlank { "leer" }} · ${DateFormatUtils.safeFormat(row.start).ifBlank { "—" }} · Kalt ${row.cold} € · NK ${row.utilities} € · Sonstiges ${row.other} €")
                                     else if (!enabled) Text("Vorhandene Mietdaten: Änderungen über Mietverlauf / Mieterwechsel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     else InitialRentBatchFields(row, enabled, tableLayout, dateFields) { change(it) }

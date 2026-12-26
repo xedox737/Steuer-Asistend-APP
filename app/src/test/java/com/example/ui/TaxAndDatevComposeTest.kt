@@ -103,7 +103,7 @@ class TaxAndDatevComposeTest {
         ui.onNodeWithText("Manuell geprüft: Freigabe aktuell").assertExists(); ui.onNodeWithTag("annual_revoke").assertExists(); capture("handy-freigabe")
         runBlocking { db.receiptDao().insertReceipt(receipt(914, "Versicherung", 90.0, "Finanzierung, Kredite & Versicherungen", "Gebäudeversicherung", "WE01")) }
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Freigabe veraltet: Jahresdaten wurden geändert").fetchSemanticsNodes().isNotEmpty() }
-        back(); click("tax_property"); ui.onNode(hasText("Haus B") and hasAnyAncestor(isPopup())).performClick()
+        back(); click("tax_property"); ui.onNode(hasText("Haus B") and hasAnyAncestor(hasTestTag("tax_property_choices"))).performClick()
         ui.waitUntilAndroidState(15_000) { vm.propertyMetadata.value?.propertyId == "haus-b" }
         ui.onNodeWithText("Freigabe veraltet: Jahresdaten wurden geändert").assertDoesNotExist()
         assertTrue(prefs.getString("fingerprint_haus-a_$year", "").orEmpty().isNotBlank())

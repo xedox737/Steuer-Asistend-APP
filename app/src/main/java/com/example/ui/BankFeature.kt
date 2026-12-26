@@ -163,6 +163,7 @@ private fun BankTransactionListContent(
         if (change < 0) openMenu = null
         state.selectedIds = ids
     }
+    BackHandler(enabled = openMenu != null) { openMenu = null }
     BackHandler(enabled = selecting) { select(emptySet()) }
 
     val toggleMenu = { menu: String -> openMenu = if (openMenu == menu) null else menu }

@@ -115,13 +115,13 @@ class CaptureAndPaymentComposeTest {
         ui.onNodeWithTag("bank_detail_split").performScrollTo().performClick(); waitFor("bank_split")
         ui.onNodeWithTag("bank_split_save").performScrollTo().assertIsNotEnabled()
         type("bank_split_amount_0", "500,00")
-        ui.onNodeWithText("Wohneinheit: auswählen").performScrollTo().performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNodeWithTag("bank_split_unit_0").performScrollTo().assertTextContains("Bitte wählen").performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(hasTestTag("bank_split_unit_0_choices"))).performScrollTo().performClick()
         ui.onNodeWithTag("bank_split_add").performScrollTo().performClick(); ui.waitForIdle()
         type("bank_split_amount_1", "200,00")
         ui.onNodeWithTag("bank_split_save").performScrollTo().assertIsNotEnabled()
         type("bank_split_amount_1", "100,00")
-        ui.onNodeWithText("Kategorie: Miete").performScrollTo().performClick(); ui.onNodeWithText("Nebenkostenvorauszahlung").performClick()
-        ui.onNodeWithText("Wohneinheit: auswählen").performScrollTo().performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNodeWithTag("bank_split_category_1").performScrollTo().assertTextContains("Miete").performClick(); ui.waitForIdle(); capture("handy-aufteilen-kategorie"); ui.onNode(hasText("Nebenkostenvorauszahlung") and hasAnyAncestor(hasTestTag("bank_split_category_1_choices"))).performScrollTo().performClick()
+        ui.onNodeWithTag("bank_split_unit_1").performScrollTo().assertTextContains("Bitte wählen").performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(hasTestTag("bank_split_unit_1_choices"))).performScrollTo().performClick()
         ui.activityRule.scenario.recreate(); waitFor("bank_split")
         ui.onNodeWithTag("bank_split_amount_1").performScrollTo().assertTextContains("100,00")
         ui.onNodeWithTag("bank_split_summary").performScrollTo(); capture("handy-aufteilen")
@@ -159,8 +159,8 @@ class CaptureAndPaymentComposeTest {
     @Test fun rentCanBeAssignedToAnotherMonthButNeverForMoreThanThePayment() {
         seed(AppScreen.BANK); openPayment()
         ui.onNodeWithTag("bank_detail_rent").performScrollTo().performClick(); settleDialog(); waitFor("bank_rent_assign")
-        if (ui.onAllNodesWithText("Einheit: WE01").fetchSemanticsNodes().isEmpty()) {
-            ui.onNodeWithText("Einheit: auswählen").performScrollTo().performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(isPopup())).performClick()
+        if (ui.onAllNodes(hasTestTag("bank_rent_unit") and hasText("WE01")).fetchSemanticsNodes().isEmpty()) {
+            ui.onNodeWithTag("bank_rent_unit").performScrollTo().assertTextContains("Bitte wählen").performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(hasTestTag("bank_rent_unit_choices"))).performScrollTo().performClick()
         }
         ui.onNodeWithTag("units_month").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Oktober 2026").performScrollTo().performClick()

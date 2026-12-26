@@ -25,11 +25,11 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         clickTab(AppScreen.ADD_RECEIPT)
         ui.onNodeWithTag("scan_manual_button").performScrollTo().performClick()
         ui.onNodeWithTag("capture_unit").performScrollTo().performClick()
-        ui.onNode(hasText("WE 01") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("WE 01") and hasAnyAncestor(hasTestTag("capture_unit_choices"))).performScrollTo().performClick()
         ui.onNodeWithTag("capture_property").performScrollTo().assertTextContains("MFH Bergstraße").performClick()
-        ui.onNode(hasText("MFH Lindenstraße") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("MFH Lindenstraße") and hasAnyAncestor(hasTestTag("capture_property_choices"))).performScrollTo().performClick()
         ui.onNodeWithTag("capture_unit").assertTextContains("Gesamtobjekt / Allgemein").performClick()
-        ui.onNode(hasText("WE 01") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("WE 01") and hasAnyAncestor(hasTestTag("capture_unit_choices"))).performScrollTo().performClick()
         capture("phase6b-global-object-a-unit-01")
         ui.onNodeWithTag("edit_aussteller").performScrollTo().performTextReplacement("MW Globalhandwerk")
         ui.onNodeWithTag("edit_datum").performScrollTo().performTextReplacement("10.10.2026")
@@ -86,7 +86,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.onNode(hasText("Belege zuordnen") and hasClickAction()).performScrollTo().performClick()
         ui.onNodeWithTag("renovation_pick_receipt_681").performScrollTo().performClick()
         ui.onNodeWithTag("renovation_assignment_status").performScrollTo().performClick()
-        val statusInPopup = hasText("Für 15%-Prüfung vorgemerkt") and hasAnyAncestor(isPopup())
+        val statusInPopup = hasText("Für 15%-Prüfung vorgemerkt") and hasAnyAncestor(hasTestTag("renovation_assignment_status_choices"))
         ui.onNode(statusInPopup).performClick()
         // The exit transition can leave the popup intercepting the next touch.
         ui.waitUntil(10_000) { ui.onAllNodes(statusInPopup).fetchSemanticsNodes().isEmpty() }

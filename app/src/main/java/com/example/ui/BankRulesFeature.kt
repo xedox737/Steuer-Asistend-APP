@@ -2,6 +2,7 @@
 
 package com.example.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -207,9 +208,9 @@ private fun BankRuleEditor(existing: BankLearningRule?, names: BankRuleNames, on
             input(min, "Betrag von") { min = it }
             input(max, "Betrag bis") { max = it }
             Text("Gültigkeitsbereich", style = MaterialTheme.typography.titleSmall)
-            BankRuleScope("Konto", names.account(account), "Alle Konten", names.accountOptions()) { account = it }
-            BankRuleScope("Immobilie", names.property(property), "Alle Immobilien", names.propertyOptions()) { if (it != property) unit = ""; property = it }
-            BankRuleScope("Einheit", names.unit(property, unit), "Alle Einheiten", names.unitOptions(property)) { unit = it }
+            BankRuleScope("Konto", account, names.account(account), "Alle Konten", names.accountOptions(), "bank_rule_account", Ui2MenuIcons.account) { account = it }
+            BankRuleScope("Immobilie", property, names.property(property), "Alle Immobilien", names.propertyOptions(), "bank_rule_property", Ui2MenuIcons.property) { if (it != property) unit = ""; property = it }
+            BankRuleScope("Einheit", unit, names.unit(property, unit), "Alle Einheiten", names.unitOptions(property), "bank_rule_unit", Ui2MenuIcons.unit) { unit = it }
             Text("Vorschlagsziel", style = MaterialTheme.typography.titleSmall)
             input(vendor, "Händler bevorzugen") { vendor = it }
             input(category, "Kategorie bevorzugen") { category = it }
@@ -222,14 +223,7 @@ private fun BankRuleEditor(existing: BankLearningRule?, names: BankRuleNames, on
 }
 
 @Composable
-private fun BankRuleScope(label: String, value: String, all: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = Ui2.controlShape) {
-            Text("$label: $value", Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null, Modifier.size(20.dp))
-        }
-        DropdownMenu(open, { open = false }) {
-            (listOf("" to all) + options).forEach { (id, name) -> DropdownMenuItem({ Text(name) }, { open = false; onSelect(id) }) }
-        }
-    }
+private fun BankRuleScope(label: String, value: String, title: String, all: String, options: List<Pair<String, String>>, tag: String, icon: ImageVector, onSelect: (String) -> Unit) {
+    val choices = listOf("" to all) + options
+    Ui2Dropdown(label, choices.firstOrNull { it.first == value }, choices, { it.second }, tag, icon, title = title) { onSelect(it.first) }
 }

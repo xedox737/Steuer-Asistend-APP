@@ -59,7 +59,7 @@ internal fun documentStorageLabel(document: ManagedDocument): String = when {
 /** „Dokumentenakte“ nach Vorlage; auf breiten Tablets stehen Auswahl und Suche links, die Dokumente rechts. */
 @Composable
 internal fun DocumentList(
-    title: String, subtitle: String, properties: List<PropertyMetadata>, onProperty: (String) -> Unit,
+    title: String, subtitle: String, properties: List<PropertyMetadata>, propertyId: String, onProperty: (String) -> Unit,
     query: String, onQuery: (String) -> Unit, filter: String, onFilter: (String) -> Unit,
     status: String?, documents: List<ManagedDocument>, hasDocuments: Boolean, onReset: () -> Unit,
     onImport: () -> Unit, onScan: () -> Unit, onBack: () -> Unit, card: @Composable (ManagedDocument) -> Unit
@@ -67,7 +67,7 @@ internal fun DocumentList(
     val window = LocalConfiguration.current
     val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
     val header = @Composable { Ui2PageHeader("Dokumentenakte", "Alle Unterlagen zum Objekt", onBack, "documents_back") }
-    val scope = @Composable { DocumentScope(title, subtitle, properties, onProperty) }
+    val scope = @Composable { DocumentScope(title, subtitle, properties, propertyId, onProperty) }
     val search = @Composable {
         OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().testTag("document_search_query"), placeholder = { Text("Unterlagen durchsuchen …") },
             leadingIcon = { Icon(Icons.Default.Search, "Dokumente durchsuchen") }, singleLine = true, shape = Ui2.controlShape)
@@ -117,22 +117,9 @@ private fun DocumentStatus(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun DocumentScope(title: String, subtitle: String, properties: List<PropertyMetadata>, onProperty: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Ui2Card {
-            Ui2ListRow(title, Modifier.testTag("document_property_filter"), subtitle, Icons.Outlined.Home, Ui2Tone.Info,
-                onClick = if (properties.isEmpty()) null else ({ open = true }),
-                trailing = if (properties.isEmpty()) null else ({ Icon(Icons.Default.ExpandMore, "Immobilie wählen") }))
-        }
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem({ Text("Alle Immobilien") }, { open = false; onProperty("") })
-            properties.forEach { property ->
-                DropdownMenuItem({ Text(property.name.ifBlank { property.adresse }) }, { open = false; onProperty(property.propertyId) })
-            }
-        }
-    }
-}
+private fun DocumentScope(title: String, subtitle: String, properties: List<PropertyMetadata>, selected: String, onProperty: (String) -> Unit) =
+    Ui2PropertyPicker(title, subtitle, listOf("" to "Alle Immobilien") + properties.map { it.propertyId to it.name.ifBlank { it.adresse } },
+        selected, "document_property_filter", onProperty)
 
 @Composable
 internal fun ManagedDocumentCard(document: ManagedDocument, property: PropertyMetadata?, units: List<WohneinheitStatus>, onClick: () -> Unit) {

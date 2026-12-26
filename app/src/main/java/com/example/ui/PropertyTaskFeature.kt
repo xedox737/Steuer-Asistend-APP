@@ -233,7 +233,6 @@ private fun PropertyTaskBottomSheet(
     var category by remember { mutableStateOf(initial?.category ?: "Sonstiges") }
     // Die gespeicherte Einheiten-ID bleibt erhalten, auch wenn die Einheit nicht mehr in der Liste steht.
     var unitId by remember { mutableStateOf(initial?.unitId.orEmpty()) }
-    var showUnitPicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val categories = listOf("Mieter", "Wartung", "Sanierung", "Steuer", "Sonstiges")
@@ -259,11 +258,10 @@ private fun PropertyTaskBottomSheet(
                     }
                 }
                 item {
-                    Text("Einheit (optional)", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { showUnitPicker = true }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        Text(if (unitId.isBlank()) "Keine Einheit ausgewählt" else units.firstOrNull { PropertyUnitScopedData.stableUnitId(propertyId, it) == unitId }?.label ?: "Einheit nicht mehr vorhanden", Modifier.weight(1f), fontSize = 13.sp)
-                        Text("Auswählen", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 16.sp)
-                    }
+                    val choices = listOf("" to "Keine Einheit") + units.map { PropertyUnitScopedData.stableUnitId(propertyId, it) to it.label }
+                    val chosen = choices.firstOrNull { it.first == unitId }
+                    Ui2Dropdown("Einheit (optional)", chosen, choices, { it.second }, "task_unit", Ui2MenuIcons.unit,
+                        title = chosen?.second ?: "Einheit nicht mehr vorhanden") { unitId = it.first }
                 }
                 error?.let { message -> item { Text(message, color = Ui2Tone.Danger.colors.content, fontSize = 12.sp, lineHeight = 16.sp) } }
             }
@@ -290,20 +288,5 @@ private fun PropertyTaskBottomSheet(
                 }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("task_save")) { Text("Speichern") }
             }
         }
-    }
-    if (showUnitPicker) {
-        AlertDialog(
-            onDismissRequest = { showUnitPicker = false },
-            title = { Text("Einheit auswählen", fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item { TextButton(onClick = { unitId = ""; showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text("Keine Einheit") } }
-                    items(units, key = { PropertyUnitScopedData.stableUnitId(propertyId, it) }) { unit ->
-                        TextButton(onClick = { unitId = PropertyUnitScopedData.stableUnitId(propertyId, unit); showUnitPicker = false }, modifier = Modifier.fillMaxWidth()) { Text(unit.label) }
-                    }
-                }
-            },
-            confirmButton = {}
-        )
     }
 }

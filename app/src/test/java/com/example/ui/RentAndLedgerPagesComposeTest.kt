@@ -111,9 +111,9 @@ class RentAndLedgerPagesComposeTest {
         ui.onNodeWithTag("ledger_bank_bank-versicherung").assertDoesNotExist()
         scroll("ledger_overview", "ledger_receipt_713"); capture("handy-buchungen")
         scroll("ledger_overview", "ledger_kind_ALL"); ui.onNodeWithTag("ledger_kind_ALL").performClick(); ui.waitForIdle()
-        scroll("ledger_overview", "ledger_period"); ui.onNodeWithTag("ledger_period").performClick(); ui.waitForIdle()
+        scroll("ledger_overview", "ledger_period"); ui.onNodeWithTag("ledger_period").performClick(); ui.waitForIdle(); capture("handy-zeitraum-offen")
         val other = if (today.monthValue == 1) "Februar" else "Januar"
-        ui.onNode(hasText(other) and hasAnyAncestor(isPopup())).performScrollTo().performClick(); ui.waitForIdle()
+        ui.onNode(hasText(other) and hasAnyAncestor(hasTestTag("ledger_period_choices"))).performScrollTo().performClick(); ui.waitForIdle()
         ui.onNodeWithTag("ledger_period").assertTextContains(other)
         ui.onNodeWithTag("ledger_bank_bank-versicherung").assertDoesNotExist(); ui.onNodeWithTag("ledger_receipt_713").assertDoesNotExist()
     }

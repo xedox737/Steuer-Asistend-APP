@@ -148,7 +148,7 @@ abstract class Phase7ALoanMatrix : EmulatorTestSupport() {
     private fun ledgerProperty(name: String) {
         ui.onNodeWithTag("ledger_overview").performScrollToNode(hasTestTag("ledger_property"))
         ui.onNodeWithTag("ledger_property").performClick()
-        ui.onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText(name) and hasAnyAncestor(hasTestTag("ledger_property_choices"))).performClick()
     }
     private fun ledgerMetric(title: String, value: String) {
         ui.onNodeWithTag("ledger_overview").performScrollToNode(hasTestTag("ledger_metric_$title"))
@@ -239,10 +239,10 @@ class Phase7AIncomeEmulatorTest : EmulatorTestSupport() {
     }
     private fun property(name: String) {
         scroll("ledger_property"); ui.onNodeWithTag("ledger_property").performClick()
-        ui.onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText(name) and hasAnyAncestor(hasTestTag("ledger_property_choices"))).performClick()
     }
     private fun year(value: String) {
         scroll("ledger_year"); ui.onNodeWithTag("ledger_year").performClick()
-        ui.onNode(hasText(value) and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText(value) and hasAnyAncestor(hasTestTag("ledger_year_choices"))).performClick()
     }
 }

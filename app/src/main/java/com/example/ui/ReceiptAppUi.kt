@@ -153,10 +153,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -804,14 +801,10 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
     }
     var positionWriteError by remember(receipt) { mutableStateOf(if (storedPositionsReadable) null else com.example.data.ReceiptItemConverter.WRITE_ERROR) }
 
-    var mainCategoryExpanded by remember { mutableStateOf(false) }
-    var subCategoryExpanded by remember { mutableStateOf(false) }
-    var wohneinheitExpanded by remember { mutableStateOf(false) }
 
     val availableProperties by viewModel.properties.collectAsStateWithLifecycle()
     var editPropertyId by remember(receipt) { mutableStateOf(receipt.propertyId) }
     var editUnitId by remember(receipt) { mutableStateOf(receipt.unitId) }
-    var propertyExpanded by remember { mutableStateOf(false) }
     var amountError by remember { mutableStateOf(false) }
     var dateError by remember { mutableStateOf(false) }
     val metadata = availableProperties.firstOrNull { it.propertyId == editPropertyId } ?: PropertyMetadata()
@@ -851,65 +844,17 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                         modifier = Modifier.fillMaxWidth().testTag("edit_receipt_betrag")
                     )
 
-                    ExposedDropdownMenuBox(
-                        expanded = mainCategoryExpanded,
-                        onExpandedChange = { mainCategoryExpanded = !mainCategoryExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = editHauptkategorie,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Hauptkategorie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = mainCategoryExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_hauptkategorie")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = mainCategoryExpanded,
-                            onDismissRequest = { mainCategoryExpanded = false }
-                        ) {
-                            ReceiptCategories.mainCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category) },
-                                    onClick = {
-                                        editHauptkategorie = category
-                                        val firstSub = ReceiptCategories.subCategoriesMap[category]?.firstOrNull() ?: ""
-                                        editUnterkategorie = firstSub
-                                        editKontoNr = ReceiptCategories.getSuggestedKonto(category, firstSub)
-                                        mainCategoryExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    Ui2Dropdown("Hauptkategorie", editHauptkategorie, ReceiptCategories.mainCategories, { it }, "edit_receipt_hauptkategorie", Ui2MenuIcons.category) { category ->
+                        editHauptkategorie = category
+                        val firstSub = ReceiptCategories.subCategoriesMap[category]?.firstOrNull() ?: ""
+                        editUnterkategorie = firstSub
+                        editKontoNr = ReceiptCategories.getSuggestedKonto(category, firstSub)
                     }
 
                     val currentSubs = ReceiptCategories.subCategoriesMap[editHauptkategorie] ?: emptyList()
-                    ExposedDropdownMenuBox(
-                        expanded = subCategoryExpanded,
-                        onExpandedChange = { subCategoryExpanded = !subCategoryExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = editUnterkategorie,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Unterkategorie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategoryExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_unterkategorie")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = subCategoryExpanded,
-                            onDismissRequest = { subCategoryExpanded = false }
-                        ) {
-                            currentSubs.forEach { sub ->
-                                DropdownMenuItem(
-                                    text = { Text(sub) },
-                                    onClick = {
-                                        editUnterkategorie = sub
-                                        editKontoNr = ReceiptCategories.getSuggestedKonto(editHauptkategorie, sub)
-                                        subCategoryExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    Ui2Dropdown("Unterkategorie", editUnterkategorie, currentSubs, { it }, "edit_receipt_unterkategorie", Ui2MenuIcons.category) { sub ->
+                        editUnterkategorie = sub
+                        editKontoNr = ReceiptCategories.getSuggestedKonto(editHauptkategorie, sub)
                     }
 
                     OutlinedTextField(
@@ -940,59 +885,21 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                         modifier = Modifier.fillMaxWidth().testTag("edit_receipt_payment_method")
                     )
 
-                    ExposedDropdownMenuBox(expanded = propertyExpanded, onExpandedChange = { propertyExpanded = !propertyExpanded }) {
-                        OutlinedTextField(
-                            value = availableProperties.firstOrNull { it.propertyId == editPropertyId }?.name ?: "Nicht zugeordnet",
-                            onValueChange = {}, readOnly = true, label = { Text("Immobilie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(propertyExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_property")
-                        )
-                        ExposedDropdownMenu(expanded = propertyExpanded, onDismissRequest = { propertyExpanded = false }) {
-                            availableProperties.forEach { property ->
-                                DropdownMenuItem(text = { Text(property.name) }, onClick = {
-                                    if (editPropertyId != property.propertyId) {
-                                        editWohneinheit = "Gesamtobjekt / Allgemein"
-                                        editUnitId = ""
-                                    }
-                                    editPropertyId = property.propertyId
-                                    propertyExpanded = false
-                                })
-                            }
+                    val editProperty = availableProperties.firstOrNull { it.propertyId == editPropertyId }
+                    Ui2Dropdown("Immobilie", editProperty, availableProperties, { it.name }, "edit_receipt_property", Ui2MenuIcons.property,
+                        title = editProperty?.name ?: "Nicht zugeordnet") { property ->
+                        if (editPropertyId != property.propertyId) {
+                            editWohneinheit = "Gesamtobjekt / Allgemein"
+                            editUnitId = ""
                         }
+                        editPropertyId = property.propertyId
                     }
 
-                    ExposedDropdownMenuBox(
-                        expanded = wohneinheitExpanded,
-                        onExpandedChange = { wohneinheitExpanded = !wohneinheitExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = unitSelection.name.ifBlank { "Gesamtobjekt / Allgemein" },
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Zugeordnete Wohneinheit") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = wohneinheitExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_wohneinheit_dropdown")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = wohneinheitExpanded,
-                            onDismissRequest = { wohneinheitExpanded = false }
-                        ) {
-                            unitsList.forEach { unit ->
-                                DropdownMenuItem(
-                                    text = { Text(unit.name) },
-                                    onClick = {
-                                        editWohneinheit = unit.name
-                                        editUnitId = unit.unitId
-                                        wohneinheitExpanded = false
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(text = { Text("Gesamtobjekt / Allgemein") }, onClick = {
-                                editWohneinheit = "Gesamtobjekt / Allgemein"
-                                editUnitId = ""
-                                wohneinheitExpanded = false
-                            })
-                        }
+                    val unitChoices = unitsList.map { it.unitId to it.name } + ("" to "Gesamtobjekt / Allgemein")
+                    Ui2Dropdown("Zugeordnete Wohneinheit", unitChoices.firstOrNull { it.first == unitSelection.unitId }, unitChoices, { it.second },
+                        "edit_receipt_wohneinheit_dropdown", Ui2MenuIcons.unit, title = unitSelection.name.ifBlank { "Gesamtobjekt / Allgemein" }) { (id, name) ->
+                        editWohneinheit = name
+                        editUnitId = id
                     }
 
                     Row(

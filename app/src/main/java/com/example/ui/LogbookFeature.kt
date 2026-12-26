@@ -331,7 +331,6 @@ internal fun LogbookEntryScreen(
     val allReceipts by viewModel.receipts.collectAsStateWithLifecycle()
     val allProperties by viewModel.properties.collectAsStateWithLifecycle()
     var selectReceipt by remember { mutableStateOf(false) }
-    var selectProperty by remember { mutableStateOf(false) }
     val linkedReceipt = allReceipts.firstOrNull { it.id == linkedReceiptId }
     var start by rememberSaveable(receipt.id) { mutableStateOf(draft.optString("start", metadata.wohnort)) }
     var intermediateStops by rememberSaveable(receipt.id, receipt.aussteller) {
@@ -353,7 +352,6 @@ internal fun LogbookEntryScreen(
     var useStandardRoute by remember(receipt.id) { mutableStateOf(false) }
     var correctionReason by rememberSaveable(receipt.id) { mutableStateOf(draft.optString("correctionReason", "")) }
     var correctionNote by rememberSaveable(receipt.id) { mutableStateOf(draft.optString("correctionNote", "")) }
-    var correctionMenuExpanded by remember(receipt.id) { mutableStateOf(false) }
     var confirmed by remember(receipt.id) { mutableStateOf(false) }
     var message by remember(receipt.id) { mutableStateOf<String?>(null) }
     var busy by remember(receipt.id) { mutableStateOf(false) }
@@ -426,9 +424,6 @@ internal fun LogbookEntryScreen(
     SideEffect { if (!draftSaved && viewModel.logbookDrafts.value[draftKey] != draftJson) viewModel.saveLogbookDraft(draftKey, draftJson) }
     if (selectReceipt) LogbookReceiptPicker(allReceipts.filter { it.id != linkedReceiptId && it.unterkategorie != "Fahrtkosten" }, onDismiss = { selectReceipt = false }) {
         linkedReceiptId = it.id; propertyId = it.propertyId; unit = it.wohneinheit; confirmed = false; selectReceipt = false
-    }
-    if (selectProperty) LogbookPropertyPicker(allProperties, onDismiss = { selectProperty = false }) {
-        propertyId = it.propertyId; unit = ""; linkedReceiptId = 0; confirmed = false; selectProperty = false
     }
     val validDate = runCatching { LocalDate.parse(tripDate) }.isSuccess
     val validTrip = start.isNotBlank() && destination.isNotBlank() && purpose.isNotBlank() && validDate && propertyId.isNotBlank()
@@ -532,8 +527,11 @@ internal fun LogbookEntryScreen(
                         Ui2RowDivider()
                         LogbookField(Icons.Outlined.Sell, "Zweck der Fahrt", purpose) { edit("purpose", purpose) }
                         Ui2RowDivider()
-                        LogbookField(Icons.Outlined.Apartment, "Immobilie", (allProperties.firstOrNull { it.propertyId == propertyId } ?: metadata)
-                            .let { it.name.ifBlank { it.adresse } }) { selectProperty = true }
+                        Ui2Dropdown("Immobilie", allProperties.firstOrNull { it.propertyId == propertyId }, allProperties, { it.name.ifBlank { it.adresse } },
+                            "logbook_property", Ui2MenuIcons.property, title = (allProperties.firstOrNull { it.propertyId == propertyId } ?: metadata)
+                                ?.let { it.name.ifBlank { it.adresse } }.orEmpty()) {
+                            propertyId = it.propertyId; unit = ""; linkedReceiptId = 0; confirmed = false
+                        }
                         Ui2SegmentedControl(listOf("Hin & zurück", "Nur Hinweg"), when (mode) { TripRouteMode.HIN_UND_RUECKFAHRT -> 0; TripRouteMode.EINFACH -> 1; else -> -1 }, { index ->
                             mode = if (index == 0) TripRouteMode.HIN_UND_RUECKFAHRT else TripRouteMode.EINFACH
                             sameReturnRoute = index == 0
@@ -586,14 +584,9 @@ internal fun LogbookEntryScreen(
                     LogbookTextField(odometerEndText, { odometerEndText = it; confirmed = false }, "Tacho Ende", KeyboardType.Decimal)
                     distanceInputError?.let { Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
                     if (manualKmText.isNotBlank()) {
-                        Box {
-                            Ui2SecondaryButton("Korrekturgrund: ${correctionReason.ifBlank { "auswählen" }}", { correctionMenuExpanded = true })
-                            DropdownMenu(correctionMenuExpanded, { correctionMenuExpanded = false }) {
-                                listOf("Umleitung", "zusätzlicher Termin", "zusätzlicher Zwischenstopp",
-                                    "Parkplatzsuche", "abweichende gefahrene Route", "Sonstiges").forEach { reason ->
-                                    DropdownMenuItem({ Text(reason) }, { correctionReason = reason; correctionMenuExpanded = false; confirmed = false })
-                                }
-                            }
+                        Ui2Dropdown("Korrekturgrund", correctionReason, listOf("Umleitung", "zusätzlicher Termin", "zusätzlicher Zwischenstopp",
+                            "Parkplatzsuche", "abweichende gefahrene Route", "Sonstiges"), { it }, "logbook_correction_reason", Icons.Outlined.EditNote) {
+                            correctionReason = it; confirmed = false
                         }
                         LogbookTextField(correctionNote, { correctionNote = it; confirmed = false },
                             if (correctionReason == "Sonstiges") "Beschreibung (erforderlich)" else "Korrekturhinweis (optional)")

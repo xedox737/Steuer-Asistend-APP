@@ -270,6 +270,27 @@ class BankOverviewComposeTest {
         assertEquals("Regeln ändern keine Buchung", payments.toSet(), runBlocking { db.bankDao().getAllTransactions() }.toSet())
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun ruleScopeOpensBelowTheFieldAndResetsTheUnit() {
+        seed()
+        ui.runOnIdle { vm.createProperty(PropertyMetadata(id = 72, propertyId = "haus-b", name = "Haus B"),
+            listOf(WohneinheitStatus("WE07", "WE07", "Leer", "", 0.0, 40.0, "", "we-7"))) }
+        ui.waitUntilAndroidState(15_000) { vm.properties.value.any { it.propertyId == "haus-b" } }
+        openRules()
+        ui.onNodeWithText("Bearbeiten").performScrollTo().performClick(); ui.mainClock.advanceTimeByFrame()
+        // Der Dialog braucht unter Robolectric eine feste Fenstergröße, sonst wächst sein Inhalt endlos.
+        ui.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.setLayout(720, 1400) }
+        waitFor("bank_rule_editor")
+        fun pick(tag: String, option: String) {
+            ui.onNodeWithTag(tag).performScrollTo().performClick(); waitFor("${tag}_choices"); assertMenuBelow(tag)
+            ui.onNode(hasText(option) and hasAnyAncestor(hasTestTag("${tag}_choices"))).performScrollTo().performClick(); ui.waitForIdle()
+            ui.onNodeWithTag(tag).assertTextContains(option)
+        }
+        ui.onNodeWithTag("bank_rule_property").performScrollTo().assertTextContains("Haus A")
+        pick("bank_rule_property", "Haus B"); pick("bank_rule_unit", "WE07")
+        pick("bank_rule_property", "Alle Immobilien"); ui.onNodeWithTag("bank_rule_unit").assertTextContains("Alle Einheiten")
+        pick("bank_rule_account", "Alle Konten")
+    }
+
     @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsControlsNextToTheList() {
         seed(); capture("tablet-liste")
         ui.onNodeWithTag("bank_sort").performClick(); waitFor("bank_sort_choices"); capture("tablet-sortieren")
