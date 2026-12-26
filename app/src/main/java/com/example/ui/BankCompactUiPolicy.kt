@@ -136,10 +136,13 @@ internal object BankCompactUiPolicy {
         } + listOfNotNull(undated.flatMap { it.transactions }.takeIf { it.isNotEmpty() }?.let { BankMonthGroup("", "Datum unbekannt", it) })
     }
 
-    fun filterText(filter: BankCompactFilter, counts: BankCompactCounts): String = "${filterLabel(filter)} (${countFor(counts, filter)})"
+    /** Entgelte und Abschlüsse nennen keinen Zahlungspartner; dann sagt der Verwendungszweck mehr. */
+    fun compactTitle(transaction: BankTransaction): String =
+        transaction.counterparty.ifBlank { transaction.purpose.ifBlank { "Unbekannter Zahlungspartner" } }
 
     fun compactSubtitle(transaction: BankTransaction): String =
-        transaction.purpose.ifBlank { transaction.bankReference.ifBlank { "Keine Beschreibung" } }
+        if (transaction.counterparty.isBlank() && transaction.purpose.isNotBlank()) "Ohne Zahlungspartner"
+        else transaction.purpose.ifBlank { transaction.bankReference.ifBlank { "Keine Beschreibung" } }
 
     fun statusLabel(status: String): String = when (status) {
         BankReconciliationStatus.MATCHED -> "Zugeordnet"

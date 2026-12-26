@@ -67,11 +67,18 @@ class BankOverviewComposeTest {
         ui.mainClock.advanceTimeBy(400); ui.waitForIdle()
         onView(isRoot()).captureRoboImage("build/reports/bank/$name.png")
     }
+    /** Das Auswahlblatt ist ein eigenes Fenster. */
+    private fun captureSheet(name: String) {
+        ui.mainClock.advanceTimeBy(600); ui.waitForIdle()
+        onView(isRoot()).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).captureRoboImage("build/reports/bank/$name.png")
+    }
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun toRow(id: String) = ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_row_$id"))
     private fun choose(tag: String, option: String) {
         ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag(tag))
-        ui.onNodeWithTag(tag).performClick(); ui.onNode(hasText(option) and hasAnyAncestor(isPopup())).performScrollTo().performClick(); ui.waitForIdle()
+        ui.onNodeWithTag(tag).performClick(); waitFor("${tag}_choices")
+        ui.onNode(hasText(option) and isSelectable() and hasAnyAncestor(hasTestTag("${tag}_choices"))).performScrollTo().performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("${tag}_choices").assertDoesNotExist()
     }
 
     /** Die Regeln stehen nur noch an einer Stelle: Mehr → KI & Regeln. */
@@ -83,7 +90,8 @@ class BankOverviewComposeTest {
 
     @Test fun sortingTurnsTheListAroundAndSurvivesRotation() {
         seed(); ui.onNodeWithText("Werkzeuge").assertDoesNotExist()
-        ui.onNodeWithTag("bank_summary").assertTextEquals("6 Umsätze · Eingänge ${NumberFormatter.format(500.0)} · Ausgänge ${NumberFormatter.format(-909.3)}")
+        ui.onNodeWithTag("bank_summary").assertTextEquals("6 Umsätze · +${NumberFormatter.format(500.0)} · ${NumberFormatter.format(-909.3)}")
+            .assertContentDescriptionEquals("6 Umsätze, Eingänge ${NumberFormatter.format(500.0)}, Ausgänge ${NumberFormatter.format(-909.3)}")
         ui.onNodeWithText("November 2026").assertExists()
         choose("bank_sort", "Älteste zuerst"); waitFor("bank_row_t1"); capture("handy-aelteste")
         fun top(id: String) = ui.onNodeWithTag("bank_row_$id").getUnclippedBoundsInRoot().top
@@ -96,12 +104,17 @@ class BankOverviewComposeTest {
         seed(); capture("handy-liste")
         toRow("t1"); capture("handy-liste-unten")
         ui.onNodeWithTag("bank_row_t1").assert(hasText("500,00 €", substring = true))
-        choose("bank_filter", "Teilweise (1)")
+        // Das Blatt nennt je Status die Anzahl und hakt die aktuelle Wahl ab.
+        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); captureSheet("handy-status")
+        ui.onNode(hasText("Teilweise") and isSelectable()).assertTextContains("1").assertIsNotSelected()
+        ui.onNode(hasText("Alle") and isSelectable()).assertTextContains("6").assertIsSelected()
+        ui.onNode(hasText("Alle") and isSelectable()).performClick(); ui.waitForIdle()
+        choose("bank_filter", "Teilweise")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("bank_row_t6").fetchSemanticsNodes().isEmpty() }
-        waitFor("bank_row_t4"); ui.onNodeWithTag("bank_filter").assertTextContains("Teilweise (1)")
+        waitFor("bank_row_t4"); ui.onNodeWithTag("bank_filter").assertTextContains("Teilweise")
         ui.activityRule.scenario.recreate(); waitFor("bank_row_t4")
-        ui.onNodeWithTag("bank_filter").assertTextContains("Teilweise (1)")
-        choose("bank_account", "Privat • ${maskedIban("")}"); waitFor("bank_no_hit")
+        ui.onNodeWithTag("bank_filter").assertTextContains("Teilweise")
+        choose("bank_account", "Privat"); waitFor("bank_no_hit")
         ui.onNodeWithText("Filter zurücksetzen").performScrollTo().performClick(); waitFor("bank_row_t6")
         ui.onNodeWithTag("bank_search").performTextReplacement("Baumarkt")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("bank_row_t6").fetchSemanticsNodes().isEmpty() }
@@ -145,10 +158,29 @@ class BankOverviewComposeTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsControlsNextToTheList() {
         seed(); capture("tablet-liste")
+        ui.onNodeWithTag("bank_sort").performClick(); waitFor("bank_sort_choices"); captureSheet("tablet-sortieren")
+        ui.onNode(hasText("Neueste zuerst") and isSelectable()).performClick(); ui.waitForIdle()
         fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(bounds("bank_transaction_list").left >= bounds("bank_controls").right)
         openRules(); capture("tablet-regel")
         assertTrue(bounds("bank_rule_new").left >= bounds("bank_rule_r1").right)
+    }
+
+    /** Viele Geräte stehen ab Werk auf leicht vergrößerter Schrift; auch dann gilt die Anordnung der Vorlage. */
+    @Test @Config(qualifiers = "w387dp-h844dp-port-320dpi") fun slightlyLargerFontKeepsTheTemplateLayout() {
+        seed()
+        runBlocking { db.bankDao().insertTransactions(listOf(BankTransaction("t7", "k1", "2026-11-09", amount = -8.4, purpose = "Abrechnung 30.10.2026"))) }
+        val model = vm
+        ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.15f)) { BankScreen(model) }
+        } } }
+        waitFor("bank_row_t7"); capture("handy-115")
+        fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        assertEquals("Status und Sortierung stehen nebeneinander", bounds("bank_filter").top, bounds("bank_sort").top)
+        val title = ui.onNodeWithText("Bank & Kontoauszüge").getUnclippedBoundsInRoot()
+        assertTrue("Der Titel bleibt einzeilig: ${title.bottom - title.top}", title.bottom - title.top < 36.dp)
+        ui.onNodeWithTag("bank_row_t7").assert(hasText("Abrechnung 30.10.2026") and hasText("Ohne Zahlungspartner"))
+        ui.onNodeWithTag("bank_account").performClick(); waitFor("bank_account_choices"); captureSheet("handy-115-konto")
     }
 
     @Test @Config(qualifiers = "w320dp-h640dp-port-320dpi") fun largeFontInDarkModeStaysReadable() {
@@ -158,6 +190,11 @@ class BankOverviewComposeTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) { BankScreen(model) }
         } } }
         waitFor("bank_transaction_list"); capture("klein-dunkel-200")
+        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_filter"))
+        ui.onNodeWithTag("bank_filter").performClick(); waitFor("bank_filter_choices"); captureSheet("klein-dunkel-200-status")
+        // Auch die letzte Möglichkeit ist bei großer Schrift erreichbar.
+        ui.onNode(hasText("Erledigt") and isSelectable()).performScrollTo().assertIsDisplayed()
+        ui.onNode(hasText("Alle") and isSelectable()).performScrollTo().performClick(); ui.waitForIdle()
         ui.waitUntilAndroidState(15_000) { runCatching { toRow("t4") }.isSuccess }; capture("klein-dunkel-200-liste")
         assertTrue(ui.onNodeWithTag("bank_row_t4").getUnclippedBoundsInRoot().right <= 320.dp)
     }

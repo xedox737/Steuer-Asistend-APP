@@ -11,7 +11,18 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowOutward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tonality
@@ -92,7 +103,7 @@ internal fun BankCompactTransactionRow(
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.align(Alignment.CenterVertically).weight(1f).widthIn(min = 100.dp)) {
                     if (largeFont) dateLabel()
-                    Text(transaction.counterparty.ifBlank { "Unbekannter Zahlungspartner" }, style = MaterialTheme.typography.titleSmall,
+                    Text(BankCompactUiPolicy.compactTitle(transaction), style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(BankCompactUiPolicy.compactSubtitle(transaction), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -131,45 +142,81 @@ internal fun BankStatusBadge(status: String) = Ui2Badge(BankCompactUiPolicy.stat
 internal fun BankImportButton(onImport: () -> Unit) {
     val tone = Ui2Tone.Success.colors
     Button(onImport, Modifier.heightIn(min = 48.dp).testTag("bank_import"), shape = Ui2.controlShape,
-        colors = ButtonDefaults.buttonColors(tone.container, tone.content), contentPadding = PaddingValues(horizontal = 14.dp)) {
-        Icon(Icons.Default.FileDownload, "Kontoauszug importieren", Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+        colors = ButtonDefaults.buttonColors(tone.container, tone.content), contentPadding = PaddingValues(horizontal = 12.dp)) {
+        Icon(Icons.Default.FileDownload, "Kontoauszug importieren", Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
         Text("Import", style = MaterialTheme.typography.labelLarge)
     }
 }
 
-/** Auswahlkarte mit Klappliste für Konto, Status und Sortierung. */
+/** Auswahlkarte für Konto, Status und Sortierung; die Möglichkeiten stehen in einem Blatt von unten. */
 @Composable
 internal fun <T> BankSelector(
-    icon: ImageVector, title: String, tag: String, options: List<Pair<T, String>>, subtitle: String = "", label: String = "", onSelect: (T) -> Unit
+    icon: ImageVector, title: String, tag: String, sheetTitle: String, options: List<Ui2Option<T>>, selected: T,
+    modifier: Modifier = Modifier, subtitle: String = "", label: String = "", onSelect: (T) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Box {
-        Surface({ open = true }, Modifier.fillMaxWidth().testTag(tag).semantics { role = Role.DropdownList }, shape = Ui2.controlShape,
-            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(20.dp))
-                if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = muted)
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
-                    if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = muted)
-                }
-                Icon(Icons.Default.ExpandMore, null, Modifier.size(20.dp))
+    Surface({ open = true }, modifier.fillMaxWidth().testTag(tag).semantics { role = Role.DropdownList }, shape = Ui2.controlShape,
+        color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp))
+            if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = muted)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, { open = false; onSelect(value) }) }
+            Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp))
         }
     }
+    if (open) Ui2ChoiceSheet(sheetTitle, options, selected, "${tag}_choices", { open = false }) { open = false; onSelect(it) }
+}
+
+/** Status und Sortierung stehen nebeneinander, solange beide Texte hineinpassen. */
+@Composable
+internal fun BankFilterRow(filter: BankCompactFilter, counts: BankCompactCounts, sort: BankSort, onFilter: (BankCompactFilter) -> Unit, onSort: (BankSort) -> Unit) =
+    BoxWithConstraints {
+        val status = @Composable { modifier: Modifier ->
+            BankSelector(Icons.Default.FilterList, if (filter == BankCompactFilter.ALL) "Alle Status" else BankCompactUiPolicy.filterLabel(filter), "bank_filter",
+                "Status wählen", BankCompactFilter.entries.map { bankFilterOption(it, counts) }, filter, modifier, onSelect = onFilter)
+        }
+        val order = @Composable { modifier: Modifier ->
+            BankSelector(Icons.Default.SwapVert, sort.label, "bank_sort", "Umsätze sortieren", BankSort.entries.map {
+                Ui2Option(it, it.label, if (it == BankSort.NEWEST) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward)
+            }, sort, modifier, onSelect = onSort)
+        }
+        if (maxWidth.value >= 280f * LocalDensity.current.fontScale) Row(horizontalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
+            status(Modifier.weight(.46f)); order(Modifier.weight(.54f))
+        } else Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) { status(Modifier); order(Modifier) }
+    }
+
+private fun bankFilterOption(filter: BankCompactFilter, counts: BankCompactCounts): Ui2Option<BankCompactFilter> {
+    val (icon, tone) = when (filter) {
+        BankCompactFilter.ALL -> Icons.AutoMirrored.Outlined.List to Ui2Tone.Neutral
+        BankCompactFilter.TO_REVIEW -> Icons.Outlined.Flag to Ui2Tone.Warning
+        BankCompactFilter.OPEN -> Icons.Outlined.RadioButtonUnchecked to Ui2Tone.Warning
+        BankCompactFilter.MATCHED -> Icons.Outlined.Link to Ui2Tone.Success
+        BankCompactFilter.PARTIAL -> Icons.Outlined.Tonality to Ui2Tone.Warning
+        BankCompactFilter.REVIEW -> Icons.Outlined.Search to Ui2Tone.Ai
+        BankCompactFilter.PRIVATE_IGNORED -> Icons.Outlined.Person to Ui2Tone.Neutral
+        BankCompactFilter.TRANSFER -> Icons.Outlined.SwapHoriz to Ui2Tone.Info
+        BankCompactFilter.NO_RECEIPT_REQUIRED -> Icons.Outlined.Description to Ui2Tone.Neutral
+        BankCompactFilter.DONE -> Icons.Outlined.CheckCircle to Ui2Tone.Success
+    }
+    return Ui2Option(filter, BankCompactUiPolicy.filterLabel(filter), icon, tone, count = BankCompactUiPolicy.countFor(counts, filter))
 }
 
 /** Anzahl und Summen der gerade gezeigten Umsätze; das ist kein Kontostand. */
 @Composable
-internal fun BankSummaryLine(count: Int, summary: BankCompactSummary) = Text(
-    listOfNotNull(if (count == 1) "1 Umsatz" else "$count Umsätze", "Eingänge ${NumberFormatter.format(summary.incoming)}".takeIf { summary.incoming != 0.0 },
-        "Ausgänge ${NumberFormatter.format(summary.outgoing)}".takeIf { summary.outgoing != 0.0 }).joinToString(" · "),
-    Modifier.testTag("bank_summary"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun BankSummaryLine(count: Int, summary: BankCompactSummary) {
+    val rows = if (count == 1) "1 Umsatz" else "$count Umsätze"
+    val incoming = NumberFormatter.format(summary.incoming).takeIf { summary.incoming != 0.0 }
+    val outgoing = NumberFormatter.format(summary.outgoing).takeIf { summary.outgoing != 0.0 }
+    val spoken = listOfNotNull(rows, incoming?.let { "Eingänge $it" }, outgoing?.let { "Ausgänge $it" }).joinToString(", ")
+    // Kurz genug für eine Zeile; Vorzeichen statt Wörter, vorgelesen werden die Wörter.
+    Text(listOfNotNull(rows, incoming?.let { "+$it" }, outgoing).joinToString(" · "), Modifier.testTag("bank_summary").semantics { contentDescription = spoken },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
 
 private const val MESSAGE_MILLIS = 5_000L
 private const val UNDO_MILLIS = 12_000L

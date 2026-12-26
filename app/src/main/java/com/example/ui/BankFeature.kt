@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -139,32 +137,23 @@ private fun BankTransactionList(
     // Darum ist jede Datei wählbar; der Import prüft den Inhalt.
     val import = { importLauncher.launch(arrayOf("*/*")) }
     val systemBack = rememberSystemBack()
-    val account = state.accountId?.let { id -> accounts.firstOrNull { it.accountId == id } }
 
     val controls: LazyListScope.() -> Unit = {
         item(key = "head") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Ui2PageHeader("Bank & Kontoauszüge", "Umsätze importieren und zuordnen", systemBack, "bank_back") }
-                BankImportButton(import)
-            }
+            Ui2PageHeader("Bank & Kontoauszüge", "Importieren und zuordnen", systemBack, "bank_back") { BankImportButton(import) }
         }
         item(key = "account") {
-            BankSelector(Icons.Default.AccountBalance, account?.displayName?.ifBlank { "Bankkonto" } ?: "Alle Konten",
-                "bank_account", listOf<Pair<String?, String>>(null to "Alle Konten") +
-                    accounts.map { it.accountId to "${it.displayName.ifBlank { "Bankkonto" }} • ${maskedIban(it.iban)}" },
-                subtitle = account?.iban?.let(::maskedIban).orEmpty().ifBlank { if (account == null) "Alle importierten Bankkonten" else "IBAN nicht hinterlegt" },
-                label = "Konto") { state.accountId = it }
+            fun iban(value: String) = maskedIban(value).ifBlank { "IBAN nicht hinterlegt" }
+            val options = listOf(Ui2Option<String?>(null, "Alle Konten", Icons.Outlined.AccountBalance, Ui2Tone.Info, "Alle importierten Bankkonten")) +
+                accounts.map { Ui2Option<String?>(it.accountId, it.displayName.ifBlank { "Bankkonto" }, Icons.Outlined.AccountBalance, Ui2Tone.Success, iban(it.iban)) }
+            val chosen = options.firstOrNull { it.value == state.accountId } ?: options.first()
+            BankSelector(Icons.Default.AccountBalance, chosen.title, "bank_account", "Konto wählen", options, chosen.value, subtitle = chosen.subtitle, label = "Konto") {
+                state.accountId = it
+            }
         }
         item(key = "search") { BankSearchField(state.search) { state.search = it } }
         item(key = "filter") {
-            Ui2Grid(listOf(true, false)) { status, modifier ->
-                Box(modifier) {
-                    if (status) BankSelector(Icons.Default.FilterList,
-                        if (state.filter == BankCompactFilter.ALL) "Alle Status" else BankCompactUiPolicy.filterText(state.filter, counts), "bank_filter",
-                        BankCompactFilter.entries.map { it to BankCompactUiPolicy.filterText(it, counts) }) { state.filter = it }
-                    else BankSelector(Icons.Default.SwapVert, state.sort.label, "bank_sort", BankSort.entries.map { it to it.label }) { state.sort = it }
-                }
-            }
+            BankFilterRow(state.filter, counts, state.sort, { state.filter = it }) { state.sort = it }
         }
         if (state.selectedIds.isNotEmpty()) item(key = "selection") { BankSelectionActions(viewModel, state, transactions, links, receipts) }
         if (visible.count > 0) item(key = "summary") { BankSummaryLine(visible.count, visible.summary) }
