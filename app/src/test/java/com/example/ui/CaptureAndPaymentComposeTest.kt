@@ -192,6 +192,18 @@ class CaptureAndPaymentComposeTest {
         assertTrue(vm.bankLoanAssignments.value.isEmpty())
     }
 
+    @Test fun messageNeverCoversTheLastButtons() {
+        seed(AppScreen.BANK); openPayment()
+        ui.onNodeWithText("Buchung ignorieren").performScrollTo().performClick(); waitFor("bank_message")
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Privat aufheben").fetchSemanticsNodes().isNotEmpty() }
+        // Der Hinweis steht noch, während der nächste Knopf ganz unten gedrückt wird.
+        ui.onNodeWithText("Privat aufheben").performScrollTo(); ui.onNodeWithTag("bank_message").assertIsDisplayed()
+        val message = ui.onNodeWithTag("bank_message").getUnclippedBoundsInRoot(); val button = ui.onNodeWithText("Privat aufheben").getUnclippedBoundsInRoot()
+        assertTrue("Knopf bis ${button.bottom}, Hinweis ab ${message.top}", button.bottom <= message.top)
+        ui.onNodeWithText("Privat aufheben").performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().classification == BankTransactionClassification.NORMAL }
+    }
+
     @Test fun refusedChangeOfALinkedAmountIsShownAndChangesNothing() {
         runBlocking { db.receiptDao().insertReceipt(Receipt(id = 9, aussteller = "Mietbeleg", datum = "2026-11-03", uhrzeit = "", bruttobetrag = 600.0,
             hauptkategorie = "Miete, Nebenkosten & Kaution", unterkategorie = "Warmmiete", kontoNr = "8100", beschreibung = "Miete", internalId = "beleg-9", propertyId = "haus-a")) }

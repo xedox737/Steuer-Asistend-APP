@@ -105,6 +105,10 @@ class BankLargeListComposeTest {
         val scrollStarted = System.nanoTime()
         ui.onNodeWithTag("bank_transaction_list").performScrollToKey("transaction-${transactions.first().transactionId}")
         ui.onNodeWithText(last).assertIsDisplayed()
+        // Nach den Buchungsdetails steht die Liste ohne Wartezeit wieder an derselben Stelle.
+        ui.onNodeWithText(last).performClick(); ui.onNodeWithTag("bank_transaction_detail").assertExists()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText(last).assertIsDisplayed()
         println("BANK_LARGE_LIST count=$count scroll_to_end_ms=${(System.nanoTime() - scrollStarted) / 1_000_000.0}")
         runBlocking(Dispatchers.IO) {
             assertEquals("Reading and scrolling must preserve every imported field and ID", before, database.bankDao().getAllTransactions())

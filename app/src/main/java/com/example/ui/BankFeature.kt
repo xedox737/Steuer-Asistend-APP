@@ -76,11 +76,29 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
     }
     BackHandler(enabled = selectedTransaction != null) { closeDetails() }
 
-    Box(Modifier.fillMaxSize()) {
-        if (selectedTransaction != null)
-            BankTransactionDetailsRoute(viewModel, selectedTransaction, transactions, accounts, links, receipts, ::closeDetails)
-        else BankTransactionList(viewModel, listState, transactions, accounts, links, receipts, rowsState, controlsState) { selectedTransactionId = it }
-        BankMessages(viewModel, Modifier.align(Alignment.BottomCenter))
+    // Auch hier außerhalb der Liste: Sonst wäre sie nach den Buchungsdetails kurz leer und verlöre ihre Position.
+    val accountData by produceState(BankAccountRows(emptyList(), BankCompactUiPolicy.counts(emptyList())), transactions, listState.accountId) {
+        value = calculateInBackground {
+            val rows = BankCompactUiPolicy.account(transactions, listState.accountId)
+            BankAccountRows(rows, BankCompactUiPolicy.counts(rows))
+        }
+    }
+    val visible by produceState(BankVisibleRows(), accountData, listState.filter, listState.search, listState.sort) {
+        // A superseded search cannot publish results after its replacement.
+        value = calculateInBackground {
+            val rows = BankCompactUiPolicy.search(BankCompactUiPolicy.filter(accountData.transactions, listState.filter), listState.search)
+            BankVisibleRows(BankCompactUiPolicy.months(rows, listState.sort), rows.size, BankCompactUiPolicy.summary(rows))
+        }
+    }
+
+    // Der Hinweis bekommt eigenen Platz unter der Seite, damit er dort keinen Knopf verdeckt.
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            if (selectedTransaction != null)
+                BankTransactionDetailsRoute(viewModel, selectedTransaction, transactions, accounts, links, receipts, ::closeDetails)
+            else BankTransactionList(viewModel, listState, transactions, accounts, links, receipts, accountData.counts, visible, rowsState, controlsState) { selectedTransactionId = it }
+        }
+        BankMessages(viewModel)
     }
 
     if (pendingAccountImports.isNotEmpty()) key(pendingAccountImports) { BankAccountChoiceDialog(viewModel, accounts, importStatus) }
@@ -110,23 +128,10 @@ private class BankListState(search: String = "", filter: BankCompactFilter = Ban
 @Composable
 private fun BankTransactionList(
     viewModel: ReceiptViewModel, state: BankListState, transactions: List<BankTransaction>, accounts: List<BankAccount>,
-    links: List<BankReceiptLink>, receipts: List<Receipt>, rowsState: androidx.compose.foundation.lazy.LazyListState,
+    links: List<BankReceiptLink>, receipts: List<Receipt>, counts: BankCompactCounts, visible: BankVisibleRows,
+    rowsState: androidx.compose.foundation.lazy.LazyListState,
     controlsState: androidx.compose.foundation.lazy.LazyListState, onOpen: (String) -> Unit
 ) {
-    val accountData by produceState(BankAccountRows(emptyList(), BankCompactUiPolicy.counts(emptyList())), transactions, state.accountId) {
-        value = calculateInBackground {
-            val rows = BankCompactUiPolicy.account(transactions, state.accountId)
-            BankAccountRows(rows, BankCompactUiPolicy.counts(rows))
-        }
-    }
-    val counts = accountData.counts
-    val visible by produceState(BankVisibleRows(), accountData, state.filter, state.search, state.sort) {
-        // A superseded search cannot publish results after its replacement.
-        value = calculateInBackground {
-            val rows = BankCompactUiPolicy.search(BankCompactUiPolicy.filter(accountData.transactions, state.filter), state.search)
-            BankVisibleRows(BankCompactUiPolicy.months(rows, state.sort), rows.size, BankCompactUiPolicy.summary(rows))
-        }
-    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importBankFile(uri)
     }

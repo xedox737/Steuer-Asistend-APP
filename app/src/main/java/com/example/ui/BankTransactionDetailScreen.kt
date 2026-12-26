@@ -208,7 +208,7 @@ private fun BankActions(
     viewModel: ReceiptViewModel, transaction: BankTransaction, category: String, receiptCount: Int, normal: Boolean,
     onPickReceipt: () -> Unit, onNoReceipt: () -> Unit, onRent: (() -> Unit)?, onLoan: (() -> Unit)?, onSplit: () -> Unit
 ) {
-    var showMore by rememberSaveable(transaction.transactionId) { mutableStateOf(!normal) }
+    var showMore by rememberSaveable(transaction.transactionId, normal) { mutableStateOf(!normal) }
     val id = transaction.transactionId
     Ui2Card {
         Ui2ListRow("Kategorie", Modifier.testTag("bank_detail_category"), category, Icons.Outlined.Sell, Ui2Tone.Success, onClick = { showMore = !showMore })
