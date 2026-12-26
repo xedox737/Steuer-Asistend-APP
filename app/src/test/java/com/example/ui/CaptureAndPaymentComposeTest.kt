@@ -66,7 +66,10 @@ class CaptureAndPaymentComposeTest {
     }
     /** Unter Robolectric kommt ein Dialog mit Eingabefeld nur mit fester Fenstergröße zur Ruhe (wie in RentOverviewComposeTest). */
     private fun settleDialog() {
-        ui.mainClock.advanceTimeByFrame()
+        // Der Dialog erscheint je nach Rechnerlast erst nach mehreren Bildern.
+        var frames = 0
+        do ui.mainClock.advanceTimeByFrame()
+        while (ui.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog() } == null && ++frames < 120)
         ui.runOnUiThread {
             val density = ui.activity.resources.displayMetrics.density
             org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.setLayout((360 * density).toInt(), (700 * density).toInt())

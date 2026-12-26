@@ -16,12 +16,10 @@ import android.os.ParcelFileDescriptor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.api.ExtractedReceipt
-import com.example.api.GeminiClient
 import com.example.api.GoogleDriveClient
 import com.example.api.AiProviderSettings
 import com.example.api.AiProviderState
-import com.example.api.OpenAiAnalysisException
-import com.example.api.OpenAiClient
+import com.example.api.AiProviders
 import com.example.api.ReceiptAnalysisProvider
 import com.example.data.AppDatabase
 import com.example.data.Receipt
@@ -249,15 +247,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         return when (provider) {
             ReceiptAnalysisProvider.OPENAI -> !state.hasOpenAiKey
             ReceiptAnalysisProvider.GEMINI -> !state.hasGeminiKey
-        }
-    }
-
-    private suspend fun <T> withGeminiKey(block: suspend (CharArray) -> T): T? {
-        val key = AiProviderSettings.getGeminiKey(getApplication()) ?: return null
-        return try {
-            block(key)
-        } finally {
-            key.fill('\u0000')
         }
     }
 
@@ -2873,9 +2862,7 @@ data class AiSearchUiState(
         viewModelScope.launch {
             _aiSearchState.value = AiSearchUiState(isLoading = true, query = trimmed)
             val currentList = receipts.value
-            var result = withGeminiKey { key ->
-                com.example.api.GeminiClient.answerNaturalLanguageQuery(trimmed, currentList, apiKeyOverride = key)
-            }
+            var result = AiProviders.evaluation(getApplication()).answerQuestion(trimmed, currentList)
 
             // Local fallback calculation if Gemini API returns null or key is missing
             if (result == null && currentList.isNotEmpty()) {
@@ -4239,7 +4226,7 @@ data class AiSearchUiState(
         }
     }
 
-    // Trigger Gemini Receipt Analysis
+    // Beleg mit dem gewählten KI-Anbieter lesen; das Ergebnis ist ein Vorschlag.
     fun analyzeReceipt(text: String, bitmap: Bitmap? = null, bitmaps: List<Bitmap>? = null) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             _scanState.value = ScanUiState.Loading
@@ -4247,55 +4234,18 @@ data class AiSearchUiState(
                 // The picker already owns the byte-exact originals. Crops and rendered PDF
                 // pages are analysis inputs only, including when a user retries analysis.
                 val learnedContext = getUserLearnedRulesPromptContext()
-                val providerState = _aiProviderState.value
-                val result = when (providerState.provider) {
-                    ReceiptAnalysisProvider.GEMINI -> {
-                        val key = AiProviderSettings.getGeminiKey(getApplication())
-                        try {
-                            GeminiClient.analyzeReceipt(
-                                receiptText = text,
-                                bitmap = bitmap,
-                                bitmaps = bitmaps,
-                                userLearnedRulesContext = learnedContext,
-                                apiKeyOverride = key
-                            )
-                        } finally {
-                            key?.fill('\u0000')
-                        }
-                    }
-                    ReceiptAnalysisProvider.OPENAI -> {
-                        val key = AiProviderSettings.getOpenAiKey(getApplication())
-                            ?: throw OpenAiAnalysisException(
-                                "Bitte in den KI-Anbieter-Einstellungen einen OpenAI-API-Schlüssel speichern.",
-                                "KEY_MISSING"
-                            )
-                        try {
-                            OpenAiClient.analyzeReceipt(
-                                apiKey = key,
-                                model = providerState.openAiModel,
-                                receiptText = text,
-                                bitmap = bitmap,
-                                bitmaps = bitmaps,
-                                userLearnedRulesContext = learnedContext
-                            )
-                        } finally {
-                            key.fill('\u0000')
-                        }
-                    }
-                }
+                val result = AiProviders.reading(getApplication(), _aiProviderState.value)
+                    .readReceipt(text, listOfNotNull(bitmap) + bitmaps.orEmpty(), learnedContext)
                 if (result != null) {
                     _scanState.value = ScanUiState.Success(result)
                 } else {
                     _scanState.value = ScanUiState.Error("Fehler bei der Belegs-Extraktion. Bitte versuche es erneut.")
                 }
-            } catch (e: com.example.api.GeminiAnalysisException) {
-                DiagnosticLog.e("ReceiptViewModel", "Gemini analysis custom exception caught: category=")
-                _scanState.value = ScanUiState.Error(e.userMessage)
-            } catch (e: OpenAiAnalysisException) {
-                DiagnosticLog.e("ReceiptViewModel", "OpenAI receipt analysis failed: code=")
+            } catch (e: com.example.api.AiAnalysisException) {
+                DiagnosticLog.e("ReceiptViewModel", "Receipt analysis failed: provider error")
                 _scanState.value = ScanUiState.Error(e.userMessage)
             } catch (e: Exception) {
-                DiagnosticLog.e("ReceiptViewModel", "Unexpected exception during Gemini analysis")
+                DiagnosticLog.e("ReceiptViewModel", "Unexpected exception during receipt analysis")
                 _scanState.value = ScanUiState.Error("Netzwerkfehler oder unerwartetes Problem: ${e.localizedMessage}")
             }
         }
@@ -4407,18 +4357,7 @@ data class AiSearchUiState(
                 Beispiele: "Kauf von Wandfarbe inklusive Versandkosten", "Maklerprovision für Immobilienkauf", "Elektroarbeiten Wohnung OG links".
                 Wenn der Zweck nicht zuverlässig erkennbar ist, lasse beschreibung leer.
             """.trimIndent()
-            val extracted = when (_aiProviderState.value.provider) {
-                ReceiptAnalysisProvider.GEMINI -> {
-                    val key = AiProviderSettings.getGeminiKey(getApplication())
-                    try { GeminiClient.analyzeReceipt(receiptText = prompt, bitmaps = bitmaps, userLearnedRulesContext = learned, apiKeyOverride = key) }
-                    finally { key?.fill('\u0000') }
-                }
-                ReceiptAnalysisProvider.OPENAI -> {
-                    val key = AiProviderSettings.getOpenAiKey(getApplication()) ?: return null
-                    try { OpenAiClient.analyzeReceipt(apiKey = key, model = _aiProviderState.value.openAiModel, receiptText = prompt, bitmaps = bitmaps, userLearnedRulesContext = learned) }
-                    finally { key.fill('\u0000') }
-                }
-            }
+            val extracted = AiProviders.reading(getApplication(), _aiProviderState.value).readReceipt(prompt, bitmaps, learned)
             val candidate = extracted?.beschreibung.orEmpty().trim()
             val candidateNorm = normalizeDescriptionCompare(candidate)
             val oldNorm = normalizeDescriptionCompare(receipt.beschreibung)
@@ -4569,18 +4508,8 @@ data class AiSearchUiState(
         if (bitmaps.isEmpty()) return null
         return try {
             val learned = getUserLearnedRulesPromptContext()
-            val extracted = when (_aiProviderState.value.provider) {
-                ReceiptAnalysisProvider.GEMINI -> {
-                    val key = AiProviderSettings.getGeminiKey(getApplication())
-                    try { GeminiClient.analyzeReceipt(receiptText = "Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps = bitmaps, userLearnedRulesContext = learned, apiKeyOverride = key) }
-                    finally { key?.fill('\u0000') }
-                }
-                ReceiptAnalysisProvider.OPENAI -> {
-                    val key = AiProviderSettings.getOpenAiKey(getApplication()) ?: return null
-                    try { OpenAiClient.analyzeReceipt(apiKey = key, model = _aiProviderState.value.openAiModel, receiptText = "Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps = bitmaps, userLearnedRulesContext = learned) }
-                    finally { key.fill('\u0000') }
-                }
-            }
+            val extracted = AiProviders.reading(getApplication(), _aiProviderState.value)
+                .readReceipt("Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps, learned)
             val method = normalizePaymentMethod(extracted?.zahlungsart)
             if (method == "Unbekannt") null else method to "KI_NACHERKANNT"
         } finally {
@@ -5309,12 +5238,8 @@ data class AiSearchUiState(
             val currentList = receipts.value
             val metadata = propertyMetadata.value
             val effectiveBuildingValue = buildingPurchaseValue ?: metadata?.gebaeudewert ?: 0.0
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.analyzeTaxPlausibility(
-                receipts = currentList,
-                buildingPurchaseValue = effectiveBuildingValue,
-                purchaseDate = metadata?.notariellesKaufdatum.orEmpty(),
-                apiKeyOverride = key
-            ) }
+            val result = AiProviders.evaluation(getApplication())
+                .checkTaxPlausibility(currentList, effectiveBuildingValue, metadata?.notariellesKaufdatum.orEmpty())
             _taxPlausibilityReport.value = result
             _isAnalyzingTaxPlausibility.value = false
         }
@@ -5335,12 +5260,7 @@ data class AiSearchUiState(
             val effectiveLocation = propertyLocation.ifBlank {
                 propertyMetadata.value?.adresse?.ifBlank { propertyMetadata.value?.wohnort.orEmpty() }.orEmpty()
             }
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.optimizeRentAndYield(
-                propertyLocation = effectiveLocation,
-                currentUnitsInfo = unitsText,
-                receipts = currentList,
-                apiKeyOverride = key
-            ) }
+            val result = AiProviders.evaluation(getApplication()).optimizeRent(effectiveLocation, unitsText, currentList)
             _rentYieldReport.value = result
             _isOptimizingRentYield.value = false
         }
@@ -5349,11 +5269,7 @@ data class AiSearchUiState(
     fun analyzeDamagePhoto(bitmap: android.graphics.Bitmap, userDescription: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             _isAssessingDamage.value = true
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.assessDamagePhoto(
-                bitmap = bitmap,
-                userDescription = userDescription,
-                apiKeyOverride = key
-            ) }
+            val result = AiProviders.evaluation(getApplication()).assessDamage(bitmap, userDescription)
             _damageAssessment.value = result
             _isAssessingDamage.value = false
         }
@@ -5362,11 +5278,7 @@ data class AiSearchUiState(
     fun analyzeContractDocument(bitmap: android.graphics.Bitmap? = null, textContent: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             _isAnalyzingContract.value = true
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.analyzeContractDocument(
-                bitmap = bitmap,
-                textContent = textContent,
-                apiKeyOverride = key
-            ) }
+            val result = AiProviders.evaluation(getApplication()).analyzeContract(bitmap, textContent)
             _contractAnalysis.value = result
             _isAnalyzingContract.value = false
         }
@@ -5379,12 +5291,7 @@ data class AiSearchUiState(
             val tenantsText = _wohneinheitenStatus.value.joinToString("\n") { u ->
                 "- ${u.name}: ${u.mieter}, Kaltmiete: ${u.kaltmiete}€, Status: ${u.status}"
             }
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.matchBankStatement(
-                rawStatementText = rawStatementText,
-                receipts = currentList,
-                tenantsInfo = tenantsText,
-                apiKeyOverride = key
-            ) }
+            val result = AiProviders.evaluation(getApplication()).matchStatement(rawStatementText, currentList, tenantsText)
             _bankStatementResult.value = result
             _isMatchingBankStatement.value = false
         }
@@ -5492,16 +5399,7 @@ data class AiSearchUiState(
         viaAddress: String,
         endAddress: String,
         routeType: String
-    ): Double? {
-        val key = AiProviderSettings.getGeminiKey(getApplication())
-        return com.example.api.GeminiClient.estimateRouteDistance(
-            startAddress = startAddress,
-            viaAddress = viaAddress,
-            endAddress = endAddress,
-            routeType = routeType,
-            apiKeyOverride = key
-        )
-    }
+    ): Double? = AiProviders.evaluation(getApplication()).estimateDistance(startAddress, viaAddress, endAddress, routeType)
 
     // --- Document Repair & Manual Upload ---
     private val _repairUiState = MutableStateFlow<RepairUiState>(RepairUiState.Idle)

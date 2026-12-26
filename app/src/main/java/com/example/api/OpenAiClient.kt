@@ -18,9 +18,9 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class OpenAiAnalysisException(
-    val userMessage: String,
-    val errorCode: String
-) : Exception(userMessage)
+    userMessage: String,
+    errorCode: String
+) : AiAnalysisException(userMessage, errorCode)
 
 object ReceiptAnalysisValidator {
     val allowedMainCategories = setOf(

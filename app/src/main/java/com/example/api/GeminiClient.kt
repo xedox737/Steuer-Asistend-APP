@@ -25,11 +25,11 @@ import kotlinx.coroutines.delay
 // --- Gemini Custom Exceptions ---
 sealed class GeminiAnalysisException(
     val category: String,
-    val errorCode: String,
-    val userMessage: String,
+    errorCode: String,
+    userMessage: String,
     val httpStatus: Int? = null,
     val cleanedMessage: String? = null
-) : Exception(userMessage) {
+) : AiAnalysisException(userMessage, errorCode) {
     class KeyMissing : GeminiAnalysisException(
         category = "CONFIG",
         errorCode = "KEY_MISSING",
