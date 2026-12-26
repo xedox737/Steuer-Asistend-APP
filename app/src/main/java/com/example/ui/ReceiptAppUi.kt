@@ -283,7 +283,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
                 AppScreen.TAX_CALCULATOR -> TaxCalculatorScreen(viewModel)
                 AppScreen.DOCUMENTS -> DocumentManagementScreen(viewModel)
                 AppScreen.PROPERTIES -> ImmobilienManagerScreen(viewModel, propertyDraft)
-                AppScreen.BANK -> BankScreen(viewModel, onDetailVisibilityChanged = { bankDetailsOpen = it })
+                AppScreen.BANK -> BankModul.Seite(viewModel) { bankDetailsOpen = it }
                 AppScreen.DATEV_EXPORT -> DatevExportScreen(viewModel, receipts, viewModel::closeDatevExport)
                 AppScreen.RECEIPT_DETAIL -> {
                     val receiptId = selectedReceiptDetailId

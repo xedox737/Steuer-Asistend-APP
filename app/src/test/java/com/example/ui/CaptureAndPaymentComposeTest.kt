@@ -40,13 +40,13 @@ class CaptureAndPaymentComposeTest {
     private val payment = BankTransaction("zahlung", "konto", "2026-11-03", amount = 600.0, counterparty = "Mieter Test",
         purpose = "Miete November", propertyId = "haus-a")
 
-    private fun seed(screen: AppScreen) {
+    private fun seed(screen: AppScreen, count: Int = 1) {
         ui.runOnIdle { vm.createProperty(PropertyMetadata(id = 71, propertyId = "haus-a", name = "Haus A"), listOf(WohneinheitStatus("WE01", "WE01", "Vermietet", "Mieter Test", 500.0, 60.0, "2020-01-01", "we-1"))) }
         runBlocking {
             db.bankDao().upsertAccount(BankAccount("konto", "Geschäftskonto", iban = "DE12345678901234567890"))
             db.bankDao().insertTransactions(listOf(payment))
         }
-        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.size == 1 && vm.properties.value.any { it.propertyId == "haus-a" } }
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.size == count && vm.properties.value.any { it.propertyId == "haus-a" } }
         ui.runOnIdle { vm.setScreen(screen) }; ui.waitForIdle()
     }
     private fun waitFor(tag: String) {
@@ -63,6 +63,15 @@ class CaptureAndPaymentComposeTest {
         waitFor("bank_transaction_list")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Mieter Test").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Mieter Test").performClick(); waitFor("bank_transaction_detail")
+    }
+    /** Unter Robolectric kommt ein Dialog mit Eingabefeld nur mit fester Fenstergröße zur Ruhe (wie in RentOverviewComposeTest). */
+    private fun settleDialog() {
+        ui.mainClock.advanceTimeByFrame()
+        ui.runOnUiThread {
+            val density = ui.activity.resources.displayMetrics.density
+            org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.setLayout((360 * density).toInt(), (700 * density).toInt())
+        }
+        ui.waitForIdle()
     }
     private fun stored() = runBlocking { db.receiptDao().getAllReceiptsList() }
 
@@ -131,6 +140,71 @@ class CaptureAndPaymentComposeTest {
         ui.onNodeWithText("Als erledigt markieren").performClick()
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().reviewState == BankReviewState.DONE }
         back(); waitFor("bank_transaction_list")
+    }
+
+    @Test fun paymentIsConfirmedAsRentAndReleasedAgain() {
+        seed(AppScreen.BANK); openPayment(); waitFor("bank_rent")
+        ui.onNodeWithTag("bank_rent").performScrollTo(); capture("handy-mietvorschlag")
+        ui.onNodeWithTag("bank_rent_confirm").performScrollTo().performClick(); waitFor("bank_message")
+        ui.onNodeWithText("Als Mietzahlung bestätigt.").assertIsDisplayed()
+        ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.size == 1 && vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.MATCHED }
+        with(vm.bankRentAssignments.value.single()) { assertEquals(listOf("haus-a", "we-1", "2026-11", 600.0), listOf(propertyId, unitId, rentMonth, allocatedAmount)) }
+        ui.waitForIdle(); ui.onNodeWithTag("bank_rent").assertDoesNotExist(); ui.onNodeWithTag("bank_detail_rent").assertDoesNotExist()
+        ui.onNodeWithText("Zuordnung lösen").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.isEmpty() && vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.OPEN }
+    }
+
+    @Test fun rentCanBeAssignedToAnotherMonthButNeverForMoreThanThePayment() {
+        seed(AppScreen.BANK); openPayment()
+        ui.onNodeWithTag("bank_detail_rent").performScrollTo().performClick(); settleDialog(); waitFor("bank_rent_assign")
+        if (ui.onAllNodesWithText("Einheit: WE01").fetchSemanticsNodes().isEmpty()) {
+            ui.onNodeWithText("Einheit: auswählen").performScrollTo().performClick(); ui.onNode(hasText("WE01") and hasAnyAncestor(isPopup())).performClick()
+        }
+        ui.onNodeWithTag("units_month").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Oktober 2026").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Miete im Monat").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("bank_rent_amount").performScrollTo().performTextReplacement("601,00"); ui.waitForIdle()
+        ui.onNodeWithText("Zuordnen").assertIsNotEnabled()
+        ui.onNodeWithTag("bank_rent_amount").performTextReplacement("250,00"); ui.waitForIdle()
+        ui.onNodeWithText("Zuordnen").assertIsEnabled().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.size == 1 }
+        with(vm.bankRentAssignments.value.single()) { assertEquals(listOf("we-1", "2026-10", 250.0, "MANUAL"), listOf(unitId, rentMonth, allocatedAmount, source)) }
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.PARTIAL }
+    }
+
+    @Test fun loanPaymentIsConfirmedInTheDetailsAndCountsAsAssigned() {
+        runBlocking {
+            db.loanDao().upsertLoan(Loan(id = 3, bezeichnung = "Hauskredit", bank = "Musterbank", restschuld = 100_000.0, sollzinsProzent = 3.0, monatlicheRate = 900.0, propertyId = "haus-a"))
+            db.bankDao().insertTransactions(listOf(BankTransaction("rate", "konto", "2026-11-30", amount = -900.0, counterparty = "Musterbank Rate", purpose = "Darlehen Hauskredit", propertyId = "haus-a")))
+        }
+        seed(AppScreen.BANK, count = 2); waitFor("bank_row_rate"); ui.onNodeWithTag("bank_row_rate").performClick(); waitFor("bank_loan")
+        ui.onNodeWithTag("bank_loan").performScrollTo(); capture("handy-darlehen")
+        ui.onNodeWithTag("bank_loan_confirm").performScrollTo().performClick(); waitFor("bank_loan_assigned")
+        ui.onNodeWithTag("bank_loan").assertDoesNotExist(); ui.onNodeWithTag("bank_loan_assigned").performScrollTo(); capture("handy-darlehen-zugeordnet")
+        assertEquals(listOf(3 to 900.0), vm.bankLoanAssignments.value.map { it.loanId to it.allocatedAmount })
+        // Der Hinweis liegt kurz über dem Seitenende und lässt sich schließen.
+        ui.onNodeWithContentDescription("Hinweis schließen").performClick(); ui.waitForIdle(); ui.onNodeWithTag("bank_message").assertDoesNotExist()
+        ui.onNodeWithTag("bank_detail_check").performScrollTo().performClick()
+        settleDialog(); ui.onNodeWithText("Die Zahlung ist vollständig zugeordnet.").assertIsDisplayed(); ui.onNodeWithText("Schließen").performClick()
+        ui.onNodeWithText("Darlehenszuordnung lösen").performScrollTo().performClick(); waitFor("bank_loan")
+        assertTrue(vm.bankLoanAssignments.value.isEmpty())
+    }
+
+    @Test fun refusedChangeOfALinkedAmountIsShownAndChangesNothing() {
+        runBlocking { db.receiptDao().insertReceipt(Receipt(id = 9, aussteller = "Mietbeleg", datum = "2026-11-03", uhrzeit = "", bruttobetrag = 600.0,
+            hauptkategorie = "Miete, Nebenkosten & Kaution", unterkategorie = "Warmmiete", kontoNr = "8100", beschreibung = "Miete", internalId = "beleg-9", propertyId = "haus-a")) }
+        seed(AppScreen.BANK); ui.waitUntilAndroidState(15_000) { vm.receipts.value.any { it.id == 9 } }
+        ui.runOnIdle { vm.confirmBankReceiptLink("zahlung", 9) }
+        ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.size == 1 }; openPayment()
+        fun change(amount: String) {
+            ui.onNodeWithText("Teilbetrag ändern").performScrollTo().performClick(); settleDialog(); waitFor("bank_link_amount")
+            ui.onNodeWithTag("bank_link_amount").performTextReplacement(amount); ui.waitForIdle(); ui.onNodeWithText("Übernehmen").performClick()
+        }
+        change("700,00"); ui.waitUntilAndroidState(15_000) { vm.bankMessage.value.message.let { it.isNotBlank() && it != "Buchung und Beleg sind verbunden." } }
+        waitFor("bank_message"); ui.onNodeWithText("Der Betrag ist höher als der noch offene Teil der Zahlung.").assertIsDisplayed(); capture("handy-abgelehnt")
+        assertEquals(600.0, vm.bankReceiptLinks.value.single().allocatedAmount, 0.0)
+        change("400,00"); ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.single().allocatedAmount == 400.0 }
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.PARTIAL }
     }
 
     @Test fun createReceiptFromPaymentReturnsToPayment() {

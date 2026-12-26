@@ -283,7 +283,7 @@ class BankPhase2DService(
             val combinedRemaining = BankTransactionSplitPolicy.remainingAmount(transaction, allLinks + planned, manualAssignments)
             val normalizedRequested = BankAllocationPolicy.roundMoney(allocation.amount)
             if (normalizedRequested > combinedRemaining + BankAllocationPolicy.MONEY_TOLERANCE) {
-                return@withTransaction BankCombinationApplyResult(false, message = "Allocation überschreitet den Restbetrag der Bankbuchung einschließlich manueller Teilzuordnungen.")
+                return@withTransaction BankCombinationApplyResult(false, message = "Der Betrag ist höher als der noch offene Teil.")
             }
             val guard = BankAllocationPolicy.guardAllocation(transaction, receipt, allocation.amount, allLinks + planned)
             if (!guard.allowed) return@withTransaction BankCombinationApplyResult(false, message = guard.reason)

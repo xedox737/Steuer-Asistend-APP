@@ -90,7 +90,7 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
     val margin = moreMargin()
     val finance = @Composable {
         MoreGroup("Finanzen") {
-            MoreRow("Bank & Kontoauszüge", "Konten und Umsätze", Icons.Outlined.AccountBalance, Ui2Tone.Success) { viewModel.setScreen(AppScreen.BANK) }
+            with(BankModul.menue) { MoreRow(titel, untertitel, icon, tone) { viewModel.setScreen(BankModul.bereich) } }
             Ui2RowDivider()
             MoreRow("Einnahmen & Ausgaben", "Buchungen und Ergebnis", Icons.Outlined.Payments, Ui2Tone.Success) { viewModel.setScreen(AppScreen.LEDGER) }
             Ui2RowDivider()

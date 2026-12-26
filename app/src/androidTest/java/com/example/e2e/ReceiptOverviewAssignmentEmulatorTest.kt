@@ -36,7 +36,7 @@ class ReceiptOverviewAssignmentEmulatorTest : EmulatorTestSupport() {
         scenario.recreate()
         showAssignment()
         capture("receipt-overview-assigned")
-        ui.runOnIdle { vm.removeBankReceiptLink(link.linkId, link.transactionId) }
+        ui.runOnIdle { vm.removeBankReceiptLink(link.linkId) }
         ui.waitUntil(10_000) { vm.bankReceiptLinks.value.isEmpty() }
         assignedBadge().assertDoesNotExist()
         overview().performScrollToNode(hasTestTag("receipt_item_${receipt.id}"))

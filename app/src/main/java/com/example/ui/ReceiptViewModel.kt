@@ -345,8 +345,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     ?: newAccountName.trim().takeIf(String::isNotBlank)?.let {
                         com.example.data.BankAccount("bank-${java.util.UUID.randomUUID()}", it)
                     } ?: throw IllegalArgumentException("Bitte ein vorhandenes Konto wählen oder einen Kontonamen eingeben.")
-                val count = persistBankImportBatches(batches, selected)
-                finishBankImport("${count.inserted} neue Buchungen • ${count.duplicates} Dubletten${count.otherFormatText}." +
+                val count = bankimport.speichern(batches, selected)
+                finishBankImport("${count.neu} neue Buchungen • ${count.dubletten} Dubletten${count.otherFormatText}." +
                     batches.flatMap { it.errors }.joinToString("\n", prefix = if (batches.any { it.errors.isNotEmpty() }) "\n" else "") { it.message })
             } catch (e: Exception) {
                 _pendingBankAccountImports.compareAndSet(emptyList(), batches)
@@ -355,30 +355,49 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private data class BankImportCount(val inserted: Int, val duplicates: Int, val otherFormat: Int) {
-        val otherFormatText get() = if (otherFormat == 0) "" else " • $otherFormat schon aus einem anderen Dateiformat vorhanden"
+    private val com.example.app.bank.Importzahl.otherFormatText
+        get() = if (anderesFormat == 0) "" else " • $anderesFormat schon aus einem anderen Dateiformat vorhanden"
+
+    /** Fachliche Aktionen des Bankmoduls; hier werden nur die Meldungen formuliert. */
+    private val bankimport by lazy { com.example.app.bank.Bankimport(database) }
+    internal val bankbuchungen by lazy {
+        com.example.app.bank.Bankbuchungen(database, object : com.example.app.bank.Belegbestand {
+            override suspend fun beleg(id: Int) = repository.getReceiptById(id)
+            override suspend fun speichern(beleg: Receipt) { repository.insert(beleg) }
+            override fun unitId(beleg: Receipt) = resolveReceiptUnitId(beleg.propertyId, beleg.wohneinheit, beleg.unitId)
+        })
     }
 
-    private suspend fun persistBankImportBatches(
-        batches: List<com.example.data.BankImportBatch>,
-        selected: com.example.data.BankAccount? = null
-    ): BankImportCount = database.withTransaction {
-        var inserted = 0
-        var duplicates = 0
-        var otherFormat = 0
-        for (batch in batches) {
-            val dao = database.bankDao()
-            val resolved = com.example.data.BankImportAccountResolver.resolve(batch, dao.getAllAccounts(), selected)
-            dao.upsertAccount(resolved.account)
-            val known = com.example.data.BankCrossFormatDuplicates.find(resolved.transactions, dao.getAllTransactions())
-            val fresh = resolved.transactions.filter { it.transactionId !in known }
-            val added = dao.insertTransactions(fresh).count { it != -1L }
-            inserted += added
-            duplicates += fresh.size - added
-            otherFormat += resolved.transactions.size - fresh.size
-        }
-        BankImportCount(inserted, duplicates, otherFormat)
+    /** Ergebnis der letzten Bankaktion; die Bankseite blendet es kurz ein. */
+    private val _bankMessage = MutableStateFlow(BankUndoNotice())
+    val bankMessage: StateFlow<BankUndoNotice> = _bankMessage.asStateFlow()
+    private fun showBankMessage(message: String) {
+        // Nach einer weiteren Änderung würde „Rückgängig“ deren Ergebnis mit überschreiben.
+        _bankUndoNotice.value = BankUndoNotice()
+        bankUndoSnapshot = emptyList()
+        _bankMessage.value = BankUndoNotice(System.nanoTime(), message)
     }
+    fun dismissBankMessage(id: Long) {
+        if (_bankMessage.value.id == id) _bankMessage.value = BankUndoNotice()
+    }
+
+    private fun bankAction(message: (com.example.app.bank.BankErgebnis) -> String, action: suspend () -> com.example.app.bank.BankErgebnis) {
+        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
+            val result = action()
+            showBankMessage((result as? com.example.app.bank.BankErgebnis.Abgelehnt)?.let(::bankErrorText) ?: message(result))
+        }
+    }
+
+    private fun bankErrorText(result: com.example.app.bank.BankErgebnis.Abgelehnt): String = result.hinweis.ifBlank {
+        when (result.fehler) {
+            com.example.app.bank.BankFehler.BUCHUNG_FEHLT -> "Die Bankbuchung ist nicht mehr vorhanden."
+            com.example.app.bank.BankFehler.BELEG_FEHLT -> "Der Beleg ist nicht mehr vorhanden."
+            com.example.app.bank.BankFehler.DARLEHEN_FEHLT -> "Das Darlehen ist nicht mehr vorhanden."
+            com.example.app.bank.BankFehler.ZUORDNUNG_FEHLT -> "Die Zuordnung ist nicht mehr vorhanden."
+            com.example.app.bank.BankFehler.PASST_NICHT -> "Nicht verknüpft: Betrag, Richtung, Konto oder Datum passen nicht sicher genug."
+        }
+    }
+
     private val _bankUndoNotice = MutableStateFlow(BankUndoNotice())
     val bankUndoNotice: StateFlow<BankUndoNotice> = _bankUndoNotice.asStateFlow()
     private var bankUndoSnapshot: List<com.example.data.BankTransaction> = emptyList()
@@ -576,20 +595,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
         )
 
-    val bankRecurringPatterns: StateFlow<List<com.example.data.BankRecurringPattern>> =
-        database.bankRecurringPatternDao().observeAll().stateIn(
-            scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = emptyList()
-        )
-
-    val bankRecurringAnalysis: StateFlow<com.example.data.RecurringPaymentAnalysis> =
-        bankTransactions.map { transactions ->
-            com.example.data.BankRecurringPaymentDetector.detect(transactions, java.time.LocalDate.now())
-        }.flowOn(Dispatchers.Default).stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = com.example.data.RecurringPaymentAnalysis(emptyList(), emptySet(), emptySet())
-        )
-    private val _dismissedBankLoanTransactions = MutableStateFlow<Set<String>>(emptySet())
     private val _dismissedBankRentTransactions = MutableStateFlow<Set<String>>(emptySet())
 
     val bankRuleEvaluations: StateFlow<Map<String, com.example.data.BankRuleEvaluation>> =
@@ -713,59 +718,6 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-
-    val bankLoanSuggestions: StateFlow<Map<String, List<com.example.data.BankLoanSuggestion>>> =
-        combine(bankTransactions, allLoans, bankAccounts, bankLearningRules, _dismissedBankLoanTransactions) { transactions, currentLoans, accounts, rules, dismissed ->
-            val accountsById = accounts.associateBy { it.accountId }
-            transactions.asSequence()
-                .filterNot { it.transactionId in dismissed }
-                .filterNot { tx -> bankLoanAssignments.value.any { it.transactionId == tx.transactionId } }
-                .mapNotNull { tx ->
-                    com.example.data.BankLoanMatcher.suggestions(tx, currentLoans, accountsById[tx.accountId], transactions, rules)
-                        .takeIf { it.isNotEmpty() }?.let { tx.transactionId to it }
-                }.toMap()
-        }.flowOn(Dispatchers.Default).stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyMap()
-        )
-
-
-    val bankPhase2DAnalysis: StateFlow<com.example.data.BankPhase2DAnalysis> =
-        combine(
-            combine(bankTransactions, receipts, bankReceiptLinks, bankLearningRules) { txs, currentReceipts, links, rules ->
-                arrayOf(txs, currentReceipts, links, rules)
-            },
-            combine(bankMatchSuggestions, bankRentAssignments, bankLoanAssignments, bankRecurringPatterns) { one, rent, loan, recurring ->
-                arrayOf(one, rent, loan, recurring)
-            }
-        ) { base, classified ->
-            @Suppress("UNCHECKED_CAST")
-            com.example.data.BankPhase2DEngine.analyze(
-                transactions = base[0] as List<com.example.data.BankTransaction>,
-                receipts = base[1] as List<Receipt>,
-                links = base[2] as List<com.example.data.BankReceiptLink>,
-                rules = base[3] as List<com.example.data.BankLearningRule>,
-                oneToOne = classified[0] as Map<String, com.example.data.BankMatchSuggestion>,
-                rentAssignments = classified[1] as List<com.example.data.BankRentAssignment>,
-                loanAssignments = classified[2] as List<com.example.data.BankLoanAssignment>,
-                recurringPatterns = classified[3] as List<com.example.data.BankRecurringPattern>
-            )
-        }.flowOn(Dispatchers.Default).stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = com.example.data.BankPhase2DAnalysis(emptyList(), emptyList())
-        )
-
-    val bankPhase2DCombinations: StateFlow<List<com.example.data.BankCombinationSuggestion>> =
-        bankPhase2DAnalysis.map { it.combinations }.stateIn(
-            scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
-        )
-
-    val bankPhase2DReviewQueue: StateFlow<List<com.example.data.BankReviewItem>> =
-        bankPhase2DAnalysis.map { it.queue }.stateIn(
-            scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyList()
-        )
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -2419,100 +2371,38 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     }
                     output.toByteArray()
                 } ?: throw IllegalArgumentException("Datei konnte nicht gelesen werden.")
-                com.example.data.BankImportFile.unsupportedReason(bytes)?.let { throw IllegalArgumentException(it) }
-                val now = java.time.Instant.now().toString()
-                suspend fun needsAccountSelection(batches: List<com.example.data.BankImportBatch>): Boolean {
-                    val accounts = database.bankDao().getAllAccounts()
-                    return batches.any { batch ->
-                        batch.account.accountId.isBlank() || accounts.count {
-                            com.example.data.BankTransactionIdentity.normalizeAccountIdentifier(it.iban) ==
-                                com.example.data.BankTransactionIdentity.normalizeAccountIdentifier(batch.account.iban)
-                        } > 1
-                    }
+                val content = bankimport.lesen(displayName, bytes, java.time.Instant.now().toString())
+                if (bankimport.kontoUnklar(content.auszuege)) {
+                    _pendingBankAccountImports.value = content.auszuege
+                    _bankImportStatus.value = "Bitte das Zielkonto für den Import auswählen."
+                    return@launch
                 }
-
-                if (com.example.data.BankZipImportParser.looksLikeZip(bytes)) {
-                    _bankImportStatus.value = "ZIP erkannt • Inhalt wird lokal und sicher geprüft …"
-                    val parsed = com.example.data.BankZipImportParser.parse(
-                        zipBytes = bytes,
-                        zipFileName = displayName,
-                        importedAt = now
-                    )
-                    if (parsed.batches.isEmpty()) {
-                        val reasons = parsed.entryReports.filter { it.status != "IGNORED" }.map { it.message }.distinct().take(3).joinToString(" ")
-                        throw IllegalArgumentException("Das ZIP enthält keine lesbaren Umsätze. $reasons\nWähle beim Herunterladen das Format CAMT V8 (XML) oder CSV.")
+                val count = bankimport.speichern(content.auszuege)
+                val zip = content.zip
+                finishBankImport(if (zip != null) buildString {
+                    append("ZIP: ${zip.totalEntries} Einträge • ${zip.xmlEntries} XML • ${zip.supportedCamtFiles} CAMT unterstützt")
+                    append(" • ${zip.batches.sumOf { it.transactions.size }} Buchungen gelesen • ${count.neu} neu • ${count.dubletten} Dubletten${count.otherFormatText}")
+                    append(" • ${zip.unsupportedFiles} nicht unterstützt • ${zip.faultyFiles} fehlerhafte Dateien")
+                    val rowErrors = zip.batches.sumOf { it.errorRows }
+                    if (rowErrors > 0) append(" • $rowErrors fehlerhafte Buchungen")
+                    zip.entryReports.forEach { report ->
+                        append("\n• ${report.entryName.take(120)}: ${report.status}")
+                        if (report.format.isNotBlank()) append(" (${report.format})")
+                        append(" – ${report.message}")
                     }
-                    if (needsAccountSelection(parsed.batches)) {
-                        _pendingBankAccountImports.value = parsed.batches
-                        _bankImportStatus.value = "Bitte das Zielkonto für den Import auswählen."
-                        return@launch
-                    }
-                    val count = persistBankImportBatches(parsed.batches)
-                    val read = parsed.batches.sumOf { it.transactions.size }
-                    val rowErrors = parsed.batches.sumOf { it.errorRows }
-                    finishBankImport(buildString {
-                        append("ZIP: ${parsed.totalEntries} Einträge • ${parsed.xmlEntries} XML • ${parsed.supportedCamtFiles} CAMT unterstützt")
-                        append(" • $read Buchungen gelesen • ${count.inserted} neu • ${count.duplicates} Dubletten${count.otherFormatText}")
-                        append(" • ${parsed.unsupportedFiles} nicht unterstützt • ${parsed.faultyFiles} fehlerhafte Dateien")
-                        if (rowErrors > 0) append(" • $rowErrors fehlerhafte Buchungen")
-                        parsed.entryReports.forEach { report ->
-                            append("\n• ${report.entryName.take(120)}: ${report.status}")
-                            if (report.format.isNotBlank()) append(" (${report.format})")
-                            append(" – ${report.message}")
-                        }
-                    })
-                } else {
-                    val textContent = bytes.toString(Charsets.UTF_8)
-                    val trimmed = textContent.trimStart()
-                    val batch = if (trimmed.startsWith("<")) {
-                        val detected = com.example.data.BankCamtV8FormatDetector.detect(textContent)
-                        if (detected == com.example.data.BankCamtFormat.UNSUPPORTED) {
-                            throw IllegalArgumentException("XML-Format wird nicht unterstützt. Erwartet wird CAMT.052.001.08 oder CAMT.053.001.08.")
-                        }
-                        _bankImportStatus.value = "${detected.label} erkannt • Buchungen werden geprüft …"
-                        com.example.data.BankImportParser.parseCamtV8(
-                            xml = textContent,
-                            fallbackAccountName = displayName.substringBeforeLast('.'),
-                            importedAt = now,
-                            importFileName = displayName,
-                            importRunId = com.example.data.BankTransactionIdentity.importRunId(detected.source, displayName, now)
-                        )
-                    } else {
-                        _bankImportStatus.value = "CSV erkannt • Buchungen werden geprüft …"
-                        // Früher mit falschem Zeichensatz gelesene Buchungen behalten ihre IDs, sonst entstünden Dubletten.
-                        val readBroken = database.bankDao().getAllTransactions().any { '\uFFFD' in it.counterparty || '\uFFFD' in it.purpose }
-                        val csvText = if (readBroken) textContent else com.example.data.BankImportFile.decode(bytes)
-                        com.example.data.BankImportParser.parseCsv(
-                            text = csvText,
-                            fallbackAccountName = displayName.substringBeforeLast('.'),
-                            importedAt = now,
-                            importFileName = displayName,
-                            importRunId = com.example.data.BankTransactionIdentity.importRunId("CSV", displayName, now)
-                        )
-                    }
-                    if (needsAccountSelection(listOf(batch))) {
-                        _pendingBankAccountImports.value = listOf(batch)
-                        _bankImportStatus.value = "Bitte das Zielkonto für den Import auswählen."
-                        return@launch
-                    }
-                    val count = persistBankImportBatches(listOf(batch))
+                } else buildString {
+                    val batch = content.auszuege.single()
+                    append("${batch.format}: ${batch.transactions.size} gültige Buchungen erkannt • ${count.neu} neu • ${count.dubletten} Dubletten${count.otherFormatText}")
                     val skippedOrInvalid = batch.skippedRows + batch.errorRows
-                    finishBankImport(buildString {
-                        append("${batch.format}: ${batch.transactions.size} gültige Buchungen erkannt • ${count.inserted} neu • ${count.duplicates} Dubletten${count.otherFormatText}")
-                        if (skippedOrInvalid > 0) append(" • $skippedOrInvalid übersprungen/fehlerhaft")
-                        append(".")
-                        batch.errors.forEach { append("\n${it.message}") }
-                    })
-                }
+                    if (skippedOrInvalid > 0) append(" • $skippedOrInvalid übersprungen/fehlerhaft")
+                    append(".")
+                    batch.errors.forEach { append("\n${it.message}") }
+                })
             } catch (e: Exception) {
                 DiagnosticLog.e("ReceiptViewModel", "Bank import failed")
                 finishBankImport("Import fehlgeschlagen: ${e.message ?: "unbekannter Fehler"}")
             }
         }
-    }
-
-    fun markBankTransactionReviewDone(transactionId: String) {
-        updateBankTransactionReviewState(transactionId, com.example.data.BankReviewState.DONE)
     }
 
     fun applyBankBatchAction(
@@ -2526,16 +2416,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     ) {
         if (transactionIds.isEmpty()) return
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val result = com.example.data.BankBatchActionService(database).apply(
-                transactionIds = transactionIds,
-                action = action,
-                propertyId = propertyId,
-                category = category,
-                subcategory = subcategory,
-                noReceiptReason = noReceiptReason,
-                overwriteProtected = overwriteProtected
-            )
-            bankUndoSnapshot = result.before
+            val result = bankbuchungen.mehrereAendern.ausfuehren(com.example.app.bank.MehrereAendern.Eingabe(
+                transactionIds, action, propertyId, category, subcategory, noReceiptReason, overwriteProtected
+            )) as? com.example.app.bank.BankErgebnis.Geaendert ?: return@launch
+            bankUndoSnapshot = result.vorher
             val label = when (action) {
                 com.example.data.BankBatchAction.PRIVATE -> "Als privat markiert"
                 com.example.data.BankBatchAction.TRANSFER -> "Als Umbuchung markiert"
@@ -2546,8 +2430,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                 com.example.data.BankBatchAction.CATEGORY -> "Kategorie zugewiesen"
                 else -> "Buchungen geändert"
             }
-            _bankImportStatus.value = "$label: ${result.changed}. Übersprungen: ${result.skipped}."
-            if (result.changed > 0) _bankUndoNotice.value = BankUndoNotice(System.nanoTime(), "$label (${result.changed})")
+            val changed = result.vorher.size
+            val message = "$label: $changed. Übersprungen: ${result.uebersprungen}."
+            if (changed > 0) {
+                _bankImportStatus.value = message
+                _bankUndoNotice.value = BankUndoNotice(System.nanoTime(), "$label ($changed)")
+            } else showBankMessage(message)
         }
     }
 
@@ -2555,154 +2443,47 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             val snapshot = bankUndoSnapshot
             if (snapshot.isEmpty()) return@launch
-            com.example.data.BankBatchActionService(database).restore(snapshot)
-            bankUndoSnapshot = emptyList()
+            bankbuchungen.zuruecksetzen.ausfuehren(snapshot)
+            showBankMessage("Änderung zurückgenommen.")
+        }
+    }
+
+    /** Blendet den Hinweis aus; die Änderung selbst bleibt. */
+    fun dismissBankUndoNotice(id: Long) {
+        if (_bankUndoNotice.value.id == id) {
             _bankUndoNotice.value = BankUndoNotice()
-            _bankImportStatus.value = "Letzte schnelle Bankänderung wurde rückgängig gemacht."
+            bankUndoSnapshot = emptyList()
         }
     }
 
-    fun reopenBankTransactionReview(transactionId: String) {
-        updateBankTransactionReviewState(transactionId, com.example.data.BankReviewState.OPEN)
-    }
+    fun setBankTransactionDone(transactionId: String, done: Boolean) = bankAction({
+        if (done) "Als erledigt markiert. Der DATEV-Status bleibt unverändert." else "Buchung ist wieder in der Prüfliste."
+    }) { bankbuchungen.pruefstandSetzen.ausfuehren(com.example.app.bank.PruefstandSetzen.Eingabe(transactionId, done)) }
 
-    private fun updateBankTransactionReviewState(transactionId: String, reviewState: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val now = java.time.Instant.now().toString()
-            database.bankDao().updateTransactionReviewState(transactionId, reviewState, now)
-            _bankImportStatus.value = if (reviewState == com.example.data.BankReviewState.DONE) {
-                "Buchung aus persönlicher Prüfliste als erledigt markiert. DATEV-Fachstatus bleibt unverändert."
-            } else {
-                "Buchung wieder in die persönliche Prüfliste aufgenommen."
-            }
-        }
-    }
+    fun confirmBankTransferPair(transactionId: String, counterpartTransactionId: String) = bankAction({
+        "Umbuchung beidseitig verknüpft. Sie zählt weder als Einnahme noch als Ausgabe."
+    }) { bankbuchungen.umbuchungVerbinden.ausfuehren(com.example.app.bank.UmbuchungVerbinden.Eingabe(transactionId, counterpartTransactionId)) }
 
-    fun confirmBankTransferPair(transactionId: String, counterpartTransactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val dao = database.bankDao()
-            val first = dao.getTransaction(transactionId) ?: return@launch
-            val second = dao.getTransaction(counterpartTransactionId) ?: return@launch
-            if (!com.example.data.BankTransferPairPolicy.canConfirm(first, second)) {
-                _bankImportStatus.value = "Gegenbuchung nicht verknüpft: Betrag, Richtung, Konto oder Datum passen nicht sicher genug."
-                return@launch
-            }
-            val now = java.time.Instant.now().toString()
-            val update = com.example.data.BankTransferPairPolicy.confirm(first, second, now)
-            listOf(update.first, update.second).forEach { record ->
-                dao.updateTransactionClassification(
-                    transactionId = record.transactionId,
-                    classification = record.classification,
-                    transferCounterAccountId = record.transferCounterAccountId,
-                    linkedTransferTransactionId = record.linkedTransferTransactionId,
-                    reviewState = record.reviewState,
-                    updatedAt = now
-                )
-            }
-            _bankImportStatus.value = "Umbuchungspaar bestätigt und beidseitig verknüpft. Beide Buchungen bleiben vom normalen DATEV-Einnahmen-/Ausgabenexport ausgeschlossen."
-        }
-    }
+    fun unlinkBankTransferPair(transactionId: String) = bankAction({
+        "Verknüpfung gelöst. Beide Buchungen bleiben als Umbuchung markiert."
+    }) { bankbuchungen.umbuchungLoesen.ausfuehren(transactionId) }
 
-    fun unlinkBankTransferPair(transactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val dao = database.bankDao()
-            val selected = dao.getTransaction(transactionId) ?: return@launch
-            val counterpart = selected.linkedTransferTransactionId.takeIf { it.isNotBlank() }?.let { dao.getTransaction(it) }
-            val now = java.time.Instant.now().toString()
-            val update = com.example.data.BankTransferPairPolicy.unlink(selected, counterpart, now)
-            dao.updateTransactionClassification(
-                transactionId = update.selected.transactionId,
-                classification = update.selected.classification,
-                transferCounterAccountId = update.selected.transferCounterAccountId,
-                linkedTransferTransactionId = update.selected.linkedTransferTransactionId,
-                reviewState = update.selected.reviewState,
-                updatedAt = now
-            )
-            update.counterpart?.let { record ->
-                dao.updateTransactionClassification(
-                    transactionId = record.transactionId,
-                    classification = record.classification,
-                    transferCounterAccountId = record.transferCounterAccountId,
-                    linkedTransferTransactionId = record.linkedTransferTransactionId,
-                    reviewState = record.reviewState,
-                    updatedAt = now
-                )
-            }
-            _bankImportStatus.value = "Gegenbuchungs-Verknüpfung gelöst. Die Umbuchungs-Klassifikation bleibt bestehen und kann separat entfernt werden."
-        }
-    }
-
-    fun markBankTransactionPrivateIgnored(transactionId: String) {
+    fun markBankTransactionPrivateIgnored(transactionId: String) =
         classifyBankTransaction(transactionId, com.example.data.BankTransactionClassification.PRIVATE_IGNORED)
-    }
 
-    fun markBankTransactionTransfer(
-        transactionId: String,
-        transferCounterAccountId: String = "",
-        linkedTransferTransactionId: String = ""
-    ) {
-        classifyBankTransaction(
-            transactionId,
-            com.example.data.BankTransactionClassification.TRANSFER,
-            transferCounterAccountId,
-            linkedTransferTransactionId
-        )
-    }
+    fun markBankTransactionTransfer(transactionId: String) =
+        classifyBankTransaction(transactionId, com.example.data.BankTransactionClassification.TRANSFER)
 
-    fun resetBankTransactionClassification(transactionId: String) {
+    fun resetBankTransactionClassification(transactionId: String) =
         classifyBankTransaction(transactionId, com.example.data.BankTransactionClassification.NORMAL)
-    }
 
-    private fun classifyBankTransaction(
-        transactionId: String,
-        classification: String,
-        transferCounterAccountId: String = "",
-        linkedTransferTransactionId: String = ""
-    ) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val dao = database.bankDao()
-            val transaction = dao.getTransaction(transactionId) ?: return@launch
-            val now = java.time.Instant.now().toString()
-            if (classification != com.example.data.BankTransactionClassification.TRANSFER && transaction.linkedTransferTransactionId.isNotBlank()) {
-                val counterpart = dao.getTransaction(transaction.linkedTransferTransactionId)
-                if (counterpart?.linkedTransferTransactionId == transaction.transactionId) {
-                    val counterpartUpdate = com.example.data.BankClassificationPolicy.classify(
-                        transactionId = counterpart.transactionId,
-                        classification = com.example.data.BankTransactionClassification.TRANSFER,
-                        now = now
-                    )
-                    dao.updateTransactionClassification(
-                        transactionId = counterpartUpdate.transactionId,
-                        classification = counterpartUpdate.classification,
-                        transferCounterAccountId = counterpartUpdate.transferCounterAccountId,
-                        linkedTransferTransactionId = counterpartUpdate.linkedTransferTransactionId,
-                        reviewState = counterpartUpdate.reviewState,
-                        updatedAt = now
-                    )
-                }
-            }
-            val updated = com.example.data.BankClassificationPolicy.classify(
-                transactionId = transaction.transactionId,
-                classification = classification,
-                transferCounterAccountId = transferCounterAccountId,
-                linkedTransferTransactionId = linkedTransferTransactionId,
-                now = now
-            )
-            dao.updateTransactionClassification(
-                transactionId = transactionId,
-                classification = updated.classification,
-                transferCounterAccountId = updated.transferCounterAccountId,
-                linkedTransferTransactionId = updated.linkedTransferTransactionId,
-                reviewState = updated.reviewState,
-                updatedAt = now
-            )
-            _bankImportStatus.value = when (updated.classification) {
-                com.example.data.BankTransactionClassification.PRIVATE_IGNORED -> "Buchung als Privat/ignoriert markiert. Kein Belegabgleich und kein normaler DATEV-Export."
-                com.example.data.BankTransactionClassification.TRANSFER -> "Buchung als Umbuchung markiert. Kein Belegabgleich und kein normaler Einnahmen-/Ausgabenexport."
-                else -> "Sonderklassifikation entfernt. Buchung wird wieder normal geprüft."
-            }
+    private fun classifyBankTransaction(transactionId: String, classification: String) = bankAction({
+        when (classification) {
+            com.example.data.BankTransactionClassification.PRIVATE_IGNORED -> "Als privat markiert. Kein Belegabgleich und kein DATEV-Export."
+            com.example.data.BankTransactionClassification.TRANSFER -> "Als Umbuchung markiert. Kein Belegabgleich und kein DATEV-Export."
+            else -> "Die Buchung wird wieder normal geprüft."
         }
-    }
+    }) { bankbuchungen.einordnen.ausfuehren(com.example.app.bank.BuchungEinordnen.Eingabe(transactionId, classification)) }
 
     fun startReceiptFromBankTransaction(transaction: com.example.data.BankTransaction) {
         _bankTransactionDetailsReturnId.value = null
@@ -2735,11 +2516,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         if (suggestion.transactionId != transaction.transactionId ||
             com.example.data.BankTransactionClassification.normalize(transaction.classification) != com.example.data.BankTransactionClassification.NORMAL
         ) {
-            _bankImportStatus.value = "Der Wiederholungs-Vorschlag ist nicht mehr aktuell."
+            showBankMessage("Der Wiederholungs-Vorschlag ist nicht mehr aktuell.")
             return
         }
         if (com.example.data.BankLastMonthAssignmentPolicy.hasAssignmentConflict(transaction, suggestion)) {
-            _bankImportStatus.value = "Bestehende Objekt-/Einheitszuordnung weicht vom Vormonat ab. Nichts wurde überschrieben."
+            showBankMessage("Bestehende Objekt-/Einheitszuordnung weicht vom Vormonat ab. Nichts wurde überschrieben.")
             return
         }
         suggestion.suggestedPropertyId.takeIf(String::isNotBlank)?.let(::selectProperty)
@@ -2762,7 +2543,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                 positionen = emptyList()
             )
         )
-        _bankImportStatus.value = "Wie letzten Monat vorbefüllt. Es wurde ein neuer Belegentwurf erstellt; der alte Monatsbeleg wurde nicht verknüpft."
+        showBankMessage("Wie letzten Monat vorbefüllt. Es wurde ein neuer Belegentwurf erstellt; der alte Monatsbeleg wurde nicht verknüpft.")
         _currentScreen.value = AppScreen.ADD_RECEIPT
     }
 
@@ -2793,107 +2574,23 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         _currentScreen.value = AppScreen.ADD_RECEIPT
     }
 
-    fun confirmBankReceiptLink(transactionId: String, receiptId: Int) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val transaction = database.bankDao().getTransaction(transactionId) ?: return@launch
-            val receipt = repository.getReceiptById(receiptId) ?: return@launch
-            _bankImportStatus.value = confirmBankReceiptLinkInternal(transaction, receipt)
-        }
+    fun confirmBankReceiptLink(transactionId: String, receiptId: Int) = bankAction({ "Buchung und Beleg sind verbunden." }) {
+        bankbuchungen.belegZuordnen.ausfuehren(com.example.app.bank.BelegZuordnen.Eingabe(transactionId, receiptId))
     }
 
-    fun confirmManyBankTransactionsForReceipt(transactionIds: Set<String>, receiptId: Int) {
-        if (transactionIds.isEmpty()) return
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val receipt = repository.getReceiptById(receiptId) ?: return@launch
-            var linked = 0
-            val messages = mutableListOf<String>()
-            transactionIds.forEach { transactionId ->
-                val transaction = database.bankDao().getTransaction(transactionId) ?: return@forEach
-                val message = confirmBankReceiptLinkInternal(transaction, receipt)
-                messages += message
-                if ("bestätigt" in message.lowercase(Locale.GERMANY)) linked++
-            }
-            _bankImportStatus.value = "$linked von ${transactionIds.size} Bankbuchungen mit dem vorhandenen Beleg verknüpft. Der Beleg wurde nicht kopiert."
-        }
-    }
-
-    private suspend fun confirmBankReceiptLinkInternal(
-        transaction: com.example.data.BankTransaction,
-        receipt: Receipt
-    ): String {
-        val dao = database.bankDao()
-        val allLinks = dao.getAllLinks()
-        val allocation = com.example.data.BankLinkPolicy.propose(transaction, receipt, allLinks)
-        if (!allocation.allowed) return allocation.reason
-        dao.upsertLink(
-            com.example.data.BankReceiptLink(
-                linkId = com.example.data.BankLinkPolicy.linkId(transaction.transactionId, receipt.id, receipt.internalId),
-                transactionId = transaction.transactionId,
-                receiptId = receipt.id,
-                receiptInternalId = receipt.internalId,
-                allocatedAmount = allocation.amount,
-                status = com.example.data.BankLinkStatus.CONFIRMED,
-                source = com.example.data.BankLinkSource.NUTZER_BESTAETIGT,
-                createdAt = java.time.Instant.now().toString()
-            )
-        )
-        val propertyId = receipt.propertyId.takeIf { it.isNotBlank() }.orEmpty()
-        val unitId = resolveReceiptUnitId(propertyId, receipt.wohneinheit, receipt.unitId)
-        if ((transaction.propertyId.isBlank() && propertyId.isNotBlank()) || (transaction.unitId.isBlank() && unitId.isNotBlank())) {
-            dao.upsertTransaction(
-                transaction.copy(
-                    propertyId = transaction.propertyId.ifBlank { propertyId },
-                    unitId = transaction.unitId.ifBlank { unitId }
-                )
-            )
-        }
-        updateReceiptPaymentFromConfirmedBankMatch(receipt, transaction)
-        refreshBankTransactionStatus(transaction.transactionId)
-        val learning = com.example.data.BankLearningService(database.bankLearningRuleDao())
-        learning.recordConfirmed(transaction, receipt.copy(unitId = unitId))
-        database.bankLearningRuleDao().getActiveRules().filter { com.example.data.BankRuleEngine.score(transaction, it) != null }.forEach { learning.recordRuleSuccess(it.ruleId) }
-        return "Buchung und Beleg wurden bestätigt verbunden."
-    }
-
-
-    fun confirmPhase2DCombination(suggestionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val suggestion = bankPhase2DCombinations.value.firstOrNull { it.suggestionId == suggestionId }
-            if (suggestion == null) {
-                _bankImportStatus.value = "Kombinationsvorschlag ist nicht mehr aktuell."
-                return@launch
-            }
-            _bankImportStatus.value = com.example.data.BankPhase2DService(database)
-                .confirmCombination(suggestion, explicitlyConfirmed = true).message
-        }
-    }
-
-    fun executePhase2DSafeBatch(stableKeys: List<String>) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val selected = bankPhase2DReviewQueue.value.filter { it.stableKey in stableKeys }
-            _bankImportStatus.value = com.example.data.BankPhase2DService(database)
-                .executeSafeBatch(selected, explicitlyConfirmed = true).message
-        }
-    }
-
-    fun changePhase2DAllocation(linkId: String, amount: Double) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            _bankImportStatus.value = com.example.data.BankPhase2DService(database)
-                .changeAllocation(linkId, amount, explicitlyConfirmed = true).message
-        }
-    }
-
-    fun unlinkPhase2DLink(linkId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            _bankImportStatus.value = com.example.data.BankPhase2DService(database).unlink(linkId).message
-        }
+    fun changeBankReceiptAmount(linkId: String, amount: Double) = bankAction({ "Teilbetrag geändert." }) {
+        bankbuchungen.belegbetragAendern.ausfuehren(com.example.app.bank.BelegbetragAendern.Eingabe(linkId, amount))
     }
 
     /** Fachliche Aktionen für Mieteingänge; hier werden nur die Meldungen formuliert. */
     internal val mieteingaenge by lazy {
-        com.example.app.mieteingang.Mieteingaenge(database,
-            Mietbestand(getApplication(), database, { properties.value }, ::getWohneinheitenForProperty))
+        com.example.app.mieteingang.Mieteingaenge(database, mietbestand)
     }
+    private val mietbestand by lazy { Mietbestand(getApplication(), database, { properties.value }, ::getWohneinheitenForProperty) }
+
+    /** Miet-Soll und mögliche Mieter einer Einheit für die Auswahl „Miete zuordnen“. */
+    internal suspend fun rentTarget(propertyId: String, unitId: String, month: java.time.YearMonth) =
+        withContext(Dispatchers.IO) { mietbestand.ziel(propertyId, unitId, month) }
 
     fun confirmBankRentSuggestion(
         suggestion: BankRentSuggestion,
@@ -2924,13 +2621,13 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     private fun runRentAction(invalid: String, action: suspend () -> com.example.app.mieteingang.MieteingangErgebnis) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            _bankImportStatus.value = when (val result = action()) {
+            showBankMessage(when (val result = action()) {
                 is com.example.app.mieteingang.MieteingangErgebnis.Zugeordnet -> {
                     _dismissedBankRentTransactions.value = _dismissedBankRentTransactions.value - result.zuordnung.transactionId
-                    "Mietzahlung wurde vom Nutzer bestätigt. Keine automatische Beleg-, DATEV- oder Steuerbuchung."
+                    "Als Mietzahlung bestätigt."
                 }
                 is com.example.app.mieteingang.MieteingangErgebnis.Geloest ->
-                    "Mietzuordnung wurde gelöst; Restbetrag und Mietstatus werden neu abgeleitet."
+                    "Mietzuordnung gelöst."
                 is com.example.app.mieteingang.MieteingangErgebnis.Abgelehnt -> when (result.fehler) {
                     com.example.app.mieteingang.MieteingangFehler.BUCHUNG_FEHLT -> "Die Bankbuchung ist nicht mehr vorhanden."
                     com.example.app.mieteingang.MieteingangFehler.EINHEIT_FEHLT -> "Die gewählte Wohneinheit existiert nicht."
@@ -2941,13 +2638,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     com.example.app.mieteingang.MieteingangFehler.OBJEKT_FEHLT,
                     com.example.app.mieteingang.MieteingangFehler.MONAT_UNGUELTIG -> invalid
                 }
-            }
+            })
         }
     }
 
     fun dismissBankRentSuggestion(transactionId: String) {
         _dismissedBankRentTransactions.value = _dismissedBankRentTransactions.value + transactionId
-        _bankImportStatus.value = "Buchung wird in dieser Prüfung nicht als Miete vorgeschlagen."
     }
 
     fun saveBankRule(rule: com.example.data.BankLearningRule): Boolean {
@@ -2963,71 +2659,18 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun deleteBankRule(ruleId: String) { com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) { database.bankLearningRuleDao().deleteRule(ruleId) } }
     fun rejectBankRuleMatch(ruleId: String) { com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) { com.example.data.BankLearningService(database.bankLearningRuleDao()).recordRuleRejection(ruleId) } }
 
-    private suspend fun refreshBankTransactionStatus(transactionId: String) {
-        val dao = database.bankDao()
-        val transaction = dao.getTransaction(transactionId) ?: return
-        val status = com.example.data.BankTransactionSplitPolicy.statusFor(transaction, dao.getLinksForTransaction(transactionId), database.bankRentAssignmentDao().getForTransaction(transactionId))
-        dao.updateTransactionStatus(transactionId, status, "", java.time.Instant.now().toString())
-    }
-
-    private suspend fun updateReceiptPaymentFromConfirmedBankMatch(
-        receipt: Receipt,
-        transaction: com.example.data.BankTransaction
-    ) {
-        val decision = com.example.data.BankPaymentMethodPolicy.fromConfirmedBankMatch(transaction, receipt) ?: return
-        repository.insert(
-            receipt.copy(
-                zahlungsart = decision.method,
-                zahlungsartQuelle = decision.source,
-                zahlungsartConfidence = decision.confidence
-            )
-        )
-    }
-
-    fun markBankTransactionNoReceiptRequired(transactionId: String, reason: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val dao = database.bankDao()
-            if (dao.getLinksForTransaction(transactionId).isNotEmpty()) {
-                _bankImportStatus.value =
-                    "Die Buchung ist bereits mit einem Beleg verbunden. Verknüpfung zuerst lösen."
-                return@launch
-            }
-            dao.updateTransactionStatus(
-                transactionId,
-                com.example.data.BankReconciliationStatus.NO_RECEIPT_REQUIRED,
-                reason.trim(),
-                java.time.Instant.now().toString()
-            )
-            _bankImportStatus.value = "Als „kein Beleg erforderlich“ markiert: ${reason.trim()}."
+    fun markBankTransactionForReview(transactionId: String) = bankAction({ result ->
+        when ((result as com.example.app.bank.BankErgebnis.Status).status) {
+            com.example.data.BankReconciliationStatus.REVIEW -> "Zum späteren Prüfen markiert."
+            com.example.data.BankReconciliationStatus.NO_RECEIPT_REQUIRED -> "Buchung zuerst wieder öffnen."
+            else -> "Die Buchung ist bereits zugeordnet; der Status bleibt."
         }
-    }
+    }) { bankbuchungen.zurPruefungMarkieren.ausfuehren(transactionId) }
 
-    fun markBankTransactionForReview(transactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val status = com.example.data.BankReviewStatusService(database.bankDao())
-                .markForReview(transactionId)
-            _bankImportStatus.value = when (status) {
-                com.example.data.BankReconciliationStatus.REVIEW -> "Buchung wurde zur manuellen Prüfung markiert."
-                com.example.data.BankReconciliationStatus.PARTIAL,
-                com.example.data.BankReconciliationStatus.MATCHED -> "Buchung bleibt gemäß bestehender Zuordnung verknüpft."
-                com.example.data.BankReconciliationStatus.NO_RECEIPT_REQUIRED -> "Buchung zuerst wieder öffnen, bevor sie manuell geprüft wird."
-                else -> "Bankstatus blieb unverändert."
-            }
-        }
-    }
-
-    fun reopenBankTransaction(transactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val status = com.example.data.BankReviewStatusService(database.bankDao())
-                .reopen(transactionId)
-            _bankImportStatus.value = when (status) {
-                com.example.data.BankReconciliationStatus.OPEN -> "Buchung wurde wieder zur Prüfung geöffnet."
-                com.example.data.BankReconciliationStatus.PARTIAL,
-                com.example.data.BankReconciliationStatus.MATCHED -> "Buchung bleibt gemäß bestehender Zuordnung verknüpft."
-                else -> "Bankstatus blieb unverändert."
-            }
-        }
-    }
+    fun reopenBankTransaction(transactionId: String) = bankAction({ result ->
+        if ((result as com.example.app.bank.BankErgebnis.Status).status == com.example.data.BankReconciliationStatus.OPEN) "Buchung ist wieder offen."
+        else "Die Buchung ist bereits zugeordnet; der Status bleibt."
+    }) { bankbuchungen.wiederOeffnen.ausfuehren(transactionId) }
 
     fun proposeBankRuleFromConfirmedReceipt(transactionId: String, receiptId: Int) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
@@ -3038,7 +2681,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                 it.receiptId == receiptId && it.status == com.example.data.BankLinkStatus.CONFIRMED
             }
             if (!confirmed) {
-                _bankImportStatus.value = "Regel nicht erstellt: Die Belegzuordnung ist nicht bestätigt."
+                showBankMessage("Regel nicht erstellt: Die Belegzuordnung ist nicht bestätigt.")
                 return@launch
             }
             val now = java.time.Instant.now().toString()
@@ -3046,148 +2689,30 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             val dao = database.bankLearningRuleDao()
             when (dao.getRule(rule.ruleId)?.state) {
                 com.example.data.BankRuleState.ACTIVE -> {
-                    _bankImportStatus.value = "Eine passende aktive Bankregel existiert bereits."
+                    showBankMessage("Eine passende aktive Bankregel existiert bereits.")
                     return@launch
                 }
                 com.example.data.BankRuleState.REJECTED -> {
-                    _bankImportStatus.value = "Eine passende Regel wurde früher abgelehnt. Sie kann in Bankregeln geprüft werden."
+                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → KI & Regeln geprüft werden.")
                     return@launch
                 }
             }
             dao.upsertRule(rule)
-            _bankImportStatus.value = "Regelvorschlag gespeichert. Er ist deaktiviert und muss in Bankregeln ausdrücklich aktiviert werden."
+            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → KI & Regeln ausdrücklich aktiviert werden.")
         }
     }
 
-    fun removeBankReceiptLink(linkId: String, transactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val dao = database.bankDao()
-            val link = dao.getLink(linkId)
-            dao.deleteLink(linkId)
-            refreshBankTransactionStatus(transactionId)
-            if (link != null) {
-                val receipt = repository.getReceiptById(link.receiptId)
-                val remainingReceiptLinks = dao.getLinksForReceipt(link.receiptId, link.receiptInternalId)
-                if (receipt != null && remainingReceiptLinks.isEmpty() && receipt.zahlungsartQuelle.equals("BANKABGLEICH", true)) {
-                    repository.insert(
-                        receipt.copy(
-                            zahlungsart = "Unbekannt",
-                            zahlungsartQuelle = "UNBEKANNT",
-                            zahlungsartConfidence = 0.0
-                        )
-                    )
-                }
-            }
-            _bankImportStatus.value = "Zuordnung wurde gelöst."
-        }
+    fun removeBankReceiptLink(linkId: String) = bankAction({ "Belegzuordnung gelöst. Der Beleg bleibt erhalten." }) {
+        bankbuchungen.belegLoesen.ausfuehren(linkId)
     }
 
-    fun confirmBankLoanAssignment(transactionId: String, loanId: Int, paymentType: String? = null) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val transaction = database.bankDao().getTransaction(transactionId) ?: return@launch
-            val loan = database.loanDao().getLoanById(loanId) ?: return@launch
-            val account = database.bankDao().getAccount(transaction.accountId)
-            val rules = database.bankLearningRuleDao().getAllRules()
-            val history = database.bankDao().getAllTransactions()
-            val suggestion = com.example.data.BankLoanMatcher.score(transaction, loan, account, history, rules)
-            val effectiveType = paymentType ?: suggestion.paymentType
-            val split = if (effectiveType == com.example.data.BankLoanPaymentType.REGULAERE_RATE)
-                com.example.data.BankLoanSplitProposer.propose(loan, transaction.absoluteAmount, suggestion.period)
-            else null
-            com.example.data.BankLoanAssignmentService(database.bankLoanAssignmentDao(), database.bankDao())
-                .confirm(transaction, loan, suggestion, effectiveType, split)
-            _dismissedBankLoanTransactions.value = _dismissedBankLoanTransactions.value - transactionId
-            _bankImportStatus.value = if (suggestion.conflictState == com.example.data.BankLoanConflictState.NONE)
-                "Darlehenszuordnung bestätigt. Zins/Tilgung bleibt ein prüfbarer Vorschlag."
-            else "Darlehenszuordnung gespeichert und wegen Konflikt zur Prüfung markiert."
-        }
-    }
+    /** Ohne [paymentType] gilt die erkannte Zahlungsart. */
+    fun confirmBankLoanAssignment(transactionId: String, loanId: Int, paymentType: String? = null) = bankAction({ result ->
+        if ((result as com.example.app.bank.BankErgebnis.DarlehenZugeordnet).zuordnung.status == com.example.data.BankLoanAssignmentStatus.CONFIRMED)
+            "Dem Darlehen zugeordnet." else "Dem Darlehen zugeordnet, bitte noch prüfen: Betrag oder Zeitraum weichen ab."
+    }) { bankbuchungen.darlehenZuordnen.ausfuehren(com.example.app.bank.DarlehenZuordnen.Eingabe(transactionId, loanId, paymentType)) }
 
-    fun markBankLoanAsSpecialRepayment(transactionId: String, loanId: Int) =
-        confirmBankLoanAssignment(transactionId, loanId, com.example.data.BankLoanPaymentType.SONDERTILGUNG)
-
-    fun dismissBankLoanSuggestion(transactionId: String) {
-        _dismissedBankLoanTransactions.value = _dismissedBankLoanTransactions.value + transactionId
-        _bankImportStatus.value = "Buchung wird nicht als Darlehen vorgeschlagen; Bank-/Beleglinks bleiben unverändert."
-    }
-
-    fun unlinkBankLoanAssignment(transactionId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            com.example.data.BankLoanAssignmentService(database.bankLoanAssignmentDao(), database.bankDao()).unlink(transactionId)
-            _bankImportStatus.value = "Darlehenszuordnung gelöst; bestehende Beleglinks wurden nicht verändert."
-        }
-    }
-
-    fun updateBankLoanSplit(transactionId: String, interest: Double?, principal: Double?, accept: Boolean, edited: Boolean = false) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            com.example.data.BankLoanAssignmentService(database.bankLoanAssignmentDao(), database.bankDao())
-                .updateSplit(transactionId, interest, principal, accept, edited)
-            _bankImportStatus.value = if (accept) "Zins-/Tilgungsvorschlag aktualisiert." else "Zins-/Tilgungsvorschlag abgelehnt."
-        }
-    }
-
-    fun proposeBankRuleFromRecurringPattern(patternId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val pattern = bankRecurringAnalysis.value.patterns.firstOrNull { it.patternId == patternId } ?: return@launch
-            if (pattern.occurrenceCount < com.example.data.BankRecurringThresholds.MIN_OCCURRENCES_FOR_PATTERN) {
-                _bankImportStatus.value = "Für einen Regelvorschlag fehlen noch bestätigende Vorkommen."
-                return@launch
-            }
-            val dao = database.bankLearningRuleDao()
-            val ruleId = "rule-rec-" + com.example.data.BankTransactionIdentity.sha256(pattern.patternId).take(24)
-            val existing = dao.getRule(ruleId)
-            if (existing?.state == com.example.data.BankRuleState.ACTIVE) {
-                _bankImportStatus.value = "Die passende Bankregel ist bereits aktiv."
-                return@launch
-            }
-            val now = java.time.Instant.now().toString()
-            val iban = pattern.normalizedCounterparty.removePrefix("iban:").takeIf { pattern.normalizedCounterparty.startsWith("iban:") }.orEmpty()
-            val counterparty = pattern.normalizedCounterparty.takeUnless { it.startsWith("iban:") }.orEmpty()
-            val terms = pattern.purposeFingerprint.split(' ').filter { it.length >= 3 }.take(6).joinToString("|")
-            val direction = if (pattern.direction == com.example.data.RecurringDirection.INCOME)
-                com.example.data.BankRuleDirection.INCOME else com.example.data.BankRuleDirection.EXPENSE
-            dao.upsertRule(
-                com.example.data.BankLearningRule(
-                    ruleId = ruleId,
-                    displayName = "Wiederkehrend: ${pattern.normalizedCounterparty.ifBlank { pattern.purposeFingerprint.ifBlank { "Bankzahlung" } }}",
-                    enabled = false,
-                    state = com.example.data.BankRuleState.PROPOSED,
-                    ruleType = com.example.data.BankRuleType.COMBINED,
-                    transactionDirection = direction,
-                    counterpartyPattern = counterparty,
-                    counterpartyIbanPattern = iban,
-                    purposeTerms = terms,
-                    amountMin = (pattern.typicalAmount - pattern.amountTolerance).coerceAtLeast(0.0),
-                    amountMax = pattern.typicalAmount + pattern.amountTolerance,
-                    currency = "EUR",
-                    accountId = pattern.accountId,
-                    propertyId = pattern.propertyId,
-                    evidenceCount = pattern.occurrenceCount,
-                    confidence = pattern.confidence,
-                    source = com.example.data.BankRuleSource.USER_CREATED,
-                    createdAt = existing?.createdAt?.ifBlank { now } ?: now,
-                    updatedAt = now
-                )
-            )
-            _bankImportStatus.value = "Regelvorschlag erstellt. Er ist deaktiviert und muss in Bankregeln ausdrücklich aktiviert werden."
-        }
-    }
-
-    fun saveRecurringPattern(patternId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val detected = bankRecurringAnalysis.value.patterns.firstOrNull { it.patternId == patternId } ?: return@launch
-            val existing = database.bankRecurringPatternDao().get(patternId)
-            val now = java.time.Instant.now().toString()
-            database.bankRecurringPatternDao().upsert(detected.toEntity(now).copy(createdAt = existing?.createdAt ?: now, enabled = existing?.enabled ?: true))
-            _bankImportStatus.value = "Wiederkehrendes Muster gespeichert. Es erzeugt keine Buchung und keine Zahlung."
-        }
-    }
-
-    fun setRecurringPatternEnabled(patternId: String, enabled: Boolean) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            database.bankRecurringPatternDao().setEnabled(patternId, enabled, java.time.Instant.now().toString())
-        }
-    }
+    fun unlinkBankLoanAssignment(transactionId: String) = bankAction({ "Darlehenszuordnung gelöst." }) { bankbuchungen.darlehenLoesen.ausfuehren(transactionId) }
 
     /** Schließt nur die Fehlermeldung; die Verknüpfung zur Bankbuchung bleibt für den nächsten Versuch erhalten. */
     fun dismissScanError() {
@@ -5189,7 +4714,8 @@ data class AiSearchUiState(
 
             originatingBankTransactionId?.let { pendingTransactionId ->
                 database.bankDao().getTransaction(pendingTransactionId)?.let { transaction ->
-                    _bankImportStatus.value = confirmBankReceiptLinkInternal(transaction, savedReceipt)
+                    val linked = bankbuchungen.belegZuordnen.ausfuehren(com.example.app.bank.BelegZuordnen.Eingabe(transaction.transactionId, savedReceipt.id))
+                    showBankMessage((linked as? com.example.app.bank.BankErgebnis.Abgelehnt)?.let(::bankErrorText) ?: "Buchung und Beleg sind verbunden.")
                 }
                 if (_primaryNavigationReset.value.generation == navigationGeneration) {
                     _pendingBankTransactionId.value = null

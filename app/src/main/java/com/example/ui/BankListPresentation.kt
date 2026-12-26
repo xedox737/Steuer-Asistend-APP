@@ -8,7 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.outlined.ArrowOutward
@@ -21,26 +21,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BankReconciliationStatus
 import com.example.data.BankReviewState
 import com.example.data.BankTransaction
 import com.example.data.BankTransactionClassification
 import com.example.util.DateFormatUtils
-
-internal val BankToolsMode.label: String
-    get() = when (this) {
-        BankToolsMode.RULES -> "Bankregeln"
-        BankToolsMode.RENT -> "Mietabgleich"
-        BankToolsMode.LOAN_RECURRING -> "Darlehen & Wiederkehrend"
-        BankToolsMode.REVIEW_COMBINATIONS -> "Prüfwarteschlange & Sammelzahlungen"
-        BankToolsMode.REVERSE_RECEIPT -> "Beleg → Bank-Zuordnung"
-        BankToolsMode.DATEV_PRECHECK -> "DATEV-Vorprüfung"
-        BankToolsMode.NONE -> ""
-    }
+import kotlinx.coroutines.delay
 
 private data class BankTransactionVisual(val icon: ImageVector, val tone: Ui2Tone)
 
@@ -52,7 +52,11 @@ private fun bankTransactionVisual(transaction: BankTransaction): BankTransaction
     else -> BankTransactionVisual(Icons.Outlined.ArrowOutward, Ui2Tone.Warning)
 }
 
-/** Ein Umsatz: Richtung, Gegenpartei, Verwendungszweck, Betrag und Stand. Langes Tippen wählt mehrere aus. */
+/** Eingänge tragen ein Plus, damit die Richtung nicht nur an der Farbe hängt. */
+internal fun bankAmount(transaction: BankTransaction): String =
+    (if (transaction.amount > 0) "+" else "") + NumberFormatter.format(transaction.amount)
+
+/** Ein Umsatz: Datum, Richtung, Gegenpartei, Verwendungszweck, Betrag und Stand. Langes Tippen wählt mehrere aus. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BankCompactTransactionRow(
@@ -64,27 +68,38 @@ internal fun BankCompactTransactionRow(
 ) {
     val visual = bankTransactionVisual(transaction)
     val colors = MaterialTheme.colorScheme
+    // Bei großer Schrift steht das Datum über dem Namen, sonst bliebe für den Text zu wenig Platz.
+    val largeFont = LocalDensity.current.fontScale > 1.3f
+    val date = DateFormatUtils.safeFormat(transaction.bookingDate)
+    val dateLabel = @Composable {
+        // Das Jahr steht in der Monatsüberschrift; vorgelesen wird das ganze Datum.
+        Text(if (date.length == 10) date.take(6) else date, Modifier.widthIn(min = 38.dp).semantics { contentDescription = date },
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    }
     Surface(
-        Modifier.fillMaxWidth().clip(Ui2.shape).combinedClickable(onClick = onClick, onLongClick = onLongClick).testTag("bank_row_${transaction.transactionId}"),
+        Modifier.fillMaxWidth().clip(Ui2.shape).combinedClickable(onClick = onClick, onLongClick = onLongClick).testTag("bank_row_${transaction.transactionId}")
+            .semantics { if (selectionMode) this.selected = selected },
         shape = Ui2.shape, color = if (selected) Ui2Tone.Info.colors.container else colors.surface, contentColor = colors.onSurface,
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)
     ) {
         Row(Modifier.padding(Ui2.padding), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (selectionMode) Checkbox(checked = selected, onCheckedChange = { onClick() })
-            Surface(Modifier.size(36.dp), shape = Ui2.iconShape, color = visual.tone.colors.container, contentColor = visual.tone.colors.content) {
+            if (!largeFont) dateLabel()
+            if (selectionMode) Box(Modifier.size(32.dp), Alignment.Center) { Checkbox(checked = selected, onCheckedChange = null) }
+            else Surface(Modifier.size(32.dp), shape = Ui2.iconShape, color = visual.tone.colors.container, contentColor = visual.tone.colors.content) {
                 Box(contentAlignment = Alignment.Center) { Icon(visual.icon, null, Modifier.size(20.dp)) }
             }
             // Bei großer Schrift rutscht der Betrag unter den Text, statt ihn abzuschneiden.
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Column(Modifier.align(Alignment.CenterVertically).weight(1f).widthIn(min = 120.dp)) {
+                Column(Modifier.align(Alignment.CenterVertically).weight(1f).widthIn(min = 100.dp)) {
+                    if (largeFont) dateLabel()
                     Text(transaction.counterparty.ifBlank { "Unbekannter Zahlungspartner" }, style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(BankCompactUiPolicy.compactSubtitle(transaction), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(DateFormatUtils.safeFormat(transaction.bookingDate), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                Column(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(NumberFormatter.format(transaction.amount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                Column(Modifier.align(Alignment.CenterVertically).padding(start = if (largeFont) 0.dp else 8.dp),
+                    horizontalAlignment = if (largeFont) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(bankAmount(transaction), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                         color = if (transaction.amount >= 0) Ui2Tone.Success.colors.content else colors.onSurface, maxLines = 1)
                     BankPrimaryStatusBadge(transaction)
                 }
@@ -122,55 +137,63 @@ internal fun BankImportButton(onImport: () -> Unit) {
     }
 }
 
-/** Auswahlkarte mit Klappliste für Konto und Status. */
+/** Auswahlkarte mit Klappliste für Konto, Status und Sortierung. */
 @Composable
-internal fun <T> BankSelector(icon: ImageVector, title: String, subtitle: String, tag: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
+internal fun <T> BankSelector(
+    icon: ImageVector, title: String, tag: String, options: List<Pair<T, String>>, subtitle: String = "", label: String = "", onSelect: (T) -> Unit
+) {
     var open by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box {
-        Ui2Card {
-            Ui2ListRow(title, Modifier.testTag(tag), subtitle, icon, Ui2Tone.Neutral, onClick = { open = true },
-                trailing = { Icon(Icons.Default.ExpandMore, "Auswahl öffnen", Modifier.size(20.dp)) })
-        }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (value, label) -> DropdownMenuItem({ Text(label) }, { open = false; onSelect(value) }) }
-        }
-    }
-}
-
-@Composable
-internal fun BankToolsButton(importStatus: String?, onImportDetails: () -> Unit, onImport: () -> Unit, onTool: (BankToolsMode) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Ui2Card {
-            Ui2ListRow("Werkzeuge", Modifier.testTag("bank_tools"), icon = Icons.Default.Apps, tone = Ui2Tone.Neutral, onClick = { open = true },
-                trailing = { Icon(Icons.Default.ExpandMore, "Weitere Funktionen", Modifier.size(20.dp)) })
-        }
-        DropdownMenu(open, { open = false }) {
-            BankToolsMode.entries.filter { it != BankToolsMode.NONE }.forEach { tool -> DropdownMenuItem({ Text(tool.label) }, { open = false; onTool(tool) }) }
-            if (!importStatus.isNullOrBlank()) DropdownMenuItem({ Text("Importdetails") }, { open = false; onImportDetails() })
-            DropdownMenuItem({ Text("Kontoauszug importieren") }, { open = false; onImport() })
-        }
-    }
-}
-
-@Composable
-internal fun BankSummaryCard(summary: BankCompactSummary) = Ui2Card(Modifier.testTag("bank_summary")) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Eingänge" to summary.incoming, "Ausgänge" to summary.outgoing, "Saldo" to summary.balance).forEach { (label, amount) ->
-            Column {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(NumberFormatter.format(amount), style = MaterialTheme.typography.titleSmall,
-                    color = if (label == "Eingänge") Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurface)
+        Surface({ open = true }, Modifier.fillMaxWidth().testTag(tag).semantics { role = Role.DropdownList }, shape = Ui2.controlShape,
+            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Icon(icon, null, Modifier.size(20.dp))
+                if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = muted)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+                Icon(Icons.Default.ExpandMore, null, Modifier.size(20.dp))
             }
         }
+        DropdownMenu(open, { open = false }) {
+            options.forEach { (value, text) -> DropdownMenuItem({ Text(text) }, { open = false; onSelect(value) }) }
+        }
     }
 }
 
+/** Anzahl und Summen der gerade gezeigten Umsätze; das ist kein Kontostand. */
 @Composable
-internal fun BankToolCard(title: String, onClose: () -> Unit, content: @Composable () -> Unit) = Ui2Card(Modifier.testTag("bank_tool_card")) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = onClose) { Text("Schließen") }
+internal fun BankSummaryLine(count: Int, summary: BankCompactSummary) = Text(
+    listOfNotNull(if (count == 1) "1 Umsatz" else "$count Umsätze", "Eingänge ${NumberFormatter.format(summary.incoming)}".takeIf { summary.incoming != 0.0 },
+        "Ausgänge ${NumberFormatter.format(summary.outgoing)}".takeIf { summary.outgoing != 0.0 }).joinToString(" · "),
+    Modifier.testTag("bank_summary"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+private const val MESSAGE_MILLIS = 5_000L
+private const val UNDO_MILLIS = 12_000L
+
+/** Blendet Ergebnis oder Ablehnung einer Aktion ein, damit nichts unbemerkt scheitert. */
+@Composable
+internal fun BankMessages(viewModel: ReceiptViewModel, modifier: Modifier = Modifier) {
+    val undo by viewModel.bankUndoNotice.collectAsStateWithLifecycle()
+    val message by viewModel.bankMessage.collectAsStateWithLifecycle()
+    // Die neuere Meldung zählt.
+    val undoable = undo.id > message.id
+    val shown = if (undoable) undo else message
+    if (shown.id == 0L) return
+    val dismiss = { if (undoable) viewModel.dismissBankUndoNotice(shown.id) else viewModel.dismissBankMessage(shown.id) }
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(shown.id) {
+        val base = if (undoable) UNDO_MILLIS else MESSAGE_MILLIS
+        val total = accessibility?.calculateRecommendedTimeoutMillis(base, containsText = true, containsControls = true) ?: base
+        // Entstand die Meldung auf einer anderen Seite, zählt die Zeit seitdem mit.
+        val left = total - (System.nanoTime() - shown.id) / 1_000_000
+        if (left > 0) delay(left)
+        dismiss()
     }
-    content()
+    Snackbar(modifier.padding(12.dp).testTag("bank_message").semantics { liveRegion = LiveRegionMode.Polite },
+        action = if (undoable) ({ TextButton(viewModel::undoLastBankBatchAction) { Text("Rückgängig", color = MaterialTheme.colorScheme.inversePrimary) } }) else null,
+        dismissAction = { IconButton(dismiss) { Icon(Icons.Default.Close, "Hinweis schließen") } }) { Text(shown.message) }
 }
