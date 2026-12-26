@@ -45,15 +45,15 @@ object BankAllocationPolicy {
         amount: Double,
         links: List<BankReceiptLink>
     ): GuardResult {
-        if (!amount.isFinite() || amount <= 0.0) return GuardResult(false, 0.0, "Allocation muss positiv und endlich sein.")
+        if (!amount.isFinite() || amount <= 0.0) return GuardResult(false, 0.0, "Bitte einen Betrag über 0 € eingeben.")
         val normalized = roundMoney(amount)
         val tx = transactionRemaining(transaction, links)
         val receiptRemaining = receiptRemaining(receipt, links)
         if (normalized > tx.remainingAmount + MONEY_TOLERANCE) {
-            return GuardResult(false, normalized, "Allocation überschreitet den Restbetrag der Bankbuchung.")
+            return GuardResult(false, normalized, "Der Betrag ist höher als der noch offene Teil der Zahlung.")
         }
         if (normalized > receiptRemaining.remainingAmount + MONEY_TOLERANCE) {
-            return GuardResult(false, normalized, "Allocation überschreitet den Restbetrag des Belegs.")
+            return GuardResult(false, normalized, "Der Betrag ist höher als der noch offene Teil des Belegs.")
         }
         return GuardResult(true, normalized)
     }

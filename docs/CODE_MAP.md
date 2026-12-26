@@ -22,7 +22,8 @@ Bei Dateiänderungen MIME-Type, persistente URI-Rechte, PDF/JPG/PNG/WEBP, Objekt
 
 ## Bank und Mietkontrolle
 
-- `ui/BankFeature.kt`, `ui/BankRentFeature.kt`, `ui/BankRentMatching.kt`
+- Eigenes Modul: Aktionen in `app/bank/Bankbuchungen.kt`, Import in `app/bank/Bankimport.kt`, Anmeldung über `BankModul` in `ui/BankFeature.kt`
+- `ui/BankFeature.kt` (Seite und Liste), `ui/BankDialogs.kt`, `ui/BankPaymentAssignment.kt` (Miete und Darlehen in den Buchungsdetails), `ui/BankRentMatching.kt`
 - `ui/BankTransactionDetailScreen.kt` (Buchungsdetails), `ui/BankTransactionSplitFeature.kt` (Aufteilen)
 - `data/BankRentAssignments.kt`, `data/BankTransactionSplit.kt`
 - `data/BankingModels.kt`
@@ -104,7 +105,7 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt` | TaxScreens.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | MoreScreen.kt |
-| BANK | `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
+| BANK | `BankModul` → `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
 | DOCUMENTS | `DocumentManagementScreen`; Seiten in `DocumentsScreen.kt`, Aufbereitung in `DocumentPresentation.kt` | DocumentFeature.kt |
 | LOGBOOK | `LogbookScreen`; Fahrten und Standardrouten in `LogbookManagement.kt`, Vorschläge in `app/fahrtenbuch/Fahrtvorschlaege.kt` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen`; Prüfprotokoll in `DatevAuditHistory.kt` | DatevExportScreen.kt |

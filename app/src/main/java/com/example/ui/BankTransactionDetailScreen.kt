@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BankAccount
 import com.example.data.BankLastMonthAssignmentPolicy
+import com.example.data.BankLoanAssignment
 import com.example.data.BankLastMonthAssignmentSuggestion
 import com.example.data.BankMatchSuggestion
 import com.example.data.BankReceiptLink
@@ -41,10 +43,10 @@ import com.example.data.Receipt
 import com.example.util.DateFormatUtils
 
 /** Zuordnung einer Buchung in Worten, z. B. „Miete“ oder die Kategorie des verknüpften Belegs. */
-internal fun bankTransactionCategory(transaction: BankTransaction, assignments: List<BankRentAssignment>, receipts: List<Receipt>): String = when {
+internal fun bankTransactionCategory(transaction: BankTransaction, assignments: List<BankRentAssignment>, receipts: List<Receipt>, loan: BankLoanAssignment? = null): String = when {
     transaction.classification == BankTransactionClassification.PRIVATE_IGNORED -> "Privat / ignoriert"
     transaction.classification == BankTransactionClassification.TRANSFER -> "Umbuchung zwischen eigenen Konten"
-    else -> (assignments.map { BankSplitPaymentType.label(it.paymentType) } + receipts.map { it.unterkategorie.ifBlank { it.hauptkategorie } })
+    else -> (listOfNotNull(loan?.let { "Darlehen" }) + assignments.map { BankSplitPaymentType.label(it.paymentType) } + receipts.map { it.unterkategorie.ifBlank { it.hauptkategorie } })
         .filter(String::isNotBlank).distinct().joinToString(", ")
         .ifBlank { transaction.category.ifBlank { "Noch nicht festgelegt" } }
 }
@@ -64,7 +66,6 @@ internal fun BankTransactionDetailsScreen(
     assignments: List<BankRentAssignment>,
     receiptById: Map<Int, Receipt>,
     rentSuggestion: BankRentSuggestion?,
-    units: List<WohneinheitStatus>,
     onBack: () -> Unit,
     onPickReceipt: () -> Unit,
     onNoReceipt: () -> Unit,
@@ -79,12 +80,23 @@ internal fun BankTransactionDetailsScreen(
     var checking by rememberSaveable(transaction.transactionId) { mutableStateOf(false) }
     val linkedReceipts = linkedLinks.mapNotNull { link -> receiptById[link.receiptId]?.let { link to it } }
     val normal = transaction.classification == BankTransactionClassification.NORMAL
-    val allocation = BankCompactDetailPolicy.allocationSummary(transaction, linkedLinks, assignments)
+    val loanAssignments by viewModel.bankLoanAssignments.collectAsStateWithLifecycle()
+    val loans by viewModel.allLoans.collectAsStateWithLifecycle()
+    val loanAssignment = loanAssignments.firstOrNull { it.transactionId == transaction.transactionId }
+    val loanSuggestions = rememberLoanSuggestions(viewModel, transaction, loans, account)
+    // Ein Darlehen gilt für die ganze Zahlung, Belege und Mieten nur für ihren Teil.
+    val allocation = BankCompactDetailPolicy.allocationSummary(transaction, linkedLinks, assignments).let {
+        if (loanAssignment == null) it else it.copy(allocated = maxOf(it.allocated, loanAssignment.allocatedAmount), remaining = 0.0)
+    }
+    val open = normal && allocation.remaining > 0.005 && transaction.reconciliationStatus != BankReconciliationStatus.NO_RECEIPT_REQUIRED
+    var assigningRent by rememberSaveable(transaction.transactionId) { mutableStateOf(false) }
+    var choosingLoan by rememberSaveable(transaction.transactionId) { mutableStateOf(false) }
 
     val target = run {
         val receipt = linkedReceipts.firstOrNull()?.second
         val assignment = assignments.firstOrNull { it.propertyId.isNotBlank() }
-        val propertyId = assignment?.propertyId ?: receipt?.propertyId?.takeIf(String::isNotBlank) ?: transaction.propertyId
+        val propertyId = assignment?.propertyId ?: receipt?.propertyId?.takeIf(String::isNotBlank)
+            ?: transaction.propertyId.ifBlank { loanAssignment?.propertyId.orEmpty() }
         val unitId = assignment?.unitId ?: receipt?.unitId?.takeIf(String::isNotBlank) ?: transaction.unitId
         val property = properties.firstOrNull { it.propertyId == propertyId }
         val unit = property?.let(viewModel::getWohneinheitenForProperty)?.firstOrNull { it.unitId == unitId }
@@ -106,7 +118,15 @@ internal fun BankTransactionDetailsScreen(
                 if (transaction.bankReference.isNotBlank()) Ui2FactRow("Referenz", transaction.bankReference)
                 Ui2FactRow("Zuordnung", target)
             }
-            RentPayment(viewModel, transaction, rentSuggestion, units)
+            if (open && rentSuggestion != null && transaction.amount > 0) {
+                val unit = properties.firstOrNull { it.propertyId == rentSuggestion.propertyId }?.let(viewModel::getWohneinheitenForProperty)
+                    ?.firstOrNull { PropertyUnitScopedData.stableUnitId(rentSuggestion.propertyId, it) == rentSuggestion.unitId }
+                BankRentPayment(viewModel, transaction, rentSuggestion, unit, allocation.remaining)
+            }
+            if (loanAssignment != null) BankLoanAssigned(viewModel, loanAssignment, loans.firstOrNull { it.id == loanAssignment.loanId })
+            else if (open && linkedLinks.isEmpty() && assignments.isEmpty()) loanSuggestions.firstOrNull()?.let { proposal ->
+                loans.firstOrNull { it.id == proposal.loanId }?.let { BankLoanProposal(viewModel, transaction, proposal, it) }
+            }
             if (transaction.classification == BankTransactionClassification.TRANSFER)
                 TransferCounterpart(viewModel, transaction, transferCounterpart, transferSuggestion, suggestedTransferCounterpart)
             LinkedReceipts(viewModel, transaction, linkedReceipts, onReceiptDetails)
@@ -115,12 +135,17 @@ internal fun BankTransactionDetailsScreen(
         val editing = @Composable {
             ReceiptSuggestion(viewModel, transaction, suggestion, receiptById, linkedLinks, onReceiptDetails)
             LastMonthSuggestion(viewModel, transaction, lastMonthSuggestion)
-            BankActions(viewModel, transaction, bankTransactionCategory(transaction, assignments, linkedReceipts.map { it.second }),
-                linkedReceipts.size, normal, onPickReceipt, onNoReceipt) { splitting = true }
+            BankActions(viewModel, transaction, bankTransactionCategory(transaction, assignments, linkedReceipts.map { it.second }, loanAssignment),
+                linkedReceipts.size, normal, onPickReceipt, onNoReceipt,
+                onRent = if (open && transaction.amount > 0) ({ assigningRent = true }) else null,
+                onLoan = if (open && loans.isNotEmpty() && linkedLinks.isEmpty() && assignments.isEmpty() && transaction.amount < 0) ({ choosingLoan = true }) else null
+            ) { splitting = true }
             if (transaction.reconciliationStatus == BankReconciliationStatus.NO_RECEIPT_REQUIRED) Ui2Section("Kein Beleg erforderlich") {
                 if (transaction.noReceiptReason.isNotBlank()) Text(transaction.noReceiptReason, style = MaterialTheme.typography.bodyMedium)
                 Ui2SecondaryButton("Buchung wieder öffnen", { viewModel.reopenBankTransaction(transaction.transactionId) }, Modifier.fillMaxWidth())
             }
+            if (transaction.reconciliationStatus == BankReconciliationStatus.REVIEW && loanAssignment == null)
+                Ui2SecondaryButton("Prüfmarkierung entfernen", { viewModel.reopenBankTransaction(transaction.transactionId) }, Modifier.fillMaxWidth())
             BankNote(transaction)
             Ui2PrimaryButton("Zuordnung prüfen", { checking = true }, Modifier.fillMaxWidth().testTag("bank_detail_check"))
             if (normal) TextButton({ viewModel.markBankTransactionPrivateIgnored(transaction.transactionId) }, Modifier.fillMaxWidth()) {
@@ -130,6 +155,8 @@ internal fun BankTransactionDetailsScreen(
         if (twoColumns) Ui2Columns({ payment() }, { editing() }) else { payment(); editing() }
     }
 
+    if (assigningRent) BankRentAssignDialog(viewModel, transaction, rentSuggestion, allocation.remaining) { assigningRent = false }
+    if (choosingLoan) BankLoanChoiceDialog(viewModel, transaction, loans) { choosingLoan = false }
     if (checking) {
         val done = transaction.reviewState == BankReviewState.DONE
         AlertDialog(
@@ -152,8 +179,7 @@ internal fun BankTransactionDetailsScreen(
             },
             confirmButton = {
                 Button({
-                    if (done) viewModel.reopenBankTransactionReview(transaction.transactionId)
-                    else viewModel.markBankTransactionReviewDone(transaction.transactionId)
+                    viewModel.setBankTransactionDone(transaction.transactionId, !done)
                     checking = false
                 }) { Text(BankDetailActionPolicy.labels(transaction).reviewAction) }
             },
@@ -171,40 +197,29 @@ private fun PaymentBand(transaction: BankTransaction) {
                 Text(transaction.counterparty.ifBlank { "Unbekannter Zahlungspartner" }, style = MaterialTheme.typography.titleMedium)
                 BankPrimaryStatusBadge(transaction)
             }
-            Text((if (transaction.amount > 0) "+" else "") + NumberFormatter.format(transaction.amount),
+            Text(bankAmount(transaction),
                 Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleLarge)
         }
     }
 }
 
 @Composable
-private fun RentPayment(viewModel: ReceiptViewModel, transaction: BankTransaction, rent: BankRentSuggestion?, units: List<WohneinheitStatus>) {
-    if (rent == null || transaction.amount <= 0 || transaction.reconciliationStatus == BankReconciliationStatus.MATCHED) return
-    val unit = units.firstOrNull { PropertyUnitScopedData.stableUnitId(rent.propertyId, it) == rent.unitId } ?: return
-    Ui2Section("Mögliche Mietzahlung") {
-        Text("${rent.tenantName} · ${unit.name} · ${rent.score} % Übereinstimmung", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row {
-            listOf("Erwartet" to rent.expectedAmount, "Erhalten" to transaction.amount).forEach { (label, amount) ->
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(NumberFormatter.format(amount), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-        Ui2SecondaryButton("Mietbeleg prüfen/anlegen", { viewModel.startRentReceiptFromBankTransaction(transaction, unit, rent.tenantName) }, Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
 private fun BankActions(
     viewModel: ReceiptViewModel, transaction: BankTransaction, category: String, receiptCount: Int, normal: Boolean,
-    onPickReceipt: () -> Unit, onNoReceipt: () -> Unit, onSplit: () -> Unit
+    onPickReceipt: () -> Unit, onNoReceipt: () -> Unit, onRent: (() -> Unit)?, onLoan: (() -> Unit)?, onSplit: () -> Unit
 ) {
-    var showMore by rememberSaveable(transaction.transactionId) { mutableStateOf(!normal) }
+    var showMore by rememberSaveable(transaction.transactionId, normal) { mutableStateOf(!normal) }
     val id = transaction.transactionId
     Ui2Card {
         Ui2ListRow("Kategorie", Modifier.testTag("bank_detail_category"), category, Icons.Outlined.Sell, Ui2Tone.Success, onClick = { showMore = !showMore })
+        if (onRent != null) {
+            Ui2RowDivider()
+            Ui2ListRow("Miete zuordnen", Modifier.testTag("bank_detail_rent"), "Einheit, Monat und Mieter wählen", Icons.Outlined.HomeWork, Ui2Tone.Success, onClick = onRent)
+        }
+        if (onLoan != null) {
+            Ui2RowDivider()
+            Ui2ListRow("Darlehen zuordnen", Modifier.testTag("bank_detail_loan"), "Rate oder Sondertilgung", Icons.Outlined.AccountBalance, Ui2Tone.Success, onClick = onLoan)
+        }
         if (normal) {
             Ui2RowDivider()
             Ui2ListRow("Beleg wählen", Modifier.testTag("bank_detail_pick_receipt"),
@@ -223,23 +238,25 @@ private fun BankActions(
     if (showMore) {
         val labels = BankDetailActionPolicy.labels(transaction)
         Ui2Section("Weitere Aktionen", Modifier.testTag("bank_detail_more")) {
-            Ui2ListRow(labels.privateAction, subtitle = "Nicht in die Steuer übernehmen", icon = Icons.Outlined.Person, tone = Ui2Tone.Danger, onClick = {
-                if (transaction.classification == BankTransactionClassification.PRIVATE_IGNORED) viewModel.resetBankTransactionClassification(id)
-                else viewModel.markBankTransactionPrivateIgnored(id)
-            })
-            Ui2RowDivider()
+            // Ignorieren steht unten auf der Seite; hier wird es nur wieder aufgehoben.
+            if (transaction.classification == BankTransactionClassification.PRIVATE_IGNORED) {
+                Ui2ListRow(labels.privateAction, subtitle = "Wieder normal prüfen", icon = Icons.Outlined.Person, tone = Ui2Tone.Danger,
+                    onClick = { viewModel.resetBankTransactionClassification(id) })
+                Ui2RowDivider()
+            }
             Ui2ListRow(labels.transferAction, subtitle = "Zwischen eigenen Konten", icon = Icons.Outlined.SwapHoriz, onClick = {
                 if (transaction.classification == BankTransactionClassification.TRANSFER) viewModel.resetBankTransactionClassification(id)
                 else viewModel.markBankTransactionTransfer(id)
             })
             Ui2RowDivider()
             Ui2ListRow(labels.reviewAction, subtitle = labels.reviewSubtitle, icon = Icons.Outlined.CheckCircle, tone = Ui2Tone.Success, onClick = {
-                if (transaction.reviewState == BankReviewState.DONE) viewModel.reopenBankTransactionReview(id)
-                else viewModel.markBankTransactionReviewDone(id)
+                viewModel.setBankTransactionDone(id, transaction.reviewState != BankReviewState.DONE)
             })
-            Ui2RowDivider()
-            Ui2ListRow("Manuell prüfen", subtitle = "Später bearbeiten", icon = Icons.Outlined.Visibility, tone = Ui2Tone.Warning,
-                onClick = { viewModel.markBankTransactionForReview(id) })
+            if (transaction.reconciliationStatus == BankReconciliationStatus.OPEN) {
+                Ui2RowDivider()
+                Ui2ListRow("Manuell prüfen", subtitle = "Zum späteren Bearbeiten markieren", icon = Icons.Outlined.Visibility, tone = Ui2Tone.Warning,
+                    onClick = { viewModel.markBankTransactionForReview(id) })
+            }
         }
     }
 }
@@ -252,7 +269,6 @@ private fun TransferCounterpart(viewModel: ReceiptViewModel, transaction: BankTr
             counterpart != null -> {
                 Ui2Badge("Beidseitig verknüpft", Ui2Tone.Success)
                 Text(text(counterpart), style = MaterialTheme.typography.bodyMedium)
-                Text("Gegenkonto: ${counterpart.accountId}", style = MaterialTheme.typography.bodySmall)
                 Ui2SecondaryButton("Gegenbuchungs-Verknüpfung lösen", { viewModel.unlinkBankTransferPair(transaction.transactionId) }, Modifier.fillMaxWidth())
             }
             suggestion != null -> {
@@ -288,6 +304,7 @@ private fun LastMonthSuggestion(viewModel: ReceiptViewModel, transaction: BankTr
 @Composable
 private fun LinkedReceipts(viewModel: ReceiptViewModel, transaction: BankTransaction, linked: List<Pair<BankReceiptLink, Receipt>>, onReceiptDetails: (Receipt) -> Unit) {
     if (linked.isEmpty()) return
+    var changing by remember { mutableStateOf<BankReceiptLink?>(null) }
     Ui2Section("✓ Zugeordnet") {
         linked.forEachIndexed { index, (link, receipt) ->
             if (index > 0) Ui2RowDivider()
@@ -296,9 +313,13 @@ private fun LinkedReceipts(viewModel: ReceiptViewModel, transaction: BankTransac
                 icon = Icons.Outlined.Description, tone = Ui2Tone.Success, onClick = { onReceiptDetails(receipt) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ viewModel.proposeBankRuleFromConfirmedReceipt(transaction.transactionId, receipt.id) }) { Text("Regel merken") }
-                TextButton({ viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) }) { Text("Lösen") }
+                TextButton({ changing = link }) { Text("Teilbetrag ändern") }
+                TextButton({ viewModel.removeBankReceiptLink(link.linkId) }) { Text("Lösen") }
             }
         }
+    }
+    changing?.let { link ->
+        BankLinkAmountDialog(link, { changing = null }) { viewModel.changeBankReceiptAmount(link.linkId, it); changing = null }
     }
 }
 

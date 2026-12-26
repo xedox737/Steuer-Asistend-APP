@@ -100,4 +100,13 @@ class BankCompactUiPolicyTest {
         assertEquals(1, BankCompactUiPolicy.search(source, "special-reference").size)
         assertTrue(BankCompactUiPolicy.group(emptyList(), LocalDate.of(2026, 9, 10)).isEmpty())
     }
+
+    @Test fun monthsFollowTheChosenOrderAndKeepUnreadableDatesAtTheEnd() {
+        fun on(id: String, date: String) = BankTransaction(id, "k", date, amount = -1.0)
+        val source = listOf(on("a", "2025-12-31"), on("b", "2026-01-02"), on("c", "2026-01-02"), on("d", "2026-01-05"), on("x", "unklar"))
+        fun ids(sort: BankSort) = BankCompactUiPolicy.months(source, sort).map { month -> month.label to month.transactions.map { it.transactionId } }
+        assertEquals(listOf("Januar 2026" to listOf("d", "c", "b"), "Dezember 2025" to listOf("a"), "Datum unbekannt" to listOf("x")), ids(BankSort.NEWEST))
+        assertEquals(listOf("Dezember 2025" to listOf("a"), "Januar 2026" to listOf("b", "c", "d"), "Datum unbekannt" to listOf("x")), ids(BankSort.OLDEST))
+        assertTrue(BankCompactUiPolicy.months(emptyList(), BankSort.NEWEST).isEmpty())
+    }
 }

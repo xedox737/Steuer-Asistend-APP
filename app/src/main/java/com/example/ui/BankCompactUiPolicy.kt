@@ -7,6 +7,7 @@ import com.example.data.BankTransaction
 import com.example.data.BankTransactionClassification
 import com.example.data.BankClassificationPolicy
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 internal enum class BankCompactFilter {
@@ -46,6 +47,10 @@ internal data class BankDateGroup(
     val label: String,
     val transactions: List<BankTransaction>
 )
+
+internal enum class BankSort(val label: String) { NEWEST("Neueste zuerst"), OLDEST("Älteste zuerst") }
+
+internal data class BankMonthGroup(val key: String, val label: String, val transactions: List<BankTransaction>)
 
 internal object BankCompactUiPolicy {
     private val whitespace = Regex("\\s+")
@@ -121,6 +126,17 @@ internal object BankCompactUiPolicy {
                 .thenByDescending { it.transactions.first().transactionId }
         )
     }
+
+    /** Umsätze je Monat in der gewählten Reihenfolge; solche ohne lesbares Datum stehen immer am Ende. */
+    fun months(transactions: List<BankTransaction>, sort: BankSort): List<BankMonthGroup> {
+        val (dated, undated) = group(transactions).partition { parseDate(it.key) != null }
+        val days = if (sort == BankSort.NEWEST) dated else dated.asReversed().map { it.copy(transactions = it.transactions.asReversed()) }
+        return days.groupBy { YearMonth.from(parseDate(it.key)) }.map { (month, values) ->
+            BankMonthGroup(month.toString(), monthLabel(month), values.flatMap { it.transactions })
+        } + listOfNotNull(undated.flatMap { it.transactions }.takeIf { it.isNotEmpty() }?.let { BankMonthGroup("", "Datum unbekannt", it) })
+    }
+
+    fun filterText(filter: BankCompactFilter, counts: BankCompactCounts): String = "${filterLabel(filter)} (${countFor(counts, filter)})"
 
     fun compactSubtitle(transaction: BankTransaction): String =
         transaction.purpose.ifBlank { transaction.bankReference.ifBlank { "Keine Beschreibung" } }

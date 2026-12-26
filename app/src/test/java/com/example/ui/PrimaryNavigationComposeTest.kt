@@ -125,6 +125,10 @@ class PrimaryNavigationComposeTest {
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun assertRoot(destination: AppScreen) {
         assertEquals(destination, vm.currentScreen.value)
+        // Der Zielzustand steht sofort fest, die Oberfläche zeichnet ihn erst danach. Bleibt sie stehen, schlägt der Test weiter fehl.
+        ui.waitUntilAndroidState(10_000) {
+            ui.onAllNodes(hasTestTag("nav_item_${destination.name.lowercase()}") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
         when (destination) {
             AppScreen.DASHBOARD -> ui.onNodeWithTag("dashboard").assertIsDisplayed()
             AppScreen.RECEIPTS_LIST -> {

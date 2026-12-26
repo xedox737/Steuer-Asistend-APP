@@ -172,7 +172,7 @@ fun ReceiptDetailDialog(receipt: Receipt, viewModel: ReceiptViewModel, onDismiss
             onDownload = savePdf,
             onReplace = { replace.launch(arrayOf("image/*", "application/pdf")) },
             onDelete = { delete = true },
-            onUnlink = { link, transaction -> viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) },
+            onUnlink = { link, _ -> viewModel.removeBankReceiptLink(link.linkId) },
             editor = { done -> ReceiptInlineEditor(current, viewModel, done) },
             renovationCard = { RenovationReceiptCard(viewModel, current) },
             additionalData = { ReceiptAdditionalData(current, viewModel) }
@@ -310,7 +310,7 @@ fun ReceiptDetailScreen(viewModel: ReceiptViewModel, receiptId: Int, onBack: () 
         onDownload = savePdf,
         onReplace = { replace.launch(arrayOf("image/*", "application/pdf")) },
         onDelete = { delete = true },
-        onUnlink = { link, transaction -> viewModel.removeBankReceiptLink(link.linkId, transaction.transactionId) },
+        onUnlink = { link, _ -> viewModel.removeBankReceiptLink(link.linkId) },
         editor = { done -> ReceiptInlineEditor(current, viewModel, done) },
         renovationCard = {
             if (BelegPruefung.istZuPruefen(current)) Ui2Card(Modifier.testTag("receipt_review_hint")) {

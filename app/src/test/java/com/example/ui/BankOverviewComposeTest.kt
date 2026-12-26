@@ -74,6 +74,24 @@ class BankOverviewComposeTest {
         ui.onNodeWithTag(tag).performClick(); ui.onNode(hasText(option) and hasAnyAncestor(isPopup())).performScrollTo().performClick(); ui.waitForIdle()
     }
 
+    /** Die Regeln stehen nur noch an einer Stelle: Mehr → KI & Regeln. */
+    private fun openRules() {
+        ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu")
+        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_Gelernte Regeln"))
+        ui.onNodeWithTag("more_item_Gelernte Regeln").performClick(); waitFor("bank_rule_r1")
+    }
+
+    @Test fun sortingTurnsTheListAroundAndSurvivesRotation() {
+        seed(); ui.onNodeWithText("Werkzeuge").assertDoesNotExist()
+        ui.onNodeWithTag("bank_summary").assertTextEquals("6 Umsätze · Eingänge ${NumberFormatter.format(500.0)} · Ausgänge ${NumberFormatter.format(-909.3)}")
+        ui.onNodeWithText("November 2026").assertExists()
+        choose("bank_sort", "Älteste zuerst"); waitFor("bank_row_t1"); capture("handy-aelteste")
+        fun top(id: String) = ui.onNodeWithTag("bank_row_$id").getUnclippedBoundsInRoot().top
+        assertTrue(top("t1") < top("t2"))
+        ui.activityRule.scenario.recreate(); waitFor("bank_row_t1")
+        ui.onNodeWithTag("bank_sort").assertTextContains("Älteste zuerst"); assertTrue(top("t1") < top("t2"))
+    }
+
     @Test fun filterSearchAndAccountNarrowTheListAndCanBeReset() {
         seed(); capture("handy-liste")
         toRow("t1"); capture("handy-liste-unten")
@@ -107,7 +125,7 @@ class BankOverviewComposeTest {
     }
 
     @Test fun ruleIsCheckedBeforeItBecomesActive() {
-        seed(); choose("bank_tools", "Bankregeln"); waitFor("bank_rule_r1"); capture("handy-regel")
+        seed(); openRules(); capture("handy-regel")
         ui.onNodeWithText("Vermietung").assertExists(); ui.onNodeWithText("Haus A").assertExists(); ui.onNodeWithText("Alle Einheiten").assertExists()
         ui.onNodeWithText("Regel prüfen").performScrollTo().performClick(); ui.onNodeWithText("Regel übernehmen").assertIsDisplayed()
         assertEquals(BankRuleState.PROPOSED, vm.bankLearningRules.value.single().state)
@@ -121,7 +139,7 @@ class BankOverviewComposeTest {
         with(vm.bankLearningRules.value.single()) {
             assertEquals("Mieter WE02", counterpartyPattern); assertEquals("k1", accountId); assertEquals("haus-a", propertyId); assertEquals("Miete", receiptCategoryTarget)
         }
-        back(); waitFor("bank_transaction_list")
+        back(); waitFor("more_menu")
         assertEquals("Regeln ändern keine Buchung", payments.toSet(), runBlocking { db.bankDao().getAllTransactions() }.toSet())
     }
 
@@ -129,7 +147,7 @@ class BankOverviewComposeTest {
         seed(); capture("tablet-liste")
         fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(bounds("bank_transaction_list").left >= bounds("bank_controls").right)
-        ui.onNodeWithTag("bank_tools").performClick(); ui.onNode(hasText("Bankregeln") and hasAnyAncestor(isPopup())).performClick(); waitFor("bank_rule_r1"); capture("tablet-regel")
+        openRules(); capture("tablet-regel")
         assertTrue(bounds("bank_rule_new").left >= bounds("bank_rule_r1").right)
     }
 

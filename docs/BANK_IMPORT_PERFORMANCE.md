@@ -128,7 +128,7 @@ eingeführt. Der Android-Harness sichert Querypläne und separate DAO-Zeiten.
   beide Suchrichtungen, Links, Klassifikationen, Gleichstände, Gründe, Umlaute, ungültige
   Daten und Betrags-/Datumsschwellen; `BankDeviceFixtureFlowTest` prüft beide Vorschlags-Flows
   mit genau den finanziellen Fixtures des nativen Tests.
-- `BankReverseMatchingComposeTest`: echter BankScreen, Tool und Bank-Picker mit 1.250/5.000
+- `BankReverseMatchingComposeTest` (mit den Werkzeugen entfallen; jetzt prüft `BankReceiptPickerComposeTest` „Beleg wählen“): echter BankScreen, Tool und Bank-Picker mit 1.250/5.000
   Buchungen und 30 Belegen. Eine Test-Liste verbietet Matching-Iteration auf Main unabhängig
   von Timer/JIT. Beide RED-Fälle scheiterten genau an diesem Threadvertrag; Treffer, Score,
   höchste Tie-ID, erste/50. Pickerposition sowie vollständiger DB-Snapshot werden geprüft.
