@@ -207,6 +207,7 @@ class Phase5BComposeWorkflowTest {
     @Test fun quickActionsOpenExactDialogsAndChronologyErrorStaysAtOldEnd() {
         seed(rented = true)
         ui.onNode(hasText("Einheiten") and hasClickAction()).performClick()
+        ui.waitUntilAndroidState(10000) { ui.onAllNodesWithTag("property_units_overview").fetchSemanticsNodes().isNotEmpty() }
         unitsScroll("unit_monthly_u-1"); ui.onNodeWithTag("unit_monthly_u-1").performClick()
         ui.onNodeWithText("Monatscheck · WE 01").assertExists()
         back()
@@ -235,6 +236,7 @@ class Phase5BComposeWorkflowTest {
     @Test fun bulkPreviewNamesEveryChangedUnitBeforeSaving() {
         seed()
         ui.onNode(hasText("Einheiten") and hasClickAction()).performClick()
+        ui.waitUntilAndroidState(10000) { ui.onAllNodesWithTag("property_units_overview").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("rent_batch_open").performClick()
         settleEditorWindow()
         ui.onNodeWithTag("rent_batch_tenant_u-1").performScrollTo().performTextReplacement("Müller")

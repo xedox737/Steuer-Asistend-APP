@@ -4,6 +4,10 @@ package com.example.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
@@ -209,9 +213,11 @@ private fun BankActions(
     onPickReceipt: () -> Unit, onNoReceipt: () -> Unit, onRent: (() -> Unit)?, onLoan: (() -> Unit)?, onSplit: () -> Unit
 ) {
     var showMore by rememberSaveable(transaction.transactionId, normal) { mutableStateOf(!normal) }
-    val id = transaction.transactionId
     Ui2Card {
-        Ui2ListRow("Kategorie", Modifier.testTag("bank_detail_category"), category, Icons.Outlined.Sell, Ui2Tone.Success, onClick = { showMore = !showMore })
+        Ui2ListRow("Kategorie", Modifier.testTag("bank_detail_category").semantics { stateDescription = if (showMore) "Aufgeklappt" else "Zugeklappt" },
+            category, Icons.Outlined.Sell, Ui2Tone.Success, onClick = { showMore = !showMore },
+            trailing = { Icon(if (showMore) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant) })
+        if (showMore) BankMoreActions(viewModel, transaction)
         if (onRent != null) {
             Ui2RowDivider()
             Ui2ListRow("Miete zuordnen", Modifier.testTag("bank_detail_rent"), "Einheit, Monat und Mieter wählen", Icons.Outlined.HomeWork, Ui2Tone.Success, onClick = onRent)
@@ -235,9 +241,16 @@ private fun BankActions(
             }
         }
     }
-    if (showMore) {
-        val labels = BankDetailActionPolicy.labels(transaction)
-        Ui2Section("Weitere Aktionen", Modifier.testTag("bank_detail_more")) {
+}
+
+/** Klappt direkt unter „Kategorie“ auf. */
+@Composable
+private fun BankMoreActions(viewModel: ReceiptViewModel, transaction: BankTransaction) {
+    val id = transaction.transactionId
+    val labels = BankDetailActionPolicy.labels(transaction)
+    Surface(Modifier.fillMaxWidth().testTag("bank_detail_more"), shape = Ui2.controlShape, color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
             // Ignorieren steht unten auf der Seite; hier wird es nur wieder aufgehoben.
             if (transaction.classification == BankTransactionClassification.PRIVATE_IGNORED) {
                 Ui2ListRow(labels.privateAction, subtitle = "Wieder normal prüfen", icon = Icons.Outlined.Person, tone = Ui2Tone.Danger,

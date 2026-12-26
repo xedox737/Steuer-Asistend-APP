@@ -129,6 +129,15 @@ class PrimaryNavigationComposeTest {
         ui.waitUntilAndroidState(10_000) {
             ui.onAllNodes(hasTestTag("nav_item_${destination.name.lowercase()}") and isSelected()).fetchSemanticsNodes().isNotEmpty()
         }
+        // Beim erneuten Tippen auf den aktiven Bereich ist der Reiter schon gewählt; deshalb auch auf die Seite selbst warten.
+        val page = when (destination) {
+            AppScreen.DASHBOARD -> hasTestTag("dashboard")
+            AppScreen.RECEIPTS_LIST -> hasTestTag("receipt_item_980")
+            AppScreen.ADD_RECEIPT -> hasText("Beleg erfassen")
+            AppScreen.PROPERTIES -> hasTestTag("properties_overview")
+            else -> hasTestTag("more_group_Finanzen")
+        }
+        ui.waitUntilAndroidState(10_000) { ui.onAllNodes(page).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f } }
         when (destination) {
             AppScreen.DASHBOARD -> ui.onNodeWithTag("dashboard").assertIsDisplayed()
             AppScreen.RECEIPTS_LIST -> {

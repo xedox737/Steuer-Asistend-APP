@@ -1,5 +1,14 @@
 package com.example.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import android.app.Application
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
@@ -135,6 +144,63 @@ class BankOverviewComposeTest {
         ui.onNode(hasText("Ändern") or hasText("Nur unbelegte ändern")).performClick()
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.count { it.reviewState == BankReviewState.DONE } == 2 }
         assertEquals(setOf("t1", "t2"), vm.bankTransactions.value.filter { it.reviewState == BankReviewState.DONE }.map { it.transactionId }.toSet())
+    }
+
+    @Test fun selectAllTakesOnlyTheShownPayments() {
+        seed()
+        ui.onNodeWithTag("bank_account").performClick(); waitFor("bank_account_choices")
+        ui.onNode(hasText("Vermietung") and isSelectable()).performClick()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("bank_row_t6").fetchSemanticsNodes().isEmpty() }
+        toRow("t1"); ui.onNodeWithTag("bank_row_t1").performTouchInput { longClick() }
+        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_selection"))
+        ui.onNodeWithTag("bank_select_all").assertTextContains("Alle 4 auswählen").performClick()
+        ui.onNodeWithText("4 ausgewählt").assertExists(); capture("handy-alle-ausgewaehlt")
+        ui.onNodeWithTag("bank_select_all").assertTextContains("Auswahl aufheben").performClick()
+        ui.waitForIdle(); ui.onNodeWithTag("bank_selection").assertDoesNotExist()
+
+        toRow("t1"); ui.onNodeWithTag("bank_row_t1").performTouchInput { longClick() }
+        ui.onNodeWithTag("bank_transaction_list").performScrollToNode(hasTestTag("bank_selection"))
+        ui.onNodeWithTag("bank_select_all").performClick()
+        ui.onNodeWithText("Immobilie").performScrollTo().performClick(); ui.onNode(hasText("Haus A", substring = true) and hasClickAction()).performClick()
+        ui.onNodeWithText("4 Bankbuchungen ausgewählt.").assertIsDisplayed()
+        assertTrue("Erst nach der Prüfung wird gespeichert", runBlocking { db.bankDao().getAllTransactions() }.all { it.propertyId.isBlank() })
+        ui.onNode(hasText("Ändern") or hasText("Nur unbelegte ändern")).performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.count { it.propertyId == "haus-a" } == 4 }
+        assertEquals("Ausgeblendete Umsätze bleiben unberührt", setOf("t5", "t6"),
+            vm.bankTransactions.value.filter { it.propertyId.isBlank() }.map { it.transactionId }.toSet())
+    }
+
+    @Test fun categoryMenuOpensDirectlyBelowItsRow() {
+        seed(); toRow("t1"); ui.onNodeWithTag("bank_row_t1").performClick(); waitFor("bank_transaction_detail")
+        ui.onNodeWithTag("bank_detail_more").assertDoesNotExist()
+        ui.onNodeWithTag("bank_detail_category").performScrollTo().performClick(); waitFor("bank_detail_more"); capture("handy-kategorie")
+        fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val gap = bounds("bank_detail_more").top - bounds("bank_detail_category").bottom
+        assertTrue("Direkt unter „Kategorie“, Abstand $gap", gap >= 0.dp && gap <= 16.dp)
+        assertTrue(bounds("bank_detail_more").bottom <= bounds("bank_detail_pick_receipt").top)
+        ui.onNodeWithTag("bank_detail_category").performClick(); ui.waitForIdle(); ui.onNodeWithTag("bank_detail_more").assertDoesNotExist()
+    }
+
+    /** Mit der Schriftvergrößerung des Geräts gerechnet, die kleine Schrift stärker vergrößert als große. */
+    @Test @Config(qualifiers = "w387dp-h844dp-port-320dpi") fun titleStaysOnOneLineAtUsualFontSizes() {
+        seed()
+        val model = vm
+        var density by mutableStateOf(Density(2f))
+        var width by mutableStateOf(387.dp)
+        ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme {
+            CompositionLocalProvider(LocalDensity provides density) { Box(Modifier.width(width)) { BankScreen(model) } }
+        } } }
+        waitFor("bank_row_t6")
+        for (scale in listOf(1f, 1.05f, 1.1f, 1.15f, 1.2f)) for (dp in 372..387 step 3) {
+            val config = Configuration(ui.activity.resources.configuration).apply { fontScale = scale }
+            ui.runOnIdle { density = Density(ui.activity.createConfigurationContext(config)); width = dp.dp }
+            ui.waitForIdle()
+            val title = ui.onNodeWithText("Bank & Kontoauszüge").fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+            assertEquals("Schrift $scale, Breite $dp", 1, results.single().lineCount)
+            assertTrue("Schrift $scale, Breite $dp: abgeschnitten", results.single().getLineRight(0) <= title.size.width + 1f)
+        }
     }
 
     @Test fun ruleIsCheckedBeforeItBecomesActive() {

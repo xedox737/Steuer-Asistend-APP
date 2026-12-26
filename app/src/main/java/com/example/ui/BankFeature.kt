@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -155,7 +156,9 @@ private fun BankTransactionList(
         item(key = "filter") {
             BankFilterRow(state.filter, counts, state.sort, { state.filter = it }) { state.sort = it }
         }
-        if (state.selectedIds.isNotEmpty()) item(key = "selection") { BankSelectionActions(viewModel, state, transactions, links, receipts) }
+        if (state.selectedIds.isNotEmpty()) item(key = "selection") {
+            BankSelectionActions(viewModel, state, visible, transactions, links, receipts)
+        }
         if (visible.count > 0) item(key = "summary") { BankSummaryLine(visible.count, visible.summary) }
     }
     val rows: LazyListScope.() -> Unit = {
@@ -208,37 +211,45 @@ private fun BankSearchField(query: String, onQuery: (String) -> Unit) = Outlined
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BankSelectionActions(
-    viewModel: ReceiptViewModel, state: BankListState, transactions: List<BankTransaction>, links: List<BankReceiptLink>, receipts: List<Receipt>
+    viewModel: ReceiptViewModel, state: BankListState, visible: BankVisibleRows, transactions: List<BankTransaction>, links: List<BankReceiptLink>, receipts: List<Receipt>
 ) {
     var pendingAction by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf<BankAssignmentFavorite?>(null) }
+    var propertyId by remember { mutableStateOf("") }
     var choosingProperty by remember { mutableStateOf(false) }
     var choosingCategory by remember { mutableStateOf(false) }
     val ids = state.selectedIds
+    // „Alle“ meint, was Konto, Suche und Status gerade zeigen, nicht ausgeblendete Umsätze.
+    val shownIds = remember(visible) { visible.months.flatMapTo(mutableSetOf()) { month -> month.transactions.map { it.transactionId } } }
+    val buttonBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val buttonPadding = PaddingValues(horizontal = 14.dp)
     Ui2Section("${ids.size} ausgewählt", Modifier.testTag("bank_selection")) {
+        val all = ids.containsAll(shownIds)
+        Ui2SecondaryButton(if (all) "Auswahl aufheben" else "Alle ${shownIds.size} auswählen", { state.selectedIds = if (all) emptySet() else ids + shownIds },
+            Modifier.fillMaxWidth().testTag("bank_select_all"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(BankBatchAction.PRIVATE to "Privat", BankBatchAction.TRANSFER to "Umbuchung", BankBatchAction.NO_RECEIPT_REQUIRED to "Kein Beleg",
                 BankBatchAction.REVIEW_DONE to "Erledigt", BankBatchAction.REVIEW_OPEN to "Wieder öffnen").forEach { (action, label) ->
-                OutlinedButton(onClick = { pendingAction = action }) { Text(label) }
+                OutlinedButton({ pendingAction = action }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text(label) }
             }
-            OutlinedButton(onClick = { choosingProperty = true }) { Text("Immobilie") }
-            OutlinedButton(onClick = { choosingCategory = true }) { Text("Kategorie") }
+            OutlinedButton({ choosingProperty = true }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text("Immobilie") }
+            OutlinedButton({ choosingCategory = true }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text("Kategorie") }
             TextButton(onClick = { state.selectedIds = emptySet() }) { Text("Abbrechen") }
         }
     }
     pendingAction?.let { action ->
-        val preview = BankBatchActionPolicy.preview(transactions.filter { it.transactionId in ids }, links.filter { it.transactionId in ids }, action,
+        val preview = BankBatchActionPolicy.preview(transactions.filter { it.transactionId in ids }, links.filter { it.transactionId in ids }, action, propertyId,
             category = category?.category.orEmpty(), subcategory = category?.subcategory.orEmpty())
-        BankBatchConfirmDialog(preview.selected, preview.protected, onDismiss = { pendingAction = null; category = null }) { overwrite ->
-            viewModel.applyBankBatchAction(ids, action, category = category?.category.orEmpty(), subcategory = category?.subcategory.orEmpty(), overwriteProtected = overwrite)
+        BankBatchConfirmDialog(preview.selected, preview.protected, onDismiss = { pendingAction = null; category = null; propertyId = "" }) { overwrite ->
+            viewModel.applyBankBatchAction(ids, action, propertyId, category = category?.category.orEmpty(), subcategory = category?.subcategory.orEmpty(), overwriteProtected = overwrite)
             state.selectedIds = emptySet()
         }
     }
     if (choosingProperty) {
         val properties by viewModel.properties.collectAsStateWithLifecycle()
         BankPropertyDialog(properties, { choosingProperty = false }) {
-            viewModel.applyBankBatchAction(ids, BankBatchAction.PROPERTY, it.propertyId)
-            state.selectedIds = emptySet()
+            // Auch die Immobilie wird erst nach der Prüfung gesetzt, denn „Alle auswählen“ kann sehr viele Umsätze treffen.
+            propertyId = it.propertyId; pendingAction = BankBatchAction.PROPERTY; choosingProperty = false
         }
     }
     if (choosingCategory) BankCategoryDialog(transactions, receipts, { choosingCategory = false }) {
