@@ -3,12 +3,12 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
@@ -42,7 +43,7 @@ internal object BankModul {
 internal data class Menueeintrag(val titel: String, val untertitel: String, val icon: ImageVector, val tone: Ui2Tone)
 
 private data class BankAccountRows(val transactions: List<BankTransaction>, val counts: BankCompactCounts)
-private data class BankVisibleRows(val months: List<BankMonthGroup> = emptyList(), val count: Int = 0, val summary: BankCompactSummary = BankCompactUiPolicy.summary(emptyList()))
+private data class BankVisibleRows(val days: List<BankDateGroup> = emptyList(), val count: Int = 0, val summary: BankCompactSummary = BankCompactUiPolicy.summary(emptyList()))
 
 @Composable
 fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean) -> Unit = {}) {
@@ -86,7 +87,7 @@ fun BankScreen(viewModel: ReceiptViewModel, onDetailVisibilityChanged: (Boolean)
         // A superseded search cannot publish results after its replacement.
         value = calculateInBackground {
             val rows = BankCompactUiPolicy.search(BankCompactUiPolicy.filter(accountData.transactions, listState.filter), listState.search)
-            BankVisibleRows(BankCompactUiPolicy.months(rows, listState.sort), rows.size, BankCompactUiPolicy.summary(rows))
+            BankVisibleRows(BankCompactUiPolicy.days(rows, listState.sort), rows.size, BankCompactUiPolicy.summary(rows))
         }
     }
 
@@ -112,7 +113,7 @@ private class BankListState(search: String = "", filter: BankCompactFilter = Ban
     var accountId by mutableStateOf(accountId)
     var selectedIds by mutableStateOf(emptySet<String>())
 
-    fun toggle(id: String) { selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id }
+    fun toggled(id: String) = if (id in selectedIds) selectedIds - id else selectedIds + id
     fun reset() { search = ""; filter = BankCompactFilter.ALL; accountId = null }
 
     companion object {
@@ -123,13 +124,11 @@ private class BankListState(search: String = "", filter: BankCompactFilter = Ban
 }
 
 /** Umsatzliste nach Vorlage; auf breiten Tablets stehen Konto, Suche und Auswahl links neben den Umsätzen. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BankTransactionList(
     viewModel: ReceiptViewModel, state: BankListState, transactions: List<BankTransaction>, accounts: List<BankAccount>,
     links: List<BankReceiptLink>, receipts: List<Receipt>, counts: BankCompactCounts, visible: BankVisibleRows,
-    rowsState: androidx.compose.foundation.lazy.LazyListState,
-    controlsState: androidx.compose.foundation.lazy.LazyListState, onOpen: (String) -> Unit
+    rowsState: LazyListState, controlsState: LazyListState, onOpen: (String) -> Unit
 ) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.importBankFile(uri)
@@ -138,64 +137,98 @@ private fun BankTransactionList(
     // Darum ist jede Datei wählbar; der Import prüft den Inhalt.
     val import = { importLauncher.launch(arrayOf("*/*")) }
     val systemBack = rememberSystemBack()
+    val window = LocalConfiguration.current
+    val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
+    BoxWithConstraints {
+        val twoColumns = usesTwoColumns((maxWidth - margin * 2).value, LocalDensity.current.fontScale)
+        BankTransactionListContent(viewModel, state, transactions, accounts, links, receipts, counts, visible, rowsState, controlsState, twoColumns, margin, import, systemBack, onOpen)
+    }
+}
+
+@Composable
+private fun BankTransactionListContent(
+    viewModel: ReceiptViewModel, state: BankListState, transactions: List<BankTransaction>, accounts: List<BankAccount>,
+    links: List<BankReceiptLink>, receipts: List<Receipt>, counts: BankCompactCounts, visible: BankVisibleRows,
+    rowsState: LazyListState, controlsState: LazyListState, twoColumns: Boolean, margin: Dp,
+    import: () -> Unit, systemBack: () -> Unit, onOpen: (String) -> Unit
+) {
+    var openMenu by rememberSaveable { mutableStateOf<String?>(null) }
+    val selecting = state.selectedIds.isNotEmpty()
+    val select = { ids: Set<String> ->
+        // Auf dem Handy verschwinden Kopf und Filter während der Auswahl; die Umsätze bleiben dabei an ihrer Stelle.
+        val change = if (twoColumns || ids.isEmpty() == state.selectedIds.isEmpty()) 0 else if (ids.isEmpty()) CONTROL_COUNT else -CONTROL_COUNT
+        val index = rowsState.firstVisibleItemIndex; val offset = rowsState.firstVisibleItemScrollOffset
+        if (change < 0) rowsState.requestScrollToItem((index + change).coerceAtLeast(0), if (index + change >= 0) offset else 0)
+        if (change > 0) rowsState.requestScrollToItem(if (index == 0) 0 else index + change, offset)
+        if (change < 0) openMenu = null
+        state.selectedIds = ids
+    }
+    BackHandler(enabled = selecting) { select(emptySet()) }
+
+    val toggleMenu = { menu: String -> openMenu = if (openMenu == menu) null else menu }
 
     val controls: LazyListScope.() -> Unit = {
-        item(key = "head") {
+        control("head") {
             Ui2PageHeader("Bank & Kontoauszüge", "Importieren und zuordnen", systemBack, "bank_back") { BankImportButton(import) }
         }
-        item(key = "account") {
+        control("account") {
             fun iban(value: String) = maskedIban(value).ifBlank { "IBAN nicht hinterlegt" }
             val options = listOf(Ui2Option<String?>(null, "Alle Konten", Icons.Outlined.AccountBalance, Ui2Tone.Info, "Alle importierten Bankkonten")) +
                 accounts.map { Ui2Option<String?>(it.accountId, it.displayName.ifBlank { "Bankkonto" }, Icons.Outlined.AccountBalance, Ui2Tone.Success, iban(it.iban)) }
             val chosen = options.firstOrNull { it.value == state.accountId } ?: options.first()
-            BankSelector(Icons.Default.AccountBalance, chosen.title, "bank_account", "Konto wählen", options, chosen.value, subtitle = chosen.subtitle, label = "Konto") {
-                state.accountId = it
-            }
+            Ui2ChoiceField(Icons.Default.AccountBalance, chosen.title, BANK_ACCOUNT, "Konto wählen", options, chosen.value, openMenu == BANK_ACCOUNT,
+                { toggleMenu(BANK_ACCOUNT) }, subtitle = chosen.subtitle) { state.accountId = it; openMenu = null }
         }
-        item(key = "search") { BankSearchField(state.search) { state.search = it } }
-        item(key = "filter") {
-            BankFilterRow(state.filter, counts, state.sort, { state.filter = it }) { state.sort = it }
+        control("search") { BankSearchField(state.search) { state.search = it } }
+        control("filter") {
+            BankFilterRow(state.filter, counts, state.sort, openMenu, toggleMenu, { state.filter = it; openMenu = null }) { state.sort = it; openMenu = null }
         }
-        if (state.selectedIds.isNotEmpty()) item(key = "selection") {
-            BankSelectionActions(viewModel, state, visible, transactions, links, receipts)
-        }
-        if (visible.count > 0) item(key = "summary") { BankSummaryLine(visible.count, visible.summary) }
     }
+    val summary: LazyListScope.() -> Unit = { if (visible.count > 0) item(key = "summary") { BankSummaryLine(visible.count, visible.summary) } }
     val rows: LazyListScope.() -> Unit = {
-        if (visible.months.isEmpty()) item(key = "empty") {
+        if (visible.days.isEmpty()) item(key = "empty") {
             if (transactions.isEmpty()) Ui2EmptyState(Icons.Default.AccountBalance, "Noch keine Bankbuchungen vorhanden",
                 "Importiere einen Kontoauszug als CSV, CAMT V8 oder ZIP.", "Kontoauszug importieren", import, Modifier.testTag("bank_empty"))
             else Ui2EmptyState(Icons.Outlined.Search, "Kein Umsatz gefunden", "Keine Buchung passt zu Suche, Status und Konto.", "Filter zurücksetzen",
                 state::reset, Modifier.testTag("bank_no_hit"))
         }
-        visible.months.forEach { month ->
-            item(key = "month-${month.key}") {
-                Text(month.label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(month.transactions, key = { "transaction-${it.transactionId}" }, contentType = { "bank-transaction" }) { transaction ->
+        visible.days.forEach { day ->
+            item(key = "day-${day.key}", contentType = "bank-day") { BankDayHeader(day.label) }
+            itemsIndexed(day.transactions, key = { _, it -> "transaction-${it.transactionId}" }, contentType = { _, _ -> "bank-transaction" }) { index, transaction ->
                 BankCompactTransactionRow(
                     transaction = transaction,
+                    first = index == 0,
+                    last = index == day.transactions.lastIndex,
                     selected = transaction.transactionId in state.selectedIds,
                     selectionMode = state.selectedIds.isNotEmpty(),
-                    onClick = { if (state.selectedIds.isEmpty()) onOpen(transaction.transactionId) else state.toggle(transaction.transactionId) },
-                    onLongClick = { state.toggle(transaction.transactionId) }
+                    onClick = { if (state.selectedIds.isEmpty()) onOpen(transaction.transactionId) else select(state.toggled(transaction.transactionId)) },
+                    onLongClick = { select(state.toggled(transaction.transactionId)) }
                 )
             }
         }
     }
-    val window = LocalConfiguration.current
-    val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
-    val spacing = Arrangement.spacedBy(Ui2.spacing)
     val padding = PaddingValues(bottom = Ui2.screenPadding)
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = margin)) {
-        if (usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("bank_controls"), state = controlsState, contentPadding = padding, verticalArrangement = spacing, content = controls)
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("bank_transaction_list"), state = rowsState, contentPadding = padding, verticalArrangement = spacing, content = rows)
-        } else LazyColumn(Modifier.fillMaxSize().testTag("bank_transaction_list"), state = rowsState, contentPadding = padding, verticalArrangement = spacing) {
-            controls(); rows()
+    val list = @Composable { modifier: Modifier, content: LazyListScope.() -> Unit ->
+        Column(modifier) {
+            if (selecting) Box(Modifier.padding(bottom = 6.dp)) { BankSelectionActions(viewModel, state, visible, transactions, links, receipts, select) }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("bank_transaction_list"), state = rowsState, contentPadding = padding, content = content)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = margin)) {
+        if (twoColumns) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("bank_controls"), state = controlsState, contentPadding = padding) { controls(); summary() }
+            list(Modifier.weight(1f).fillMaxHeight(), rows)
+        } else list(Modifier.fillMaxSize()) {
+            if (!selecting) controls()
+            summary(); rows()
         }
     }
 }
+
+/** Kopf und Filter vor den Umsätzen; während der Auswahl ersetzt sie auf dem Handy die Auswahlbox. */
+private const val CONTROL_COUNT = 4
+private fun LazyListScope.control(key: String, content: @Composable () -> Unit) =
+    item(key = key) { Box(Modifier.padding(bottom = Ui2.spacing)) { content() } }
 
 @Composable
 private fun BankSearchField(query: String, onQuery: (String) -> Unit) = OutlinedTextField(
@@ -208,10 +241,10 @@ private fun BankSearchField(query: String, onQuery: (String) -> Unit) = Outlined
 )
 
 /** Änderungen für alle ausgewählten Umsätze; jede wird vor dem Speichern gezeigt oder lässt sich zurücknehmen. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BankSelectionActions(
-    viewModel: ReceiptViewModel, state: BankListState, visible: BankVisibleRows, transactions: List<BankTransaction>, links: List<BankReceiptLink>, receipts: List<Receipt>
+    viewModel: ReceiptViewModel, state: BankListState, visible: BankVisibleRows, transactions: List<BankTransaction>, links: List<BankReceiptLink>, receipts: List<Receipt>,
+    onSelect: (Set<String>) -> Unit
 ) {
     var pendingAction by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf<BankAssignmentFavorite?>(null) }
@@ -220,21 +253,13 @@ private fun BankSelectionActions(
     var choosingCategory by remember { mutableStateOf(false) }
     val ids = state.selectedIds
     // „Alle“ meint, was Konto, Suche und Status gerade zeigen, nicht ausgeblendete Umsätze.
-    val shownIds = remember(visible) { visible.months.flatMapTo(mutableSetOf()) { month -> month.transactions.map { it.transactionId } } }
-    val buttonBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    val buttonPadding = PaddingValues(horizontal = 14.dp)
-    Ui2Section("${ids.size} ausgewählt", Modifier.testTag("bank_selection")) {
-        val all = ids.containsAll(shownIds)
-        Ui2SecondaryButton(if (all) "Auswahl aufheben" else "Alle ${shownIds.size} auswählen", { state.selectedIds = if (all) emptySet() else ids + shownIds },
-            Modifier.fillMaxWidth().testTag("bank_select_all"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(BankBatchAction.PRIVATE to "Privat", BankBatchAction.TRANSFER to "Umbuchung", BankBatchAction.NO_RECEIPT_REQUIRED to "Kein Beleg",
-                BankBatchAction.REVIEW_DONE to "Erledigt", BankBatchAction.REVIEW_OPEN to "Wieder öffnen").forEach { (action, label) ->
-                OutlinedButton({ pendingAction = action }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text(label) }
-            }
-            OutlinedButton({ choosingProperty = true }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text("Immobilie") }
-            OutlinedButton({ choosingCategory = true }, shape = Ui2.controlShape, border = buttonBorder, contentPadding = buttonPadding) { Text("Kategorie") }
-            TextButton(onClick = { state.selectedIds = emptySet() }) { Text("Abbrechen") }
+    val shownIds = remember(visible) { visible.days.flatMapTo(mutableSetOf()) { day -> day.transactions.map { it.transactionId } } }
+    val all = ids.containsAll(shownIds)
+    BankSelectionBox(ids.size, shownIds.size, all, { onSelect(emptySet()) }, { onSelect(if (all) emptySet() else ids + shownIds) }) { action ->
+        when (action) {
+            BankBatchAction.PROPERTY -> choosingProperty = true
+            BankBatchAction.CATEGORY -> choosingCategory = true
+            else -> pendingAction = action
         }
     }
     pendingAction?.let { action ->
@@ -242,7 +267,7 @@ private fun BankSelectionActions(
             category = category?.category.orEmpty(), subcategory = category?.subcategory.orEmpty())
         BankBatchConfirmDialog(preview.selected, preview.protected, onDismiss = { pendingAction = null; category = null; propertyId = "" }) { overwrite ->
             viewModel.applyBankBatchAction(ids, action, propertyId, category = category?.category.orEmpty(), subcategory = category?.subcategory.orEmpty(), overwriteProtected = overwrite)
-            state.selectedIds = emptySet()
+            onSelect(emptySet())
         }
     }
     if (choosingProperty) {

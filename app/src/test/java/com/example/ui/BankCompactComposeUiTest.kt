@@ -46,8 +46,8 @@ class BankCompactComposeUiTest {
         composeRule.onNodeWithText("Miete September").fetchSemanticsNode()
         composeRule.onNodeWithText("+" + NumberFormatter.format(tx.amount)).fetchSemanticsNode()
         composeRule.onNodeWithText("Teilweise").fetchSemanticsNode()
-        // Sichtbar sind Tag und Monat, vorgelesen wird das ganze Datum.
-        composeRule.onNode(hasText("10.09.") and hasContentDescription("10.09.2026")).fetchSemanticsNode()
+        // Sichtbar steht das Datum in der Tagesüberschrift, vorgelesen wird es ganz auch bei der Zeile.
+        composeRule.onNode(hasText("Synthetic Tenant") and hasContentDescription("10.09.2026")).fetchSemanticsNode()
         composeRule.onNodeWithText("Synthetic Tenant").performClick()
         composeRule.runOnIdle { assertEquals(1, taps) }
     }
