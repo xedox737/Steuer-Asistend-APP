@@ -150,7 +150,9 @@ class CaptureAndPaymentComposeTest {
         ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.size == 1 && vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.MATCHED }
         with(vm.bankRentAssignments.value.single()) { assertEquals(listOf("haus-a", "we-1", "2026-11", 600.0), listOf(propertyId, unitId, rentMonth, allocatedAmount)) }
         ui.waitForIdle(); ui.onNodeWithTag("bank_rent").assertDoesNotExist(); ui.onNodeWithTag("bank_detail_rent").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Hinweis schließen").performClick(); ui.waitForIdle()
         ui.onNodeWithText("Zuordnung lösen").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankMessage.value.message == "Zuordnung gelöst." }
         ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.isEmpty() && vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.OPEN }
     }
 

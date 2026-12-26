@@ -309,7 +309,7 @@ internal fun BankTransactionAssignments(viewModel: ReceiptViewModel, transaction
                 ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({ editing = assignment; error = null; editAmount = assignment.allocatedAmount.toString().replace('.', ',') }) { Text("Teilbetrag ändern") }
-                    TextButton({ scope.launch { viewModel.bankPhase2DServiceForUi().unlinkManualSplitAssignment(assignment.assignmentId) } }) { Text("Zuordnung lösen") }
+                    TextButton({ viewModel.unlinkBankRentAssignment(assignment.assignmentId) }) { Text("Zuordnung lösen") }
                 }
             }
         }

@@ -2627,13 +2627,13 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     "Als Mietzahlung bestätigt."
                 }
                 is com.example.app.mieteingang.MieteingangErgebnis.Geloest ->
-                    "Mietzuordnung gelöst."
+                    "Zuordnung gelöst."
                 is com.example.app.mieteingang.MieteingangErgebnis.Abgelehnt -> when (result.fehler) {
                     com.example.app.mieteingang.MieteingangFehler.BUCHUNG_FEHLT -> "Die Bankbuchung ist nicht mehr vorhanden."
                     com.example.app.mieteingang.MieteingangFehler.EINHEIT_FEHLT -> "Die gewählte Wohneinheit existiert nicht."
                     com.example.app.mieteingang.MieteingangFehler.MIETVERHAELTNIS_FEHLT -> "Das gewählte Mietverhältnis existiert nicht."
                     com.example.app.mieteingang.MieteingangFehler.KEIN_SOLL -> "Für diesen Mietmonat besteht kein Miet-Soll."
-                    com.example.app.mieteingang.MieteingangFehler.ZUORDNUNG_FEHLT -> "Die Mietzuordnung ist nicht mehr vorhanden."
+                    com.example.app.mieteingang.MieteingangFehler.ZUORDNUNG_FEHLT -> "Die Zuordnung ist nicht mehr vorhanden."
                     com.example.app.mieteingang.MieteingangFehler.BETRAG_UNGUELTIG,
                     com.example.app.mieteingang.MieteingangFehler.OBJEKT_FEHLT,
                     com.example.app.mieteingang.MieteingangFehler.MONAT_UNGUELTIG -> invalid
