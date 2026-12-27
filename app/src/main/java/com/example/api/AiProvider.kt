@@ -30,13 +30,22 @@ interface AiEvaluation {
 
 /** Einzige Stelle, die entscheidet, welcher Anbieter arbeitet. Oberfläche und Fachlogik kennen nur die Schnittstellen. */
 object AiProviders {
-    fun reading(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = when (state.provider) {
+    fun reading(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = if (!state.aiEnabled) DisabledProvider(state.provider) else when (state.provider) {
         ReceiptAnalysisProvider.GEMINI -> GeminiProvider { AiProviderSettings.getGeminiKey(context) }
         ReceiptAnalysisProvider.OPENAI -> OpenAiProvider(state.openAiModel) { AiProviderSettings.getOpenAiKey(context) }
     }
 
     /** Die Auswertungen gibt es bisher nur bei Gemini, unabhängig vom gewählten Anbieter für Belege. */
-    fun evaluation(context: Context): AiEvaluation = GeminiProvider { AiProviderSettings.getGeminiKey(context) }
+    fun evaluation(context: Context): AiEvaluation = GeminiProvider {
+        if (AiProviderSettings.loadState(context).aiEnabled) AiProviderSettings.getGeminiKey(context) else null
+    }
+}
+
+class AiDisabledException : AiAnalysisException("KI ist ausgeschaltet. Du kannst sie unter Mehr → Einstellungen wieder einschalten.", "AI_DISABLED")
+
+private class DisabledProvider(override val kind: ReceiptAnalysisProvider) : AiProvider {
+    override suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?) = throw AiDisabledException()
+    override suspend fun readDocument(ocrText: String, propertyContext: String) = throw AiDisabledException()
 }
 
 /** Der Schlüssel liegt nur für die Dauer einer Anfrage im Speicher und wird danach überschrieben. */

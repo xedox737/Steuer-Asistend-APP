@@ -118,7 +118,7 @@ class DocumentOcrService {
     private suspend fun recognize(bitmap: Bitmap): String = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().text.trim()
 }
 
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
+internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
     addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
     addOnFailureListener { if (continuation.isActive) continuation.resumeWithException(it) }
     addOnCanceledListener { continuation.cancel() }

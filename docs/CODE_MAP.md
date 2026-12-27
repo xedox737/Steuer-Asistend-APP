@@ -83,6 +83,7 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 ## KI und Anbieter
 
 - `api/AiProvider.kt`: gemeinsame Schnittstelle (`AiProvider` liest Belege und Dokumente, `AiEvaluation` wertet aus), Auswahl nur über `AiProviders`
+- `app/belege/BelegErkennen.kt`: Beleg ohne KI lesen und zuordnen (Zeilen aus `BelegText`, Werte aus `BelegAngabenLesen`); Texterkennung in `data/ReceiptTextReader.kt`
 - `api/AiProviderSettings.kt`
 - `api/GeminiClient.kt`
 - `api/OpenAiClient.kt`

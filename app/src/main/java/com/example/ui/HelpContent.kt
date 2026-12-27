@@ -56,6 +56,7 @@ internal val helpSections = listOf(
         HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung.")
     )),
     HelpSection("ai", "KI & API-Schlüssel", Icons.Default.AutoAwesome, Ui2Tone.Ai, listOf(
+        HelpQuestion("ai_without", "Kann ich ImmoPilot ohne KI nutzen?", "Ja. Belege werden auf dem Gerät gelesen und über gelernte Aussteller, Objektanschriften und Bankbuchungen zugeordnet. KI läuft nur, wenn du sie antippst, und lässt sich unter Mehr → Einstellungen ganz ausschalten."),
         HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini oder Google Routes ein?", "Öffne Mehr → Einstellungen. Unter KI & Anbieter kannst du die vorhandenen Dienste konfigurieren."),
         HelpQuestion("ai_keys", "Werden API-Schlüssel im Backup gespeichert?", "Nein. API-Schlüssel werden lokal geschützt gespeichert und nicht in die App-Sicherung oder Exporte aufgenommen.")
     )),

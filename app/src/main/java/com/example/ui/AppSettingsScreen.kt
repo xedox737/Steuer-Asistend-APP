@@ -92,7 +92,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
     // Form input is deliberately not saveable and is disposed on navigation/reset.
     key(page, providerName) {
         when (page) {
-            "overview" -> SettingsOverview(state, display.farbschema, onBack = back, onProvider = { openProvider(it, "overview") }, onPage = { if (it == "selection") selectionReturn = "overview"; page = it })
+            "overview" -> SettingsOverview(state, display.farbschema, onBack = back, onAiEnabled = viewModel::setAiEnabled, onProvider = { openProvider(it, "overview") }, onPage = { if (it == "selection") selectionReturn = "overview"; page = it })
             "keys" -> SettingsPage("API-Schlüssel", "Konfigurierte Anbieter auf diesem Gerät", back, "keys", left = {
                 Ui2Section("Anbieter") { ProviderRows(state) { openProvider(it, "keys") } }
             })
@@ -116,9 +116,12 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
 }
 
 @Composable
-private fun SettingsOverview(state: AiProviderState, colorScheme: Farbschema, onBack: () -> Unit, onProvider: (SettingsProvider) -> Unit, onPage: (String) -> Unit) =
+private fun SettingsOverview(state: AiProviderState, colorScheme: Farbschema, onBack: () -> Unit, onAiEnabled: (Boolean) -> Unit, onProvider: (SettingsProvider) -> Unit, onPage: (String) -> Unit) =
     SettingsPage("App-Einstellungen", "Alles passend zu deiner Nutzung", onBack, "overview", left = {
         Ui2Section("KI & Anbieter") {
+            DisplaySwitch("KI verwenden", if (state.aiEnabled) "Nur wenn du „Mit KI prüfen“ oder eine KI-Funktion antippst" else "Aus: Belege werden nur auf diesem Gerät gelesen",
+                Icons.Outlined.AutoAwesome, state.aiEnabled, "ai_enabled", onAiEnabled)
+            Ui2RowDivider()
             ProviderRows(state, onProvider)
             Ui2RowDivider()
             SettingsRow("Aktiver KI-Anbieter", if (state.provider == ReceiptAnalysisProvider.OPENAI) "OpenAI · ${state.openAiModel}" else "Gemini", Icons.Outlined.Tune, Ui2Tone.Info, "selection") { onPage("selection") }

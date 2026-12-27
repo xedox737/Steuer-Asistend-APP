@@ -74,7 +74,10 @@ enum class AppScreen {
 sealed interface ScanUiState {
     object Idle : ScanUiState
     object Loading : ScanUiState
-    data class Success(val receipt: ExtractedReceipt, val localImagePaths: String = "") : ScanUiState
+    /** Der Beleg wird auf dem Gerät gelesen, ohne KI. */
+    object Reading : ScanUiState
+    /** [suggestion] ist gesetzt, wenn der Beleg ohne KI gelesen wurde; dann gilt es statt [receipt]. */
+    data class Success(val receipt: ExtractedReceipt, val localImagePaths: String = "", val suggestion: com.example.app.belege.BelegVorschlag? = null) : ScanUiState
     data class Error(val message: String) : ScanUiState
 }
 
@@ -240,6 +243,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
             "Der API-Schlüssel konnte auf diesem Gerät nicht sicher gespeichert werden."
         }
+    }
+
+    fun setAiEnabled(enabled: Boolean) {
+        _aiProviderState.value = AiProviderSettings.saveEnabled(getApplication(), enabled)
     }
 
     private fun selectedProviderIsUnavailable(provider: ReceiptAnalysisProvider): Boolean {
@@ -793,7 +800,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         wohneinheit: String = ""
     ) {
         val cleanAussteller = aussteller.trim()
-        if (cleanAussteller.isEmpty() || cleanAussteller.lowercase().contains("unbekannt")) return
+        // Ohne Kategorie gibt es nichts zu lernen; eine vorhandene Regel bliebe sonst leer zurück.
+        if (cleanAussteller.isEmpty() || hauptkategorie.isBlank() || cleanAussteller.lowercase().contains("unbekannt")) return
 
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             val normalizedKey = "rule_" + cleanAussteller.lowercase().replace(Regex("[^a-z0-9]"), "_")
@@ -3918,6 +3926,10 @@ data class AiSearchUiState(
                 documentReviewMessage(documentId, "Das Dokument ist nicht mehr verfügbar. Die Analyse wurde beendet.")
                 return false
             }
+            if (!_aiProviderState.value.aiEnabled) {
+                documentReviewMessage(documentId, com.example.api.AiDisabledException().userMessage)
+                return false
+            }
             val property = repository.getPropertyByPropertyId(document.propertyId)
             val units = property?.let(::getWohneinheitenForProperty).orEmpty()
             val validation = DocumentReviewContextPolicy.validate(document, property, units, document.unitId)
@@ -4222,6 +4234,45 @@ data class AiSearchUiState(
             if (number("nebenkosten") != null || number("sonstige") != null) {
                 PropertyUnitScopedData.setRentValues(getApplication(), property.propertyId, unit,
                     requireNotNull(updatedExtras).first, updatedExtras.second)
+            }
+        }
+    }
+
+    /** Texterkennung auf dem Gerät; in Tests ersetzbar, weil sie Google-Play-Dienste braucht. */
+    internal var readReceiptText: suspend (List<com.example.data.ReceiptTextSource>) -> List<List<com.example.app.belege.BelegTextStueck>> =
+        com.example.data.ReceiptTextReader()::read
+    private val belegErkennen = com.example.app.belege.BelegErkennen(ReceiptCategories::getSuggestedKonto)
+
+    /** Liest den Beleg ohne KI und ordnet ihn zu; das Ergebnis ist ein Vorschlag. */
+    fun recognizeReceipt(files: List<SelectedFile>) {
+        if (_scanState.value is ScanUiState.Reading) return
+        _scanState.value = ScanUiState.Reading
+        viewModelScope.launch {
+            _scanState.value = try {
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    val lines = readReceiptText(files.map { com.example.data.ReceiptTextSource(it.uri.path?.let(::File), it.isPdf, it.bitmaps) })
+                        .flatMap(com.example.app.belege.BelegText::zeilen)
+                    if (lines.isEmpty()) ScanUiState.Error("Auf dem Beleg wurde kein Text erkannt. Fotografiere ihn noch einmal bei gutem Licht oder gib die Daten von Hand ein.")
+                    else ScanUiState.Success(ExtractedReceipt(), suggestion = belegErkennen.ausfuehren(com.example.app.belege.BelegErkennen.Eingabe(
+                        zeilen = lines, heute = java.time.LocalDate.now(),
+                        regeln = _learnedRules.value.map { com.example.app.belege.BelegRegel(it.aussteller, it.hauptkategorie, it.unterkategorie, it.kontoNr) },
+                        belege = repository.getAllReceiptsList(),
+                        objekte = properties.value.filter { it.status != "Archiviert" }.map { property ->
+                            com.example.app.belege.BelegObjekt(property.propertyId, property.name, property.adresse, property.wohnort,
+                                getWohneinheitenForProperty(property).map { com.example.app.belege.BelegEinheit(it.unitId, it.name, it.label, it.mieter) })
+                        },
+                        buchungen = bankTransactions.value,
+                        eigeneIbans = bankAccounts.value.map { it.iban.filterNot(Char::isWhitespace).uppercase() }.toSet(),
+                        ausBuchung = _pendingBankTransactionId.value?.let { id -> bankTransactions.value.firstOrNull { it.transactionId == id } }
+                    )))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DiagnosticLog.e("ReceiptViewModel", "On-device receipt recognition failed")
+                ScanUiState.Error(if ((e as? com.google.mlkit.common.MlKitException)?.errorCode == com.google.mlkit.common.MlKitException.UNAVAILABLE)
+                    "Die Texterkennung wird einmalig von Google Play geladen. Bitte kurz mit Internet verbunden bleiben und noch einmal versuchen."
+                    else "Der Beleg konnte nicht gelesen werden. Versuche es noch einmal oder gib die Daten von Hand ein.")
             }
         }
     }
@@ -4563,7 +4614,9 @@ data class AiSearchUiState(
         positionenJson: String = "",
         originals: List<com.example.data.ManagedDocument> = emptyList(),
         propertyId: String? = null,
-        selectedUnitId: String? = null
+        selectedUnitId: String? = null,
+        /** Vom Nutzer bestätigte Buchung, die nach dem Speichern verbunden wird. */
+        linkBankTransactionId: String? = null
     ) {
         if (runCatching { com.example.data.ReceiptItemConverter.validateJsonForWrite(positionenJson) }.isFailure) {
             _scanState.value = ScanUiState.Error(com.example.data.ReceiptItemConverter.WRITE_ERROR)
@@ -4641,7 +4694,7 @@ data class AiSearchUiState(
                 return@launch
             }
 
-            originatingBankTransactionId?.let { pendingTransactionId ->
+            (originatingBankTransactionId?.takeIf(String::isNotBlank) ?: linkBankTransactionId)?.let { pendingTransactionId ->
                 database.bankDao().getTransaction(pendingTransactionId)?.let { transaction ->
                     val linked = bankbuchungen.belegZuordnen.ausfuehren(com.example.app.bank.BelegZuordnen.Eingabe(transaction.transactionId, savedReceipt.id))
                     showBankMessage((linked as? com.example.app.bank.BankErgebnis.Abgelehnt)?.let(::bankErrorText) ?: "Buchung und Beleg sind verbunden.")

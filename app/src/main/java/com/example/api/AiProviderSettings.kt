@@ -29,8 +29,16 @@ data class AiProviderState(
     val openAiModel: String = DEFAULT_OPENAI_MODEL,
     val hasOpenAiKey: Boolean = false,
     val hasGeminiKey: Boolean = false,
-    val hasGoogleRoutesKey: Boolean = false
+    val hasGoogleRoutesKey: Boolean = false,
+    /** Aus: Die App schickt nichts an einen KI-Anbieter, auch wenn ein Schlüssel hinterlegt ist. */
+    val aiEnabled: Boolean = true
 ) {
+    /** KI ist eingeschaltet und der gewählte Anbieter eingerichtet. */
+    val ready: Boolean get() = aiEnabled && when (provider) {
+        ReceiptAnalysisProvider.GEMINI -> hasGeminiKey
+        ReceiptAnalysisProvider.OPENAI -> hasOpenAiKey
+    }
+
     companion object {
         const val DEFAULT_OPENAI_MODEL = "gpt-5.6"
     }
@@ -43,6 +51,7 @@ data class AiProviderState(
 object AiProviderSettings {
     private const val PREFS_NAME = "ai_provider_settings"
     private const val KEY_PROVIDER = "receipt_analysis_provider"
+    private const val KEY_ENABLED = "ai_enabled"
     private const val KEY_MODEL = "openai_model"
     private const val KEY_CIPHERTEXT = "openai_key_ciphertext"
     private const val KEY_IV = "openai_key_iv"
@@ -73,8 +82,14 @@ object AiProviderSettings {
             openAiModel = model,
             hasOpenAiKey = hasStoredOpenAiKey(context),
             hasGeminiKey = hasStoredGeminiKey(context),
-            hasGoogleRoutesKey = hasStoredGoogleRoutesKey(context)
+            hasGoogleRoutesKey = hasStoredGoogleRoutesKey(context),
+            aiEnabled = prefs.getBoolean(KEY_ENABLED, true)
         )
+    }
+
+    fun saveEnabled(context: Context, enabled: Boolean): AiProviderState {
+        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        return loadState(context)
     }
 
     fun saveSelection(

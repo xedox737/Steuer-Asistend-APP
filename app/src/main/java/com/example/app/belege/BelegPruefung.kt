@@ -4,7 +4,7 @@ import com.example.data.Receipt
 import java.time.LocalDate
 
 /** Angaben, die beim Prüfen eines Belegs einzeln bestätigt oder geändert werden. */
-internal enum class BelegAngabe { AUSSTELLER, BETRAG, DATUM, OBJEKT, KATEGORIE }
+enum class BelegAngabe { AUSSTELLER, BETRAG, DATUM, OBJEKT, KATEGORIE }
 
 /** [verhindertBestaetigung]: Ohne diese Angabe kann der Beleg nicht bestätigt werden, alles andere ist nur ein Hinweis. */
 internal data class BelegHinweis(val angabe: BelegAngabe, val text: String, val verhindertBestaetigung: Boolean)

@@ -32,7 +32,7 @@ internal object PersistentPreferenceInventory {
         Store("ki_learned_rules_prefs", Kind.BACKUP, "learnedRulePrefs"),
         Store("logbook_drafts", Kind.BACKUP, "logbookDraftPrefs"),
         Store("ai_provider_settings", Kind.BACKUP, "aiSelectionPrefs",
-            setOf("receipt_analysis_provider", "openai_model")),
+            setOf("receipt_analysis_provider", "openai_model", "ai_enabled")),
         Store("google_drive_prefs", Kind.BACKUP, "appSettingPrefs",
             setOf("selected_property_id", "auto_backup")),
         // Folder IDs belong to the connected Drive, and are resolved from its mappings file.
