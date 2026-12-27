@@ -43,7 +43,9 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 - [x] 14. Gemeinsame Schnittstelle für KI-Anbieter (Gemini, OpenAI)
 - [ ] 14a. Belege ohne KI erkennen (Auftrag vom 26.12.2026): Text auf dem Gerät lesen, Datum/Betrag/MwSt./IBAN/Rechnungsnummer prüfen, über gelernte Regeln, Adressen und Bankbuchungen zuordnen; unsichere Felder markieren, nichts raten. KI nur noch auf Knopfdruck, ganz abschaltbar.
 - [ ] 14b. E-Rechnungen (ZUGFeRD, XRechnung) direkt aus der Datei lesen
-- [ ] 14c. Lokale KI als weiterer Anbieter (Wunsch vom 26.12.2026). Vor Beginn mit dem Nutzer klären: Gerät, Modell, Downloadgröße. Muss freiwillig sein; die App läuft ohne sie.
+- [ ] 14c. Lokale KI als weiterer Anbieter (Wunsch vom 26.12.2026), zuerst als Versuch mit Gemini Nano auf dem Testgerät (Poco X8 Pro). Freiwillig; die App läuft ohne sie.
+  - Vorgabe des Nutzers (27.12.2026): eigenes, leicht wieder entfernbares Modul. Umsetzung: eigenes Gradle-Modul mit eigener Abhängigkeit, Anschluss nur über `AiProvider` an einer Stelle, Schalter in den Einstellungen (Standard aus), keine Änderung am Datenbankschema. Gespeicherte Belege dürfen nicht davon abhängen.
+  - Nachweis: Die App baut und die Tests laufen auch ohne das Modul.
 
 ## Phase 4 – KI-Assistent (erst nach Phase 3 im Detail planen)
 - [ ] 15. Nur lesen und antworten
