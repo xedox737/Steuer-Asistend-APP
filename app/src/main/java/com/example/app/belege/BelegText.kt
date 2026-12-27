@@ -2,8 +2,12 @@ package com.example.app.belege
 
 import java.util.Locale
 
-/** Ein Textstück der Texterkennung mit seiner Lage auf der Seite. */
-data class BelegTextStueck(val text: String, val links: Int, val oben: Int, val rechts: Int, val unten: Int)
+/**
+ * Ein Textstück der Texterkennung mit seiner Lage auf der Seite. [neigung] ist die Steigung der Schrift
+ * (Höhe je Breite), [schrifthoehe] die Höhe quer dazu; bei schiefen Fotos ist der Rahmen selbst höher.
+ */
+data class BelegTextStueck(val text: String, val links: Int, val oben: Int, val rechts: Int, val unten: Int,
+    val neigung: Float = 0f, val schrifthoehe: Int = unten - oben)
 
 /**
  * Texterkennungen liefern Blöcke, keine Zeilen: „Gesamtbetrag“ und „245,00“ stehen dort oft weit auseinander.
@@ -12,7 +16,10 @@ data class BelegTextStueck(val text: String, val links: Int, val oben: Int, val 
 internal object BelegText {
     fun zeilen(stuecke: List<BelegTextStueck>): List<String> {
         val zeilen = mutableListOf<MutableList<BelegTextStueck>>()
-        stuecke.filter { it.text.isNotBlank() }.sortedBy { it.oben + it.unten }.forEach { stueck ->
+        val neigung = neigung(stuecke)
+        fun mitte(a: BelegTextStueck) = (a.oben + a.unten) / 2.0 - neigung * (a.links + a.rechts) / 2.0
+        fun abstand(a: BelegTextStueck, b: BelegTextStueck) = kotlin.math.abs(mitte(a) - mitte(b))
+        stuecke.filter { it.text.isNotBlank() }.sortedBy(::mitte).forEach { stueck ->
             val passend = zeilen.takeLast(6).filter { zeile ->
                 zeile.none { stueck.links < it.rechts && it.links < stueck.rechts } &&
                     abstand(naechstes(zeile, stueck), stueck) <= 0.5 * minOf(hoehe(naechstes(zeile, stueck)), hoehe(stueck))
@@ -25,8 +32,15 @@ internal object BelegText {
     /** Bei leicht schiefen Fotos zählt der Nachbar in der Zeile, nicht deren Anfang. */
     private fun naechstes(zeile: List<BelegTextStueck>, stueck: BelegTextStueck) =
         zeile.minBy { minOf(kotlin.math.abs(it.rechts - stueck.links), kotlin.math.abs(stueck.rechts - it.links)) }
-    private fun abstand(a: BelegTextStueck, b: BelegTextStueck) = kotlin.math.abs((a.oben + a.unten) - (b.oben + b.unten)) / 2.0
-    private fun hoehe(a: BelegTextStueck) = (a.unten - a.oben).coerceAtLeast(1)
+    private fun hoehe(a: BelegTextStueck) = a.schrifthoehe.coerceAtLeast(1)
+
+    /** Mittlere Neigung der Seite, lange Textstücke zählen mehr. Auf Kassenbons genügt schon 1 Grad, um eine Zeile zu verrutschen. */
+    private fun neigung(stuecke: List<BelegTextStueck>): Double {
+        val sortiert = stuecke.filter { it.text.isNotBlank() }.sortedBy { it.neigung }
+        val haelfte = sortiert.sumOf { (it.rechts - it.links).coerceAtLeast(0).toLong() } / 2.0
+        var breite = 0L
+        return sortiert.firstOrNull { breite += (it.rechts - it.links).coerceAtLeast(0); breite >= haelfte }?.neigung?.toDouble() ?: 0.0
+    }
 
     /** Kleinbuchstaben ohne Umlaute und Sonderzeichen, Wörter durch ein Leerzeichen getrennt. */
     fun norm(text: String): String = text.lowercase(Locale.GERMANY)

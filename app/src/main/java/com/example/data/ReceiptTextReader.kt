@@ -2,6 +2,8 @@ package com.example.data
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.os.ParcelFileDescriptor
@@ -10,6 +12,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /** Eine Belegdatei zum Lesen. [bilder] sind die gezeigten Seiten, bei Fotos mit dem Zuschnitt des Nutzers. */
 internal class ReceiptTextSource(val file: File?, val isPdf: Boolean, val bilder: List<Bitmap>)
@@ -44,8 +48,18 @@ internal class ReceiptTextReader {
 
     private suspend fun recognize(bitmap: Bitmap, rotation: Int): List<BelegTextStueck> =
         recognizer.process(InputImage.fromBitmap(bitmap, rotation)).await().textBlocks.flatMap { it.lines }.mapNotNull { line ->
-            line.boundingBox?.let { BelegTextStueck(line.text, it.left, it.top, it.right, it.bottom) }
+            line.boundingBox?.let { box -> stueck(line.text, box, line.cornerPoints) }
         }
+
+    /** Die Eckpunkte (oben links, dann im Uhrzeigersinn) folgen der Schrift, der Rahmen nicht. */
+    private fun stueck(text: String, box: Rect, ecken: Array<Point>?): BelegTextStueck {
+        val gerade = BelegTextStueck(text, box.left, box.top, box.right, box.bottom)
+        if (ecken == null || ecken.size != 4) return gerade
+        val breite = ecken[1].x - ecken[0].x
+        val neigung = if (breite > 0) (ecken[1].y - ecken[0].y).toFloat() / breite else return gerade
+        if (abs(neigung) > MAX_SLOPE) return gerade
+        return gerade.copy(neigung = neigung, schrifthoehe = hypot((ecken[3].x - ecken[0].x).toFloat(), (ecken[3].y - ecken[0].y).toFloat()).toInt())
+    }
 
     /** Handyfotos liegen oft quer in der Datei und tragen nur einen Drehhinweis. */
     private fun rotation(file: File?): Int = runCatching {
@@ -60,5 +74,7 @@ internal class ReceiptTextReader {
     private companion object {
         const val MAX_PAGES = 5
         const val LONG_SIDE = 2400f
+        /** Etwa 20 Grad; steiler steht nur Text, der nicht zur Seite gehört. */
+        const val MAX_SLOPE = 0.36f
     }
 }

@@ -9,8 +9,9 @@ import java.time.LocalDate
 internal data class Gelesen<T>(val wert: T?, val pruefen: String?)
 
 internal data class BelegAngaben(
+    /** In Cent; negativ, wenn der Händler Geld zurückgibt. */
     val betrag: Gelesen<Long>,
-    /** Alle Endbeträge, die in Frage kommen, in Cent. */
+    /** Alle Endbeträge, die in Frage kommen, in Cent. Bei einer Rückgabe leer, sie wird nicht mit einer Ausgabe verbunden. */
     val betragsKandidaten: List<Long>,
     val datum: Gelesen<LocalDate>,
     val uhrzeit: String?,
@@ -23,7 +24,8 @@ internal data class BelegAngaben(
 /** Liest Angaben aus den Textzeilen eines Belegs. Reine Regeln: Ohne klaren Hinweis im Text bleibt ein Wert leer. */
 internal object BelegAngabenLesen {
     fun lesen(zeilen: List<String>, heute: LocalDate): BelegAngaben {
-        val (betrag, kandidaten) = betrag(zeilen)
+        val rueckgabe = rueckgabe(zeilen)
+        val (betrag, kandidaten) = if (rueckgabe != null) rueckgabe to emptyList() else betrag(zeilen)
         val (datum, uhrzeit) = datum(zeilen, heute)
         return BelegAngaben(betrag, kandidaten, datum, uhrzeit, rechnungsnummer(zeilen), ibans(zeilen), zahlungsart(zeilen), neuerAussteller(zeilen))
     }
@@ -32,7 +34,7 @@ internal object BelegAngabenLesen {
 
     private class Wert(val cent: Long, val label: String)
 
-    // Prozentsätze, Datumsteile und Rufnummern sind keine Beträge; negative Beträge sind nie der Rechnungsbetrag.
+    // Prozentsätze, Datumsteile und Rufnummern sind keine Beträge; negative Beträge zählen nur bei einer Rückgabe.
     private val geld = Regex("""(?<![\d.,/\-])(\d{1,3}(?:[.,']\d{3})+|\d{1,6})(?:,\s?|\.)(\d{2})(?!\d|[.,/\-]\d|\s?(?:%|[uU]hr\b))""")
     private val waehrung = Regex("(?i)€|\\beuro?\\b")
     private val fremdwaehrung = Regex("(?i)\\b(usd|chf|gbp)\\b|[$£]")
@@ -99,6 +101,30 @@ internal object BelegAngabenLesen {
         return Gelesen(wert, grund) to (beste.ifEmpty { rechnetAuf })
     }
 
+    // Rückgabe und Storno
+
+    private val rueckgabeTitel = Regex("""^(waren)?(ruecknahme|rueckgabe|retoure|retouren|storno)(beleg|bon|quittung|rechnung)?( (nr|nummer|zu|vom|fuer)\b.*)?$""")
+    private val rueckgabeHinweis = Regex("""ruecknahme|rueckgabe|retoure|storno|gutschrift|erstattung|rueckzahlung""")
+    // „61,57-“ schreiben manche Kassen und Buchhaltungen statt „-61,57“. „AB-61,57“ und „12-61,57“ sind keine Minusbeträge.
+    private val minus = Regex("""(?<![\p{L}\d])[-–−—](?=\d)|(?<=\d[.,]\d\d)[-–−—](?![\d\-–—])""")
+    private val minusbetrag = Regex("""(?<![\p{L}\d])[-–−—]\d[\d.,']*|\d[\d.,']*[.,]\d\d[-–−—](?![\d\-–—])""")
+
+    /**
+     * Endbetrag eines Belegs, bei dem Geld zurückkommt, sonst null. Der Titel genügt; ohne Titel muss der Endbetrag
+     * selbst negativ sein und ein Wort wie „Gutschrift“ dazu passen. Ein abgezogener Rabatt ist keine Rückgabe.
+     */
+    private fun rueckgabe(zeilen: List<String>): Gelesen<Long>? {
+        val titel = zeilen.any { rueckgabeTitel.matches(norm(it)) }
+        val ohneMinus = zeilen.map { minus.replace(it, " ") }
+        val negativ = zeilen.filter { minus.containsMatchIn(it) }.map { minus.replace(it, " ") }
+        if (!titel && (negativ.isEmpty() || zeilen.none { rueckgabeHinweis.containsMatchIn(norm(it)) } ||
+                betrag(zeilen.map { minusbetrag.replace(it, " ") }).first.wert != null)) return null
+        val (gelesen, _) = betrag(if (titel) ohneMinus else negativ)
+        val cent = gelesen.wert ?: return if (titel) Gelesen(null, "Rückgabe: Betrag nicht sicher erkannt") else null
+        val sicher = gelesen.pruefen == null || gelesen.pruefen.startsWith("Gutschrift")
+        return Gelesen(-cent, if (sicher) "Rückgabe: Betrag wird von den Ausgaben abgezogen" else "Rückgabe: ${gelesen.pruefen}")
+    }
+
     private fun steuersatz(netto: Long, steuer: Long) = listOf(19, 7).any { kotlin.math.abs(steuer * 100 - netto * it) <= 200 && steuer > 2 }
 
     // Datum
@@ -106,6 +132,7 @@ internal object BelegAngabenLesen {
     private val monate = listOf("januar", "februar", "maerz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember")
     private val datumsform = Regex("""(?<![\d.,])(?:(\d{1,2})[./\-]\s?(\d{1,2})[./\-]\s?(\d{4}|\d{2})|(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.?\s([A-Za-zÄÖÜäöü]{3,9})\.?\s(\d{4}))(?!\d)""")
     private val uhr = Regex("""(?<![\d:.,])([01]?\d|2[0-3]):([0-5]\d)(?!\d)""")
+    private val uhrzeitZeile = Regex("""(?i)^\s*(uhr)?zeit\b""")
     private val belegdatum = Regex("""\b(rechnungsdatum|belegdatum|ausstellungsdatum|datum|rechnung (?:\S+ ){0,3}vom|bescheiddatum|bescheid vom|kaufdatum)\b""")
     private val anderesDatum = Regex("""leistung|liefer|faellig|zahlbar|geburt|geb am|zeitraum|auftrag|bestell|angebot|vertrag|kunden|termin|gueltig|valuta|druck|\b(bis|von|ab|zum)\b""")
 
@@ -147,7 +174,9 @@ internal object BelegAngabenLesen {
             verschiedene.size > 1 -> "Mehrere Datumsangaben gefunden"
             else -> "Datum bitte prüfen"
         }
-        return Gelesen(wahl?.datum, grund) to funde.firstOrNull { it.datum == wahl?.datum && it.uhrzeit != null }?.uhrzeit
+        val uhrzeit = funde.firstOrNull { it.datum == wahl?.datum && it.uhrzeit != null }?.uhrzeit
+            ?: zeilen.firstOrNull { uhrzeitZeile.containsMatchIn(it) }?.let(uhr::find)?.let { "${it.groupValues[1].padStart(2, '0')}:${it.groupValues[2]}" }
+        return Gelesen(wahl?.datum, grund) to uhrzeit.takeIf { wahl != null }
     }
 
     /** „Kundennummer 4711 Rechnungsdatum“ meint das Rechnungsdatum, „Lieferdatum“ nicht. */
@@ -188,19 +217,33 @@ internal object BelegAngabenLesen {
     /** Nur bei genau einer genannten Zahlungsart; „wir nehmen Visa, Girocard und PayPal“ sagt nichts aus. */
     private fun zahlungsart(zeilen: List<String>): String? {
         val text = zeilen.map(::norm)
-        return zahlungsarten.filter { (_, form) -> text.any(form::containsMatchIn) }.singleOrNull()?.first
+        val genannt = zahlungsarten.filter { (_, form) -> text.any(form::containsMatchIn) }.map { it.first }
+        // Das Kartengerät druckt „SEPA Lastschrift“ zur Kartenzahlung dazu.
+        if (genannt.toSet() == setOf("Lastschrift", "Girocard/EC") && text.any { enthaelt(it, "terminal id") }) return "Girocard/EC"
+        return genannt.singleOrNull()
     }
 
     // Aussteller, den die App noch nicht kennt
 
-    private val rechtsform = Regex("""(?i)\b(gmbh|ag|kg|ohg|ug|gbr|e\.\s?k\.|se)\b""")
+    private val rechtsform = Regex("""(?i)\b(gmbh|mbh|ag|kg|ohg|ug|gbr|e\.\s?k\.|se)\b""")
     private val keinName = Regex("""rechnung|quittung|beleg|bon\b|datum|seite|kunde|herzlich|willkommen|telefon|\btel\b|\bfax\b|\bwww\b|strasse|\bstr\b|\bherrn?\b|\bfrau\b|\bfirma\b|bescheid|kopie|original""")
+
+    /** Der Firmenname läuft in der nächsten Zeile weiter: „Muster Gesellschaft für“ / „Bau- und Gartenbedarf mbH“. */
+    private val nameGehtWeiter = Regex("""(?i)\b(gesellschaft|für|fuer|und|der|des)$|[&\-+]$""")
 
     private fun neuerAussteller(zeilen: List<String>): String? {
         val kopf = zeilen.take(12)
-        kopf.firstOrNull { rechtsform.containsMatchIn(it) }?.let { zeile ->
+        val index = kopf.indexOfFirst { rechtsform.containsMatchIn(it) }
+        if (index >= 0) {
             // Absenderzeile: „Muster GmbH · Musterweg 1 · 12345 Musterstadt“
-            return zeile.split(Regex("""\s*[·•|,;]\s*|\s+[\-–]\s+""")).first { rechtsform.containsMatchIn(it) }.trim().take(80)
+            val zeile = kopf[index].split(Regex("""\s*[·•|,;]\s*|\s+[\-–]\s+""")).first { rechtsform.containsMatchIn(it) }.trim()
+            val anfang = kopf.getOrNull(index - 1)?.trim()?.takeIf { nameGehtWeiter.containsMatchIn(it) && it.none(Char::isDigit) } ?: return zeile.take(80)
+            val name = "$anfang $zeile"
+            // Lange Firmennamen: Kunden und Kontoauszüge nennen nur die Marke, die auch im Logo oder in der Internetadresse steht.
+            val marke = name.substringBefore(' ')
+            val logo = kopf.take(index - 1).any { norm(it) == norm(marke) }
+            val internet = zeilen.any { Regex("""(?i)\bwww\.${Regex.escape(marke)}\.[a-z]{2,}""").containsMatchIn(it) }
+            return if (marke.length >= 3 && (logo || internet)) marke else name.take(80)
         }
         return kopf.take(4).firstOrNull { zeile ->
             val text = norm(zeile)

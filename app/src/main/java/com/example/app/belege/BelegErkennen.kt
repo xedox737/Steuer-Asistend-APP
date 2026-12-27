@@ -57,7 +57,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         val betrag = buchung?.second ?: angaben.betrag.wert
         // Eine Buchung bestätigt den Betrag nur, wenn auch IBAN oder Rechnungsnummer stimmen.
         if (buchung?.first?.eindeutig != true) angaben.betrag.pruefen?.let { pruefen[BelegAngabe.BETRAG] = it }
-        if (ausBuchung != null && betrag != null && betrag != cent(ausBuchung.absoluteAmount)) pruefen[BelegAngabe.BETRAG] = "Weicht von der Bankbuchung ab"
+        if (ausBuchung != null && betrag != null && kotlin.math.abs(betrag) != cent(ausBuchung.absoluteAmount)) pruefen[BelegAngabe.BETRAG] = "Weicht von der Bankbuchung ab"
         angaben.datum.pruefen?.let { pruefen[BelegAngabe.DATUM] = it }
 
         val kategorie = kategorie(this, aussteller.wert.orEmpty())
@@ -74,7 +74,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
             aussteller = aussteller.wert.orEmpty(), datum = datum, uhrzeit = angaben.uhrzeit.orEmpty(), betragCent = betrag,
             hauptkategorie = kategorie.wert?.hauptkategorie.orEmpty(), unterkategorie = kategorie.wert?.unterkategorie.orEmpty(),
             kontoNr = kategorie.wert?.kontoNr.orEmpty(),
-            beschreibung = angaben.rechnungsnummer?.let { "Rechnung $it" }.orEmpty(), zahlungsart = angaben.zahlungsart.orEmpty(),
+            beschreibung = angaben.rechnungsnummer?.let { if ((betrag ?: 0) < 0) "Gutschrift $it" else "Rechnung $it" }.orEmpty(), zahlungsart = angaben.zahlungsart.orEmpty(),
             propertyId = objekt.wert?.propertyId.orEmpty(), unitId = einheit?.first?.unitId.orEmpty(), unitName = einheit?.first?.name.orEmpty(),
             bankbuchung = buchung?.first?.takeIf { ausBuchung == null },
             schonErfasst = betrag != null && datum.isNotEmpty() && belege.any {

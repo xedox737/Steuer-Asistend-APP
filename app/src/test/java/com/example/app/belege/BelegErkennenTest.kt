@@ -146,6 +146,70 @@ class BelegErkennenTest {
         BelegTextStueck("Rechnungsbetrag", 10, 100, 200, 120), BelegTextStueck("Rechnung", 10, 10, 120, 30),
         BelegTextStueck("245,00 €", 400, 108, 500, 128), BelegTextStueck("18.11.2026", 400, 17, 500, 37))))
 
+    private val rueckgabe = """
+        Baufux Gesellschaft für
+        Bau- und Gartenbedarf mbH & Co.KG
+        Nord
+        999 PROBEDORF
+        Am Muster 1
+        12345 Probedorf
+        *** WARENRÜCKNAHMEBELEG ***
+        Zu Beleg 1111 001 02.10.26
+        EUR
+        Art/EAN 0000000000017
+        KABEL 3G2,5 PROBE -20,00 C
+        KABEL 5G2,5 PROBE -39,50 C
+        SUMME [0] EUR -59,50
+        EC-Cash EUR -59,50
+        Datum: 10.10.2026
+        Uhrzeit: 18:23:30
+        Beleg-Nr. 7001
+        Trace-Nr. 000123
+        Gutschrift
+        SEPA Lastschrift
+        Karte 1 gültig bis 12/29
+        Terminal-ID 00000001
+        Gutschrift EUR 59,50
+        NETTO MWST BRUTTO
+        C 19% -50,00€ -9,50€ -59,50€
+        www.baufux.example/kaufbestimmungen
+        Rechnungsdatum = Lieferdatum
+    """
+
+    @Test fun returnedGoodsAreReadAsANegativeAmount() {
+        // Eine gleich hohe Ausgabe auf dem Konto gehört nicht zur Rückgabe.
+        with(lies(rueckgabe, buchungen = listOf(buchung("t1", -59.5, "BAUFUX", datum = "2026-10-12")))) {
+            assertEquals(-5_950L, betragCent); assertEquals("Rückgabe: Betrag wird von den Ausgaben abgezogen", pruefen[BelegAngabe.BETRAG])
+            assertEquals("Baufux", aussteller); assertEquals("2026-10-10" to "18:23", datum to uhrzeit)
+            assertEquals("Gutschrift 7001", beschreibung); assertEquals("Girocard/EC", zahlungsart); assertNull(bankbuchung)
+        }
+        // Übersieht die Texterkennung das Minus, bleibt es wegen des Titels eine Rückgabe.
+        assertEquals(-5_950L, lies(rueckgabe.replace("-59,50", "59,50")).betragCent)
+        assertEquals(-1_190L, lies("Probe GmbH\nGutschrift Nr. G-17\nGesamtbetrag 11,90-").betragCent)
+        assertEquals(-1_190L, lies("Probe GmbH\nErstattung\nGesamtbetrag –11,90 €").betragCent)
+    }
+
+    @Test fun discountsAndReturnPolicyAreNoReturn() {
+        assertEquals(9_000L, lies("Probe GmbH\nWare 100,00\nRabatt -10,00\nSumme 90,00\nRückgabe nur mit Kassenbon").betragCent)
+        assertEquals(9_000L, lies("Probe GmbH\nGutschrift Vormonat -10,00\nRechnungsbetrag 90,00").betragCent)
+        assertEquals(9_000L, lies("Probe GmbH\nRechnungsbetrag - 90,00 EUR").betragCent)
+        assertNull(lies("Probe GmbH\nSumme -10,00").betragCent)
+    }
+
+    @Test fun longCompanyNamesOverTwoLinesAreJoined() = assertEquals("Probe Gesellschaft für Haustechnik mbH",
+        lies("Probe Gesellschaft für\nHaustechnik mbH\nWeg 1").aussteller)
+
+    /** Lage wie auf einem leicht gedrehten Kassenbon: Der Wert steht rechts, seine Mitte aber näher an der Zeile darunter oder darüber. */
+    @Test fun rotatedTillReceiptKeepsValuesInTheirLine() = listOf(-0.04f, 0f, 0.04f).forEach { neigung ->
+        fun stueck(text: String, links: Int, rechts: Int, mitte: Int): BelegTextStueck {
+            val y = mitte + neigung * (links + rechts) / 2; val halb = 9 + kotlin.math.abs(neigung) * (rechts - links) / 2
+            return BelegTextStueck(text, links, (y - halb).toInt(), rechts, (y + halb).toInt(), neigung, 18)
+        }
+        val paare = listOf("Datum:" to "10.10.2026", "Uhrzeit:" to "18:23:30", "Beleg-Nr." to "7001", "Trace-Nr." to "000123", "Gutschrift" to "")
+        val stuecke = paare.flatMapIndexed { i, (name, wert) -> listOf(stueck(name, 500, 600, 800 + i * 21), stueck(wert, 830, 940, 800 + i * 21)) }
+        assertEquals("$neigung", paare.map { "${it.first} ${it.second}".trim() }, BelegText.zeilen(stuecke))
+    }
+
     @Test fun checksumsAndCategoriesAreValid() {
         assertTrue(BelegAngabenLesen.ibanStimmt(iban)); assertFalse(BelegAngabenLesen.ibanStimmt(iban.replaceFirst("370", "376")))
         BelegErkennen.stichworte.forEach { (_, kategorie) -> assertTrue("$kategorie", kategorie.second in ReceiptCategories.subCategoriesMap.getValue(kategorie.first)) }
