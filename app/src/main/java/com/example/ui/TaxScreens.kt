@@ -32,6 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
+import com.example.app.steuer.Bankmieten
+import com.example.app.steuer.Mietzahlung
+import com.example.app.steuer.Mieteinnahmen
+import com.example.data.BankSplitPaymentType
 import com.example.data.PropertyMetadata
 import com.example.data.Receipt
 import com.example.util.DateFormatUtils
@@ -60,7 +64,8 @@ private class TaxYear(
 
 private class TaxApproval(val current: Boolean, val wasSet: Boolean, val at: String, val approve: () -> Unit, val revoke: () -> Unit)
 
-private class TaxDetail(val title: String, val amount: Double?, val note: String, val warning: Boolean, val receipts: List<Receipt>)
+private class TaxDetail(val title: String, val amount: Double?, val note: String, val warning: Boolean, val receipts: List<Receipt>,
+    val payments: List<Mietzahlung> = emptyList())
 
 @Composable
 private fun rememberTaxYear(viewModel: ReceiptViewModel): TaxYear {
@@ -70,15 +75,24 @@ private fun rememberTaxYear(viewModel: ReceiptViewModel): TaxYear {
     val units by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val metadata = propertyState ?: PropertyMetadata()
-    val latestYear = remember(receipts) { receipts.mapNotNull { it.yearOrNull() }.maxOrNull() ?: LocalDate.now().year }
+    val assignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
+    val links by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
+    val transactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
+    val bank = remember(assignments, links, transactions) { Bankmieten(assignments, links, transactions) }
+    val latestYear = remember(receipts, metadata.propertyId, bank) {
+        (receipts.mapNotNull { it.yearOrNull() } + Mieteinnahmen.ermitteln(metadata.propertyId, receipts, bank).zahlungen.map { it.steuerjahr })
+            .maxOrNull() ?: LocalDate.now().year
+    }
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val year = chosen ?: latestYear
     var approvalVersion by remember { mutableIntStateOf(0) }
 
-    val summary = remember(context, year, receipts, metadata, loans) { buildAnnualTaxSummary(context, year, receipts, metadata, loans) }
-    val previous = remember(context, year, receipts, metadata, loans) { buildAnnualTaxSummary(context, year - 1, receipts, metadata, loans) }
-    val unitSummaries = remember(year, receipts, units, metadata.propertyId) { buildUnitAnnualSummaries(year, receipts, units, metadata.propertyId) }
-    val rentRows = remember(context, year, receipts, units, metadata.propertyId) { buildAnnualRentRows(context, year, receipts, units, metadata.propertyId) }
+    val summary = remember(context, year, receipts, metadata, loans, bank) { buildAnnualTaxSummary(context, year, receipts, metadata, loans, bank) }
+    val previous = remember(context, year, receipts, metadata, loans, bank) { buildAnnualTaxSummary(context, year - 1, receipts, metadata, loans, bank) }
+    val unitSummaries = remember(year, receipts, units, metadata.propertyId, bank) { buildUnitAnnualSummaries(year, receipts, units, metadata.propertyId, bank) }
+    val rentRows = remember(context, year, receipts, units, metadata.propertyId, bank) {
+        buildAnnualRentRows(context, year, receipts, units, metadata.propertyId, bank)
+    }
     val checks = remember(summary, rentRows, metadata, receipts) { buildAnnualClosingChecks(summary, rentRows, metadata, receipts) }
 
     val fingerprint = remember(summary, checks, rentRows, receipts, metadata, loans) {
@@ -260,12 +274,12 @@ private fun TaxAssistantPage(tax: TaxYear, onBack: () -> Unit, onPreview: () -> 
         }
         if (tax.unitSummaries.isNotEmpty()) item(key = "units") {
             Ui2Section("Wohneinheiten") {
-                Text("Nur direkt zugeordnete Belege. AfA und allgemeine Kosten bleiben beim Gesamtobjekt.",
+                Text("Nur direkt zugeordnete Belege und Mietzahlungen. AfA und allgemeine Kosten bleiben beim Gesamtobjekt.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 tax.unitSummaries.forEach { unit ->
                     val facts = "Einnahmen ${unitMoney(unit.income)} · Ausgaben ${unitMoney(unit.expenses)}"
                     TaxAmountRow(unit.label, facts, unitMoney(unit.result), unit.result < 0) {
-                        onDetail(TaxDetail(unit.label, unit.result, facts, unit.result < 0, unit.receipts))
+                        onDetail(TaxDetail(unit.label, unit.result, facts, unit.result < 0, unit.receipts, unit.payments))
                     }
                 }
             }
@@ -300,7 +314,7 @@ private fun TaxBucketCard(title: String, buckets: List<TaxBucket>, empty: String
     if (buckets.isEmpty()) Text(empty, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     buckets.forEach { bucket ->
         TaxAmountRow(bucket.title, bucket.note.takeIf { bucket.warning }.orEmpty(), unitMoney(bucket.amount), bucket.warning) {
-            onDetail(TaxDetail(bucket.title, bucket.amount, bucket.note, bucket.warning, bucket.receipts))
+            onDetail(TaxDetail(bucket.title, bucket.amount, bucket.note, bucket.warning, bucket.receipts, bucket.payments))
         }
     }
 }
@@ -324,7 +338,7 @@ private fun TaxAmountRow(label: String, note: String, amount: String, warning: B
 private fun TaxRentCard(tax: TaxYear, onDetail: (TaxDetail) -> Unit) = Ui2Section("Jahres-Mietprüfung ${tax.year}", Modifier.testTag("annual_rent_check")) {
     val missing = tax.rentRows.sumOf { it.missing }
     Ui2FactRow("Soll laut Mietverlauf", unitMoney(tax.rentRows.sumOf { it.expected }))
-    Ui2FactRow("Ist laut Belegen", unitMoney(tax.rentRows.sumOf { it.actual }))
+    Ui2FactRow("Ist laut Belegen und Bank", unitMoney(tax.rentRows.sumOf { it.actual }))
     Ui2FactRow("Offener Unterschied", unitMoney(missing))
     tax.rentRows.filter { abs(it.difference) > 0.01 || it.missingMonths.isNotEmpty() }.forEach { row ->
         val months = row.missingMonths.joinToString(", ") { it.toString().padStart(2, '0') }
@@ -332,7 +346,7 @@ private fun TaxRentCard(tax: TaxYear, onDetail: (TaxDetail) -> Unit) = Ui2Sectio
         TaxAmountRow(row.unit.label, facts + if (months.isEmpty()) "" else "\nUnterdeckung in: $months",
             (if (row.difference > 0) "+" else "") + unitMoney(row.difference), row.missing > 0.01 || months.isNotEmpty()) {
             onDetail(TaxDetail("Mietprüfung ${row.unit.label}", row.actual, facts + if (months.isEmpty()) "" else " · Auffällige Monate: $months",
-                row.missing > 0.01, row.receipts))
+                row.missing > 0.01, row.receipts, row.payments))
         }
     }
     Text("Mieterwechsel zählen zeitanteilig. In die Anlage V gehen nur tatsächlich erfasste Zahlungen ein.",
@@ -415,8 +429,14 @@ private fun TaxDetailDialog(detail: TaxDetail, onReceipt: (Receipt) -> Unit, onD
             if (detail.amount != null) item { Text("Summe: ${unitMoney(detail.amount)}", style = MaterialTheme.typography.titleMedium) }
             if (detail.note.isNotBlank()) item { Text(detail.note, style = MaterialTheme.typography.bodyMedium,
                 color = if (detail.warning) Ui2Tone.Danger.colors.content else MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (detail.receipts.isEmpty()) item { Text("Kein einzelner Beleg hinterlegt. Der Wert stammt aus Stammdaten oder einer Berechnung.",
+            if (detail.receipts.isEmpty() && detail.payments.isEmpty()) item { Text("Kein einzelner Beleg hinterlegt. Der Wert stammt aus Stammdaten oder einer Berechnung.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(detail.payments, key = { it.zuordnung.assignmentId }) { payment ->
+                Ui2Card { Ui2ListRow(payment.buchung.counterparty.ifBlank { "Bankbuchung" }, Modifier.testTag("tax_payment_${payment.zuordnung.assignmentId}"),
+                    listOf(DateFormatUtils.safeFormat(payment.buchung.bookingDate), BankSplitPaymentType.label(payment.zuordnung.paymentType),
+                        "für ${payment.zuordnung.rentMonth.takeLast(2)}/${payment.zuordnung.rentMonth.take(4)}", unitMoney(payment.betrag)).joinToString(" · "),
+                    Icons.Outlined.AccountBalance, Ui2Tone.Success) }
+            }
             // Doppelte Beleg-IDs sind selbst ein Prüfpunkt: Die Datenbank-ID bleibt eindeutig.
             items(detail.receipts, key = { it.id }) { receipt ->
                 Ui2Card { Ui2ListRow(receipt.aussteller.ifBlank { receipt.getEffectiveDisplayId() }, Modifier.testTag("tax_receipt_${receipt.id}"),

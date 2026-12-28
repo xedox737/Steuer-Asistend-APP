@@ -481,6 +481,26 @@ class OfflineBackupServiceTest {
         assertEquals("", sourceDatabase.managedDocumentDao().getById(document.documentId)!!.localUri)
     }
 
+    @Test fun fahrtOhneBelegdateiVerhindertDieSicherungNichtUndBleibtLeer() = runBlocking {
+        seedPortfolio()
+        // So legt das Fahrtenbuch seinen Ausgabenbeleg ab: ohne Datei, die Drive-ID ist in der Datenbank leer.
+        val trip = ManagedDocument(documentId = "trip-document", propertyId = property.propertyId, receiptInternalId = "trip-receipt",
+            title = "Fahrt", documentDate = "2026-11-07", originalFilename = "", storedFilename = "", mimeType = "")
+        assertNull(trip.driveFileId); assertEquals("", trip.localUri)
+        sourceDatabase.receiptDao().insertReceipt(receipt.copy(id = 42, internalId = "trip-receipt", aussteller = "Fahrt", unitId = "", wohneinheit = ""))
+        sourceDatabase.managedDocumentDao().upsert(trip)
+        val stored = sourceDatabase.managedDocumentDao().getById(trip.documentId)!!
+        val bytes = backup()
+        repeat(2) {
+            targetService.inspect(ByteArrayInputStream(bytes)).use { prepared -> assertEquals(1, prepared.fileCount); targetService.restore(prepared) }
+            assertEquals(stored, targetDatabase.managedDocumentDao().getById(trip.documentId))
+            assertEquals(2, targetDatabase.managedDocumentDao().getAll().size)
+        }
+        // Eine echte Drive-ID ohne lokale Datei bleibt weiterhin ein Fehler.
+        sourceDatabase.managedDocumentDao().upsert(trip.copy(driveFileId = "drive-1"))
+        assertTrue(runCatching { backup() }.isFailure)
+    }
+
     @Test fun multipleOriginalsIncludingACommaFilenameRestoreAllReceiptAndAccountingMirrors() = runBlocking {
         val first = File(source.filesDir, "receipt-originals/page,one.pdf")
         val second = File(source.filesDir, "receipt-originals/page-two.pdf")

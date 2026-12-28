@@ -108,7 +108,7 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | ADD_RECEIPT | `AddReceiptScreen` | ReceiptCaptureScreen.kt |
 | LEDGER | `LedgerScreen`; Seite in `LedgerOverview.kt`, Aufbereitung in `LedgerPresentation.kt` | ReceiptAppUi.kt |
 | RENT_OVERVIEW | `RentIncomeWithTenantHistoryScreen`; Monat in `RentMonthScreen.kt`, Jahr in `RentIncomeFeature.kt`, Mietverlauf in `RentPlanScreen.kt` | RentTenantWrapper.kt |
-| TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt` | TaxScreens.kt |
+| TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt`, Mieten aus Belegen und Bank in `app/steuer/Mieteinnahmen.kt` | TaxScreens.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | MoreScreen.kt |
 | BANK | `BankModul` → `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |

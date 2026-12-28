@@ -3140,14 +3140,16 @@ data class AiSearchUiState(
         currentReceipts: List<Receipt> = propertyReceipts.value,
         currentMetadata: PropertyMetadata = propertyMetadata.value ?: PropertyMetadata(),
         currentLoans: List<com.example.data.Loan> = loans.value,
-        currentUnits: List<WohneinheitStatus> = _wohneinheitenStatus.value
+        currentUnits: List<WohneinheitStatus> = _wohneinheitenStatus.value,
+        currentBank: com.example.app.steuer.Bankmieten = com.example.app.steuer.Bankmieten(bankRentAssignments.value, bankReceiptLinks.value, bankTransactions.value)
     ): com.example.util.AdvisorAnnualSummary = buildAdvisorAnnualSummary(
         context = context.applicationContext,
         year = year,
         receipts = currentReceipts,
         metadata = currentMetadata,
         loans = currentLoans,
-        units = currentUnits
+        units = currentUnits,
+        bank = currentBank
     )
 
     suspend fun executeWizardExport(
@@ -3178,6 +3180,12 @@ data class AiSearchUiState(
             property.propertyId to getWohneinheitenForProperty(property)
         }
         val exportReceipts = _wizardIncludedReceipts.value
+        // Dieselben Mietzahlungen wie in der Steuerübersicht, soweit der gewählte Umfang sie einschließt.
+        val exportUnit = _wizardUnitFilter.value
+        val exportBank = if (_wizardCategoryTypeFilter.value == "AUSGABEN") com.example.app.steuer.Bankmieten.LEER
+            else com.example.app.steuer.Bankmieten(
+                database.bankRentAssignmentDao().getAll().filter { exportUnit == "ALLE" || it.unitId == exportUnit },
+                database.bankDao().getAllLinks(), database.bankDao().getAllTransactions())
         val packageResult = if (outputFormat == "EXTF_CSV") {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 com.example.util.DatevCsvOutput.create(context, records, profile, report, outputPeriod)
@@ -3199,7 +3207,8 @@ data class AiSearchUiState(
                     receipts = exportReceipts,
                     properties = allProperties,
                     loans = allLoans,
-                    unitsByProperty = unitsByProperty
+                    unitsByProperty = unitsByProperty,
+                    bank = exportBank
                 )
             }
         )

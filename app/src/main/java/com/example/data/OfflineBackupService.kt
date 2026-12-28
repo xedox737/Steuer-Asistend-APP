@@ -120,7 +120,7 @@ internal class OfflineBackupService(private val context: Context, private val da
             for (c in 0 until columns.length()) if (columns.getString(c) in pathColumns) {
                 for (r in 0 until rows.length()) {
                     val row = rows.getJSONArray(r)
-                    val raw = row.optString(c, "")
+                    val raw = row.cell(c)
                     val direct = aliases[raw]
                     if (direct != null) row.put(c, direct)
                     else if (raw.isNotBlank() && columns.getString(c) != "localUri" &&
@@ -155,13 +155,13 @@ internal class OfflineBackupService(private val context: Context, private val da
             val documentColumns = documents.getJSONArray("columns")
             fun column(name: String) = (0 until documentColumns.length()).single { documentColumns.getString(it) == name }
             val documentRows = documents.getJSONArray("rows")
-            fun metadataOnly(row: JSONArray) = row.optString(column("receiptInternalId"), "").isNotBlank() &&
-                row.optString(column("sha256"), "").isBlank() && row.optLong(column("fileSizeBytes"), 0) == 0L &&
-                row.optString(column("driveFileId"), "").isBlank()
+            fun metadataOnly(row: JSONArray) = row.cell(column("receiptInternalId")).isNotBlank() &&
+                row.cell(column("sha256")).isBlank() && row.optLong(column("fileSizeBytes"), 0) == 0L &&
+                row.cell(column("driveFileId")).isBlank()
             for (index in 0 until documentRows.length()) {
                 val row = documentRows.getJSONArray(index)
-                if (row.optString(column("localUri"), "").isBlank() && !metadataOnly(row)) {
-                    val id = row.optString(column("documentId"), "")
+                if (row.cell(column("localUri")).isBlank() && !metadataOnly(row)) {
+                    val id = row.cell(column("documentId"))
                     requireBackup(id.isNotBlank()) { "Ein Dokumentoriginal besitzt keine stabile Dokument-ID." }
                     // Archive-only key: a verified local candidate can supply the bytes without repairing the live row.
                     row.put(column("localUri"), "offline-original:${StableDocumentIdentity.sha256(id.toByteArray(Charsets.UTF_8))}")
@@ -175,7 +175,7 @@ internal class OfflineBackupService(private val context: Context, private val da
                 val table = tables.getJSONObject(name); val columns = table.getJSONArray("columns"); val rows = table.getJSONArray("rows")
                 for (c in 0 until columns.length()) if (columns.getString(c) in pathColumns) {
                     for (r in 0 until rows.length()) {
-                        val raw = rows.getJSONArray(r).optString(c, "")
+                        val raw = rows.getJSONArray(r).cell(c)
                         if (raw.isNotBlank()) {
                             val originals = if (columns.getString(c) == "localUri" || (name == "property_metadata" && columns.getString(c) == "bildPfad")) listOf(raw) else ReceiptOriginalChain.paths(raw)
                             originals.forEach { path ->
@@ -212,11 +212,11 @@ internal class OfflineBackupService(private val context: Context, private val da
             }
             for (index in 0 until documentRows.length()) {
                 val row = documentRows.getJSONArray(index)
-                val path = row.optString(column("localUri"), "")
+                val path = row.cell(column("localUri"))
                 requireBackup(path.isNotBlank() || metadataOnly(row)) {
                     "Ein Dokumentoriginal fehlt lokal. Bitte zuerst die Originale herunterladen."
                 }
-                val expected = row.optString(column("sha256"), "")
+                val expected = row.cell(column("sha256"))
                 requireBackup(path.isBlank() || expected.isBlank() || originalsByPath[path] == expected) {
                     "Ein Original stimmt nicht mit seiner gespeicherten Prüfsumme überein. Bitte zuerst die Datei prüfen."
                 }
@@ -293,6 +293,8 @@ internal class OfflineBackupService(private val context: Context, private val da
         } catch (error: Exception) { directory.deleteRecursively(); throw error }
     }
 
+    /** optString liefert für ein leeres Datenbankfeld den Text „null“ und machte fehlende Angaben zu vorhandenen. */
+    private fun JSONArray.cell(index: Int): String = text(opt(index))
     private fun text(value: Any?): String = if (value == null || value === JSONObject.NULL) "" else value.toString()
     private fun dataSize(files: JSONArray): Long = (0 until files.length()).sumOf { files.getJSONObject(it).getLong("size") }
     private fun tableRows(root: JSONObject, name: String): List<Map<String, Any>> {
@@ -407,7 +409,7 @@ internal class OfflineBackupService(private val context: Context, private val da
             tables.keys().forEach { name ->
                 val table = tables.getJSONObject(name); val columns = table.getJSONArray("columns"); val rows = table.getJSONArray("rows")
                 for (c in 0 until columns.length()) if (columns.getString(c) in pathColumns) for (r in 0 until rows.length()) {
-                    val row = rows.getJSONArray(r); val raw = row.optString(c, "")
+                    val row = rows.getJSONArray(r); val raw = row.cell(c)
                     if (raw.isNotBlank()) row.put(c, mapping[raw] ?: ReceiptOriginalChain.encodePaths(ReceiptOriginalChain.paths(raw).map { path -> requireBackupValue(mapping[path]) { "Eine Dateireferenz fehlt im Sicherungspaket." } }))
                 }
             }
