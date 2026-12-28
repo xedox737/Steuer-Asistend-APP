@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
 private const val GENERAL_UNIT = "Gesamtobjekt / Allgemein"
 private const val DEFAULT_CATEGORY = "Renovierungs- / Reparaturkosten & Investitionen"
 private val previewBackground = Color(0xFF1E293B)
-private val receiptMimeTypes = arrayOf("image/*", "application/pdf")
+private val receiptMimeTypes = arrayOf("image/*", "application/pdf", "application/xml", "text/xml")
 
 /**
  * Noch nicht gespeicherte Eingaben der Belegerfassung. Sie überstehen eine Drehung des
@@ -100,6 +100,8 @@ internal class ReceiptCaptureDraft : ViewModel() {
     var hints by mutableStateOf<Map<BelegAngabe, String>>(emptyMap())
     var readOnDevice by mutableStateOf(false)
         private set
+    var fromEInvoice by mutableStateOf(false)
+        private set
     var possibleDuplicate by mutableStateOf(false)
         private set
     var bankMatch by mutableStateOf<BelegBankbuchung?>(null)
@@ -119,7 +121,7 @@ internal class ReceiptCaptureDraft : ViewModel() {
         clearSuggestion()
     }
 
-    private fun clearSuggestion() { hints = emptyMap(); readOnDevice = false; possibleDuplicate = false; bankMatch = null; linkBankMatch = false }
+    private fun clearSuggestion() { hints = emptyMap(); readOnDevice = false; fromEInvoice = false; possibleDuplicate = false; bankMatch = null; linkBankMatch = false }
     fun checked(field: BelegAngabe) { hints = hints - field }
 
     /** Übernimmt nur Erkanntes; bereits eingetragene Werte bleiben sonst stehen. */
@@ -141,7 +143,9 @@ internal class ReceiptCaptureDraft : ViewModel() {
         }
         if (suggestion.unitId.isNotBlank()) { unitId = suggestion.unitId; unitName = suggestion.unitName }
         tenant = suggestion.mieter.or(tenant)
+        if (suggestion.positionen.isNotEmpty()) items = suggestion.positionen
         readOnDevice = true
+        fromEInvoice = suggestion.eRechnung
         possibleDuplicate = suggestion.schonErfasst
         bankMatch = suggestion.bankbuchung
         linkBankMatch = suggestion.bankbuchung?.eindeutig == true
@@ -393,10 +397,11 @@ private fun CaptureNote(text: String) {
 @Composable
 private fun CaptureResult(draft: ReceiptCaptureDraft) {
     val open = draft.hints.size
+    val was = if (draft.fromEInvoice) "E-Rechnung" else "Beleg"
     Ui2Notice(when (open) {
-        0 -> "Beleg gelesen. Bitte kurz mit dem Original vergleichen."
-        1 -> "Beleg gelesen. Eine Angabe bitte prüfen."
-        else -> "Beleg gelesen. $open Angaben bitte prüfen."
+        0 -> "$was gelesen. Bitte kurz mit dem Original vergleichen."
+        1 -> "$was gelesen. Eine Angabe bitte prüfen."
+        else -> "$was gelesen. $open Angaben bitte prüfen."
     }, if (open == 0) Ui2Tone.Success else Ui2Tone.Warning, if (open == 0) Icons.Default.Check else Icons.Outlined.Info, "receipt_read_result")
     if (draft.possibleDuplicate) Ui2Notice("Ein Beleg mit gleichem Aussteller, Datum und Betrag ist schon vorhanden.", Ui2Tone.Warning,
         Icons.Outlined.Info, "receipt_read_duplicate")

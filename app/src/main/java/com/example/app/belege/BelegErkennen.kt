@@ -29,7 +29,9 @@ data class BelegVorschlag(
     /** Nur wenn der Name selbst auf dem Beleg steht. */
     val mieter: String = "",
     val bankbuchung: BelegBankbuchung? = null, val schonErfasst: Boolean = false,
-    val pruefen: Map<BelegAngabe, String> = emptyMap()
+    val pruefen: Map<BelegAngabe, String> = emptyMap(),
+    /** Nur aus E-Rechnungen; die Texterkennung liest keine Positionen. */
+    val positionen: List<com.example.data.ReceiptItem> = emptyList(), val eRechnung: Boolean = false
 )
 
 /**
@@ -43,13 +45,15 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         val zeilen: List<String>, val heute: LocalDate, val regeln: List<BelegRegel>, val belege: List<Receipt>,
         val objekte: List<BelegObjekt>, val buchungen: List<BankTransaction>, val eigeneIbans: Set<String> = emptySet(),
         /** Der Beleg wird aus dieser Buchung heraus erfasst. */
-        val ausBuchung: BankTransaction? = null
+        val ausBuchung: BankTransaction? = null,
+        /** Strukturierte Angaben der Datei; sie ersetzen das Lesen aus [zeilen]. */
+        val rechnung: ERechnung? = null
     )
 
     override suspend fun ausfuehren(eingabe: Eingabe): BelegVorschlag = erkennen(eingabe)
 
     fun erkennen(eingabe: Eingabe): BelegVorschlag = with(eingabe) {
-        val angaben = BelegAngabenLesen.lesen(zeilen, heute)
+        val angaben = rechnung?.angaben(heute) ?: BelegAngabenLesen.lesen(zeilen, heute)
         val pruefen = linkedMapOf<BelegAngabe, String>()
         val ibans = angaben.ibans - eigeneIbans
         val aussteller = aussteller(this, angaben, ibans)
@@ -83,7 +87,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
             schonErfasst = betrag != null && datum.isNotEmpty() && belege.any {
                 cent(it.bruttobetrag) == betrag && it.datum == datum && gleicherAussteller(it.aussteller, aussteller.wert.orEmpty())
             },
-            pruefen = pruefen
+            pruefen = pruefen, positionen = rechnung?.positionen().orEmpty(), eRechnung = rechnung != null
         )
     }
 
@@ -97,6 +101,8 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         val bekannt = (e.regeln.filterNot { istEinnahme(it.hauptkategorie) }.map { it.aussteller } +
             e.belege.filterNot { istEinnahme(it.hauptkategorie) }.map { it.aussteller })
             .map(String::trim).distinctBy(::nameOhneRechtsform).filter { name -> nameOhneRechtsform(name).count(Char::isLetterOrDigit) >= 3 }
+        // In der E-Rechnung steht der Name als eigenes Feld.
+        e.rechnung?.aussteller?.takeIf(String::isNotBlank)?.let { name -> return Gelesen(bekannt.firstOrNull { gleicherAussteller(it, name) } ?: name, null) }
         // Die Kontonummer ist durch ihre Prüfziffer sicherer als jeder gelesene Name.
         val ueberIban = e.buchungen.filter { it.counterpartyIban.filterNot(Char::isWhitespace).uppercase() in ibans && it.counterparty.isNotBlank() }
             .map { it.counterparty.trim() }.distinctBy(::nameOhneRechtsform).singleOrNull()

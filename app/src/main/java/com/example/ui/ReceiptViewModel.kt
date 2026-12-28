@@ -4250,9 +4250,13 @@ data class AiSearchUiState(
         viewModelScope.launch {
             _scanState.value = try {
                 kotlinx.coroutines.withContext(Dispatchers.Default) {
-                    val lines = readReceiptText(files.map { com.example.data.ReceiptTextSource(it.uri.path?.let(::File), it.isPdf, it.bitmaps) })
+                    val invoices = files.filter { it.isPdf }.flatMap { file -> file.uri.path?.let { com.example.data.ERechnungDatei.lesen(File(it)) }.orEmpty() }.distinct()
+                    // Mehrere Rechnungen ergäben einen Beleg mit falschem Betrag.
+                    if (invoices.size > 1) return@withContext ScanUiState.Error("Du hast ${invoices.size} E-Rechnungen ausgewählt. Bitte erfasse jede Rechnung als eigenen Beleg.")
+                    val invoice = invoices.singleOrNull()
+                    val lines = invoice?.texte ?: readReceiptText(files.map { com.example.data.ReceiptTextSource(it.uri.path?.let(::File), it.isPdf, it.bitmaps) })
                         .flatMap(com.example.app.belege.BelegText::zeilen)
-                    if (lines.isEmpty()) ScanUiState.Error("Auf dem Beleg wurde kein Text erkannt. Fotografiere ihn noch einmal bei gutem Licht oder gib die Daten von Hand ein.")
+                    if (invoice == null && lines.isEmpty()) ScanUiState.Error("Auf dem Beleg wurde kein Text erkannt. Fotografiere ihn noch einmal bei gutem Licht oder gib die Daten von Hand ein.")
                     else ScanUiState.Success(ExtractedReceipt(), suggestion = belegErkennen.ausfuehren(com.example.app.belege.BelegErkennen.Eingabe(
                         zeilen = lines, heute = java.time.LocalDate.now(),
                         regeln = _learnedRules.value.map { com.example.app.belege.BelegRegel(it.aussteller, it.hauptkategorie, it.unterkategorie, it.kontoNr) },
@@ -4263,7 +4267,8 @@ data class AiSearchUiState(
                         },
                         buchungen = bankTransactions.value,
                         eigeneIbans = bankAccounts.value.map { it.iban.filterNot(Char::isWhitespace).uppercase() }.toSet(),
-                        ausBuchung = _pendingBankTransactionId.value?.let { id -> bankTransactions.value.firstOrNull { it.transactionId == id } }
+                        ausBuchung = _pendingBankTransactionId.value?.let { id -> bankTransactions.value.firstOrNull { it.transactionId == id } },
+                        rechnung = invoice
                     )))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

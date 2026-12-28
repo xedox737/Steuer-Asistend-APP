@@ -92,6 +92,37 @@ class ReceiptRecognitionComposeTest {
 
     @Test @Config(qualifiers = "w320dp-h640dp-port-night-320dpi") fun smallDarkScreenKeepsHintsReadable() { start(); read(); capture("klein-dunkel"); ui.onNodeWithTag("receipt_hint_KATEGORIE").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-hinweise") }
 
+    private fun import(name: String, xml: ByteArray) {
+        val source = java.io.File(ui.activity.cacheDir, name).apply { writeBytes(xml) }
+        val expected = draft.files.size + 1
+        ui.runOnIdle { draft.importOriginals(ui.activity, listOf(Uri.fromFile(source))) }
+        ui.waitUntilAndroidState(15_000) { !draft.importing && draft.files.size == expected }
+        waitFor("read_receipt_button")
+    }
+
+    @Test @Config(shadows = [PdfPreviewUnavailableShadow::class]) fun eInvoiceIsReadFromTheFileAndSavedWithItsOriginal() {
+        start(transaction = BankTransaction("t1", "konto", "2026-11-25", amount = -245.0, counterparty = "Dachbau Muster", purpose = "RE-2026-118"))
+        ui.runOnIdle { draft.files = emptyList(); vm.readReceiptText = { error("Texterkennung wird für E-Rechnungen nicht gebraucht") } }
+        val xml = ERechnungBeispiele.cii().toByteArray()
+        import("Rechnung.xml", xml); read(); capture("handy-e-rechnung")
+        ui.onNodeWithText("E-Rechnung gelesen. Eine Angabe bitte prüfen.").assertExists()
+        ui.runOnIdle { assertEquals(listOf("Dachbau Muster GmbH", "2026-11-18", "245,00", "haus-a", "Überweisung", 2), listOf(draft.vendor, draft.date, draft.amount, draft.propertyId, draft.paymentMethod, draft.items.size)) }
+        ui.onNodeWithTag("save_extracted_receipt_button").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.size == 1 }
+        val receipt = runBlocking { db.receiptDao().getAllReceiptsList() }.single()
+        assertEquals(2, receipt.getPositionenList().size); assertEquals("application/pdf", receipt.originalMimeType)
+        val document = runBlocking { db.managedDocumentDao().getAllByReceiptId(receipt.internalId) }.single()
+        assertArrayEquals(xml, ERechnungDatei.anhaenge(LocalOriginalPath.resolve(ui.activity, document.localUri).readBytes()).single())
+    }
+
+    @Test @Config(shadows = [PdfPreviewUnavailableShadow::class]) fun twoEInvoicesAreNotMixedIntoOneReceipt() {
+        start(); ui.runOnIdle { draft.files = emptyList() }
+        import("Eins.xml", ERechnungBeispiele.cii().toByteArray()); import("Zwei.xml", ERechnungBeispiele.ubl().toByteArray())
+        ui.onNodeWithTag("read_receipt_button").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("2 E-Rechnungen", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnIdle { assertEquals("", draft.vendor) }
+    }
+
     @Test fun aiCanBeSwitchedOff() {
         ui.runOnIdle { vm.setAiEnabled(false) }
         assertFalse(com.example.api.AiProviderSettings.loadState(ui.activity).aiEnabled); assertFalse(vm.aiProviderState.value.ready)
@@ -99,4 +130,11 @@ class ReceiptRecognitionComposeTest {
         assertTrue(error is com.example.api.AiDisabledException)
         ui.runOnIdle { vm.setAiEnabled(true) }; assertTrue(vm.aiProviderState.value.aiEnabled)
     }
+}
+
+/** Androids PDF-Anzeige braucht Bausteine, die es auf dieser JVM nicht gibt. Hier meldet sie das als gewöhnlichen Lesefehler; das PDF selbst prüft [ERechnungTest]. */
+@org.robolectric.annotation.Implements(android.graphics.pdf.PdfRenderer::class)
+class PdfPreviewUnavailableShadow {
+    @org.robolectric.annotation.Implementation
+    fun __constructor__(@Suppress("UNUSED_PARAMETER") input: android.os.ParcelFileDescriptor) { throw java.io.IOException("Keine PDF-Anzeige auf dieser JVM") }
 }

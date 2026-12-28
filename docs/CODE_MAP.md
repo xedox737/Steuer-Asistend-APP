@@ -14,6 +14,7 @@ Stand: 07.10.2026. Dieser Wegweiser nennt die wichtigsten Einstiegspunkte; vor �
 
 - Eigenes Modul: Regeln und Aktionen in `app/belege/`, Anmeldung über `BelegeModul` in `ui/BelegeModul.kt`
 - `ui/ReceiptsScreen.kt` (Übersicht), `ui/ReceiptDetailScreen.kt` (Ablauf der Details), `ui/ReceiptDetailLayout.kt` (Aufbau der Details), `ui/ReceiptViewModel.kt`
+- E-Rechnungen (ZUGFeRD, XRechnung): Angaben in `app/belege/ERechnung.kt`, Anhang aus dem PDF und XML als PDF in `data/ERechnungDatei.kt`
 - `app/belege/Belegliste.kt` – Monatsgruppen, Sortierung und passende Bankbuchungen zum Beleg
 - `ui/DocumentFeature.kt`, `ui/DocumentPresentation.kt`
 - `data/Beleg.kt`, `data/ReceiptEntity.kt`, `data/ReceiptDatabase.kt`
