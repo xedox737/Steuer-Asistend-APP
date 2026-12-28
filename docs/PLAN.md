@@ -52,6 +52,7 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
   - Nachweis: Die App baut und die Tests laufen auch ohne das Modul.
 
 ## Phase 4 – KI-Assistent (erst nach Phase 3 im Detail planen)
+Anforderungsliste: `docs/KI_ANFORDERUNGEN.md` (gilt auch für Schritt 14c).
 - [ ] 15. Nur lesen und antworten
 - [ ] 16. Vorschläge, die der Nutzer bestätigt, mit Protokoll und Rückgängig
 - [ ] 17. Ausgewählte Routineaufgaben selbstständig. Löschen, Senden und Steuerfreigaben immer nur mit Bestätigung.
