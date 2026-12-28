@@ -43,9 +43,9 @@ class ReceiptDetailComposeTest {
     private var deletions = 0
     private var unlinks = 0
     private var backPresses = 0
-    private var destination: AppScreen? = null
+    private var reviews = 0
 
-    private fun show(assigned: Boolean = true) {
+    private fun show(assigned: Boolean = true, review: Boolean = false) {
         val bitmap = Bitmap.createBitmap(300, 420, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(android.graphics.Color.WHITE)
@@ -58,9 +58,10 @@ class ReceiptDetailComposeTest {
                 var editing by remember { mutableStateOf(false) }
                 ReceiptDetailLayout(receipt, "Wohnung 1", if (assigned) listOf(link to transaction) else emptyList(), bitmap,
                     editing = editing, onEditingChange = { editing = it },
-                    onBack = { backPresses++ }, onNavigate = { destination = it }, onShare = { shares++ }, onFullScreen = {},
+                    onBack = { backPresses++ }, onReview = if (review) ({ reviews++ }) else null, onShare = { shares++ }, onFullScreen = {},
                     onDownload = { downloads++ }, onReplace = { replacements++ }, onDelete = { deletions++ },
                     onUnlink = { _, _ -> unlinks++ },
+                    bankPicker = { Text("Buchungsauswahl") },
                     editor = { done -> Button(onClick = done) { Text("Editor schließen") } },
                     additionalData = { Text("DATEV-Prüfdaten") })
             }
@@ -73,7 +74,7 @@ class ReceiptDetailComposeTest {
         ui.onNodeWithText("Editor schließen").assertExists()
         ui.onNodeWithTag("edit_receipt_button").assertDoesNotExist()
         ui.onNodeWithText("Kategorie").assertDoesNotExist()
-        ui.onNodeWithText("Einzelne Positionen / Artikel (1)").assertDoesNotExist()
+        ui.onNodeWithText("Positionen (1)").assertDoesNotExist()
         ui.onNodeWithText("Zugeordnete Buchungen (1)").assertDoesNotExist()
         ui.onNodeWithContentDescription("Zurück").performClick()
         ui.onNodeWithText("Editor schließen").assertDoesNotExist()
@@ -85,18 +86,16 @@ class ReceiptDetailComposeTest {
 
     @Test fun lineItemsAppearOnDetailAndNotInsideTheEditor() {
         show()
-        ui.onNodeWithText("Einzelne Positionen / Artikel (1)").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("Warmmiete Januar").assertIsDisplayed()
+        ui.onNodeWithText("Positionen (1)").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Warmmiete Januar").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Bearbeiten").performScrollTo().performClick()
-        ui.onNodeWithText("Einzelne Positionen / Artikel (1)").assertDoesNotExist()
+        ui.onNodeWithText("Positionen (1)").assertDoesNotExist()
         ui.onNodeWithText("Zugeordnete Buchungen (1)").assertDoesNotExist()
         ui.onNodeWithText("Editor schließen").assertExists()
     }
 
     @Test fun additionalDataStayOnOneDetailPage() {
         show()
-        ui.onNodeWithText("ImmoPilot").assertExists()
-        ui.onNodeWithText("Immobilien. Finanzen. Steuern.").assertExists()
         ui.onAllNodesWithText("Belegdetails").assertCountEquals(1)
         ui.onNodeWithText("Beleg Aktionen").assertDoesNotExist()
         ui.onNodeWithTag("receipt_more_data").performScrollTo().performClick()
@@ -108,15 +107,14 @@ class ReceiptDetailComposeTest {
     @Test fun actionsAndAssignmentRemainFunctional() {
         show()
         ui.onNodeWithText("Teilen").performScrollTo().performClick()
-        ui.onNodeWithText("Als PDF speichern").performScrollTo().performClick()
-        ui.onNodeWithText("Beleg ersetzen").performScrollTo().performClick()
+        ui.onNodeWithText("PDF").performScrollTo().performClick()
+        ui.onNodeWithText("Ersetzen").performScrollTo().performClick()
         ui.onNodeWithText("Miete Januar", substring = false).performScrollTo().performClick()
         ui.onNodeWithText("Verknüpfung lösen").performScrollTo().performClick()
-        ui.onNodeWithText("Beleg löschen").performScrollTo().performClick()
-        ui.onNodeWithText("Start").performClick()
+        ui.onNodeWithContentDescription("Beleg löschen").performScrollTo().performClick()
         ui.runOnIdle {
             assertEquals(1, shares); assertEquals(1, downloads); assertEquals(1, replacements)
-            assertEquals(1, unlinks); assertEquals(1, deletions); assertEquals(AppScreen.DASHBOARD, destination)
+            assertEquals(1, unlinks); assertEquals(1, deletions)
         }
     }
 
@@ -124,15 +122,26 @@ class ReceiptDetailComposeTest {
         show()
         File("app/build/reports/receipt-detail").mkdirs()
         ui.onRoot().captureRoboImage("app/build/reports/receipt-detail/01-top.png")
-        ui.onNodeWithText("Beleg löschen").performScrollTo()
+        ui.onNodeWithTag("receipt_more_data").performScrollTo()
         ui.onRoot().captureRoboImage("app/build/reports/receipt-detail/02-bottom.png")
     }
 
     @Test fun unassignedReceiptHasHonestEmptyState() {
         show(assigned = false)
-        ui.onNodeWithText("Offen").assertExists()
-        ui.onNodeWithText("Noch keine Buchung zugeordnet.").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Noch keine Buchung zugeordnet").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Buchungsauswahl").assertDoesNotExist()
+        ui.onNodeWithTag("receipt_bank_assign").performClick()
+        ui.onNodeWithText("Buchungsauswahl").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Verknüpfung lösen").assertDoesNotExist()
+    }
+
+    @Test fun factsLeadToTheEditorAndReviewIsOfferedOnlyWhenNeeded() {
+        show(review = true)
+        ui.onNodeWithTag("receipt_review_open").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(1, reviews) }
+        ui.onNodeWithTag("receipt_fact_property").performScrollTo().assert(hasText("Wohnung 1")).performClick()
+        ui.onNodeWithText("Editor schließen").performClick()
+        ui.onNodeWithTag("receipt_detail_screen").assertExists()
     }
 
     @Test fun amountInputSupportsGermanDecimalsAndRejectsInvalidValues() {

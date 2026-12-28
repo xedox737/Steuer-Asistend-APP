@@ -94,6 +94,7 @@ class Phase6BWorkflowEmulatorTest : EmulatorTestSupport() {
         ui.waitUntil(10_000) { model.renovationReview.value.relations.size == 1 }
         ui.onNode(hasText("MW Badhandwerk") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithTag("receipt_renovation_card").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithTag("receipt_renovation_toggle").performScrollTo().performClick()
         ui.onNodeWithTag("renovation_mark_advisor").performScrollTo().performClick()
         ui.waitUntil(10_000) { model.renovationReview.value.relations.single().advisorMarked }
         capture("phase6b-receipt-renovation-assignment")

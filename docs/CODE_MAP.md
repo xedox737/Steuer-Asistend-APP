@@ -12,7 +12,9 @@ Stand: 07.10.2026. Dieser Wegweiser nennt die wichtigsten Einstiegspunkte; vor �
 
 ## Belege und Dokumente
 
-- `ui/ReceiptDetailScreen.kt`, `ui/ReceiptViewModel.kt`
+- Eigenes Modul: Regeln und Aktionen in `app/belege/`, Anmeldung über `BelegeModul` in `ui/BelegeModul.kt`
+- `ui/ReceiptsScreen.kt` (Übersicht), `ui/ReceiptDetailScreen.kt` (Ablauf der Details), `ui/ReceiptDetailLayout.kt` (Aufbau der Details), `ui/ReceiptViewModel.kt`
+- `app/belege/Belegliste.kt` – Monatsgruppen, Sortierung und passende Bankbuchungen zum Beleg
 - `ui/DocumentFeature.kt`, `ui/DocumentPresentation.kt`
 - `data/Beleg.kt`, `data/ReceiptEntity.kt`, `data/ReceiptDatabase.kt`
 - `data/DocumentModels.kt`, `data/ManagedDocumentService.kt`
@@ -99,8 +101,8 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | AppScreen | Composable | Datei unter `ui/` |
 |---|---|---|
 | DASHBOARD | `DashboardScreen` | DashboardScreen.kt; Aufbereitung DashboardPresentation.kt, Monatsauswertung app/uebersicht/Monatsuebersicht.kt |
-| RECEIPTS_LIST | `ReceiptsListScreen`; Zeilen, Raster, Tabelle und Vorschau in derselben Datei, KI-Suche in `ReceiptAiSearch.kt` | ReceiptsScreen.kt |
-| RECEIPT_DETAIL | `ReceiptDetailScreen`; „Beleg prüfen“ in `ReceiptReviewScreen.kt`, Regeln in `app/belege/BelegPruefung.kt` | ReceiptDetailScreen.kt |
+| RECEIPTS_LIST | `BelegeModul` → `ReceiptsListScreen`; Zeilen, Raster, Tabelle und Vorschau in derselben Datei, KI-Suche in `ReceiptAiSearch.kt` | ReceiptsScreen.kt |
+| RECEIPT_DETAIL | `BelegeModul` → `ReceiptDetailScreen`, Aufbau in `ReceiptDetailLayout.kt`; „Beleg prüfen“ in `ReceiptReviewScreen.kt`, Regeln in `app/belege/BelegPruefung.kt` | ReceiptDetailScreen.kt |
 | ADD_RECEIPT | `AddReceiptScreen` | ReceiptCaptureScreen.kt |
 | LEDGER | `LedgerScreen`; Seite in `LedgerOverview.kt`, Aufbereitung in `LedgerPresentation.kt` | ReceiptAppUi.kt |
 | RENT_OVERVIEW | `RentIncomeWithTenantHistoryScreen`; Monat in `RentMonthScreen.kt`, Jahr in `RentIncomeFeature.kt`, Mietverlauf in `RentPlanScreen.kt` | RentTenantWrapper.kt |

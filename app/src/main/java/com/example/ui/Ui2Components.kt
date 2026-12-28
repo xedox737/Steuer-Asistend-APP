@@ -98,7 +98,7 @@ internal fun Ui2Section(
 }
 
 @Composable
-private fun Ui2IconTile(icon: ImageVector, colors: ToneColors) {
+internal fun Ui2IconTile(icon: ImageVector, colors: ToneColors) {
     Surface(Modifier.size(Ui2.iconTileSize), shape = Ui2.iconShape, color = colors.container) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = colors.content, modifier = Modifier.size(20.dp))
@@ -461,5 +461,16 @@ internal fun Ui2Notice(text: String, tone: Ui2Tone, icon: ImageVector, tag: Stri
             Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
         }
+    }
+}
+
+/** Knopf nur mit Symbol, z. B. im Seitenkopf. */
+@Composable
+internal fun Ui2IconButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick, modifier.size(48.dp), shape = Ui2.controlShape, color = if (active) Ui2Tone.Info.colors.container else colors.surface,
+        contentColor = if (active) Ui2Tone.Info.colors.content else colors.onSurfaceVariant,
+        border = BorderStroke(1.dp, if (active) colors.primary else colors.outlineVariant)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(22.dp)) }
     }
 }

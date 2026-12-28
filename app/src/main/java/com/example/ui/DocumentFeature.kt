@@ -144,7 +144,7 @@ fun DocumentManagementScreen(
     }
 
     preparedReceiptId?.let { id ->
-        ReceiptDetailScreen(viewModel, id, onBack = { preparedReceiptId = null })
+        BelegeModul.Details(viewModel, id) { preparedReceiptId = null }
         return
     }
     val selectedDocument = selectedDocumentId?.let { id -> documents.firstOrNull { it.documentId == id } }

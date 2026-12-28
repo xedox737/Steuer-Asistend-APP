@@ -61,16 +61,25 @@ class ReceiptsComposeTest {
         ui.mainClock.advanceTimeBy(400); ui.waitForIdle()
         onView(isRoot()).captureRoboImage("build/reports/receipts/$name.png")
     }
+    private fun choose(tag: String, option: String) {
+        ui.onNodeWithTag(tag).performClick(); waitFor("${tag}_choices")
+        ui.onNode(hasText(option) and hasAnyAncestor(hasTestTag("${tag}_choices"))).performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("${tag}_choices").assertDoesNotExist()
+    }
+    private fun top(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun stored(id: Int) = runBlocking { db.receiptDao().getReceiptById(id)!! }
 
     @Test fun phoneFiltersByReviewStateAndExplainsMissingHits() {
         seed(); capture("handy-liste")
-        ui.onNodeWithTag("receipts_status_REVIEW").performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("receipts_status").performClick(); waitFor("receipts_status_choices"); capture("handy-status")
+        assertTrue("Auswahl klappt unter dem Feld auf", top("receipts_status_choices") > top("receipts_status"))
+        back(); ui.onNodeWithTag("receipts_status_choices").assertDoesNotExist(); assertEquals(AppScreen.RECEIPTS_LIST, vm.currentScreen.value)
+        choose("receipts_status", "Zu prüfen")
         ui.onNodeWithTag("receipt_item_801").assertIsDisplayed(); ui.onNodeWithTag("receipt_item_802").assertDoesNotExist()
-        ui.onNodeWithTag("receipts_status_CONFIRMED").performClick(); ui.waitForIdle()
+        choose("receipts_status", "Bestätigt")
         ui.onNodeWithTag("receipt_item_801").assertDoesNotExist(); ui.onNodeWithTag("receipt_item_802").assertIsDisplayed()
-        ui.onNodeWithTag("receipts_status_REVIEW").performClick()
+        choose("receipts_status", "Zu prüfen")
         ui.onNodeWithTag("search_field").performTextInput("Dachdecker")
         waitFor("receipts_no_hit"); capture("handy-ohne-treffer")
         ui.onNodeWithText("Für „Dachdecker“ unter „Zu prüfen“ gibt es keinen Beleg. Deine Belege sind weiterhin vorhanden.").assertExists()
@@ -89,7 +98,7 @@ class ReceiptsComposeTest {
         waitFor("receipts_list")
         assertEquals(before.copy(pruefstatus = "GEPRUEFT", exportStatus = "EXPORTBEREIT"), stored(801))
         assertEquals("OFFEN", stored(801).freigabestatus)
-        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Zu prüfen").fetchSemanticsNodes().size == 1 }
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Zu prüfen").fetchSemanticsNodes().isEmpty() }
         back(); assertEquals(AppScreen.DASHBOARD, vm.currentScreen.value)
     }
 
@@ -155,23 +164,60 @@ class ReceiptsComposeTest {
 
     @Test fun deletingAsksFirstAndMovesToTheRecycleBin() {
         seed()
-        ui.onNodeWithTag("delete_receipt_803").performClick(); ui.onNodeWithText("Beleg in den Papierkorb?").assertIsDisplayed()
+        ui.onNodeWithTag("receipt_item_803").performClick(); waitFor("receipt_detail_screen")
+        ui.onNodeWithTag("receipt_detail_delete").performClick(); ui.onNodeWithText("Beleg in den Papierkorb?").assertIsDisplayed()
         assertEquals(3, vm.receipts.value.size)
         ui.onNodeWithTag("confirm_delete_button").performClick()
         ui.waitUntilAndroidState(15_000) { vm.receipts.value.size == 2 }
-        ui.onNodeWithTag("receipt_item_803").assertDoesNotExist()
+        waitFor("receipts_list"); ui.onNodeWithTag("receipt_item_803").assertDoesNotExist()
+    }
+
+    @Test fun monthsShowTheirSumAndFollowTheChosenOrder() {
+        seed()
+        runBlocking { db.receiptDao().insertReceipt(receipt(804, "Schornsteinfeger", 64.2, "2026-10-28", true)) }
+        waitFor("receipt_item_804"); capture("handy-monate")
+        ui.onNodeWithText("November 2026").assertIsDisplayed(); ui.onNodeWithText("450,00 €").assertIsDisplayed()
+        assertTrue(top("receipt_item_801") < top("receipt_item_804"))
+        choose("receipts_sort", "Älteste zuerst")
+        assertTrue(top("receipt_item_804") < top("receipt_item_803")); assertTrue(top("receipt_item_803") < top("receipt_item_801"))
+    }
+
+    @Test fun bankTransactionIsAssignedAndReleasedInTheDetailsAndProtectsTheReceipt() {
+        seed()
+        runBlocking {
+            db.bankDao().upsertAccount(BankAccount("konto", "Testkonto"))
+            db.bankDao().upsertTransaction(BankTransaction("tx-85", "konto", "2026-11-06", amount = -85.0, counterparty = "Hausmeisterservice", purpose = "Rechnung November"))
+            db.bankDao().upsertTransaction(BankTransaction("tx-fremd", "konto", "2026-11-06", amount = -999.0, counterparty = "Autohaus", purpose = "Reifen"))
+        }
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.size == 2 }
+        ui.onNodeWithTag("receipt_item_803").performClick(); waitFor("receipt_detail_screen"); capture("handy-details")
+        ui.onNodeWithTag("receipt_bank_assign").performScrollTo().performClick(); waitFor("receipt_bank_choice_tx-85"); capture("handy-details-buchung")
+        ui.onNodeWithTag("receipt_bank_choice_tx-85").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.size == 1 }
+        val link = vm.bankReceiptLinks.value.single(); assertEquals(803, link.receiptId); assertEquals("tx-85", link.transactionId)
+        waitFor("receipt_bank_link_${link.linkId}"); capture("handy-details-verbunden")
+        ui.onNodeWithTag("receipt_detail_delete").performScrollTo().performClick()
+        ui.onNodeWithText("Beleg ist noch verknüpft").assertIsDisplayed(); ui.onNodeWithText("Verstanden").performClick()
+        assertEquals(3, vm.receipts.value.size)
+        ui.onNodeWithTag("receipt_bank_link_${link.linkId}").performScrollTo().performClick()
+        ui.onNodeWithText("Verknüpfung lösen").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.isEmpty() }
+        assertEquals("85.0", stored(803).bruttobetrag.toString())
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsPreviewNextToTheList() {
         seed(); waitFor("receipt_preview"); capture("tablet")
         fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()
         assertTrue(bounds("receipt_preview").left >= bounds("receipts_list").right)
-        ui.onNodeWithText("Alle (3)").assertExists(); ui.onNodeWithText("Zu prüfen (1)").assertExists()
+        ui.onNodeWithText("3 Belege · 1 zu prüfen").assertExists()
         ui.onNodeWithTag("receipt_item_802").performClick(); ui.waitForIdle()
         assertEquals("Ein Tipp wählt nur aus", AppScreen.RECEIPTS_LIST, vm.currentScreen.value)
-        ui.onNodeWithText("Beleg öffnen").assertExists()
+        ui.onNode(hasText("Versicherung") and hasAnyAncestor(hasTestTag("receipt_preview"))).assertExists(); ui.onNodeWithTag("receipt_review_open").assertDoesNotExist()
+        ui.onNodeWithTag("edit_receipt_button").performScrollTo().performClick(); waitFor("receipt_inline_editor")
+        ui.onNodeWithTag("receipts_list").assertDoesNotExist(); back(); waitFor("receipts_list")
+        ui.onNode(hasText("Versicherung") and hasAnyAncestor(hasTestTag("receipt_preview"))).assertExists()
         ui.onNodeWithTag("receipt_item_801").performClick()
-        ui.onNodeWithTag("receipt_preview_open").performScrollTo().performClick(); waitFor("receipt_review"); capture("tablet-pruefen")
+        ui.onNodeWithTag("receipt_review_open").performScrollTo().performClick(); waitFor("receipt_review"); capture("tablet-pruefen")
         assertTrue(bounds("receipt_review_confirm").left > bounds("receipt_review_original").right)
     }
 
@@ -187,6 +233,9 @@ class ReceiptsComposeTest {
         ui.waitForIdle(); capture("klein-dunkel-200")
         ui.onNodeWithTag("receipts_list").performScrollToNode(hasTestTag("receipt_item_801"))
         assertTrue(ui.onNodeWithTag("receipt_item_801").getUnclippedBoundsInRoot().right <= 320.dp); capture("klein-dunkel-200-karte")
+        ui.runOnIdle { model.openReceiptDetail(801) }; waitFor("receipt_detail_screen"); capture("klein-dunkel-200-details")
+        ui.onNodeWithTag("receipt_fact_property").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-200-angaben")
+        ui.runOnIdle { model.closeReceiptDetail() }; ui.waitForIdle()
         ui.runOnIdle { model.openReceiptReview(801) }; waitFor("receipt_review"); capture("klein-dunkel-200-pruefen")
         ui.onNodeWithTag("receipt_review_confirm").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-200-bestaetigen")
     }

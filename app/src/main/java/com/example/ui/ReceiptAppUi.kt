@@ -272,7 +272,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             screenState.SaveableStateProvider(currentScreen.name) {
             when (currentScreen) {
                 AppScreen.DASHBOARD -> DashboardScreen(viewModel)
-                AppScreen.RECEIPTS_LIST -> ReceiptsListScreen(viewModel)
+                AppScreen.RECEIPTS_LIST -> BelegeModul.Seite(viewModel)
                 AppScreen.ADD_RECEIPT -> AddReceiptScreen(viewModel)
                 AppScreen.LOGBOOK -> LogbookScreen(viewModel)
                 AppScreen.LEDGER -> LedgerScreen(viewModel)
@@ -285,7 +285,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
                 AppScreen.RECEIPT_DETAIL -> {
                     val receiptId = selectedReceiptDetailId
                     if (receiptId != null) {
-                        ReceiptDetailScreen(viewModel = viewModel, receiptId = receiptId, onBack = { viewModel.closeReceiptDetail() })
+                        BelegeModul.Details(viewModel, receiptId, viewModel::closeReceiptDetail)
                     } else {
                         LaunchedEffect(Unit) { viewModel.closeReceiptDetail() }
                     }
@@ -361,8 +361,8 @@ fun ReceiptThumbnailBox(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Overlay Badge for Scan & Zoom
-                Surface(
+                // Overlay Badge for Scan & Zoom; im kleinen Bild nur, wenn es mehrere Seiten gibt.
+                if (!compact || attachmentCount > 1) Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp),
@@ -374,7 +374,7 @@ fun ReceiptThumbnailBox(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
+                        if (!compact) Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Zoom",
                             tint = Color.White,

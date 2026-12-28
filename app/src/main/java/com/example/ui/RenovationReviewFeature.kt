@@ -239,8 +239,9 @@ private fun RenovationReceiptLine(line: RenovationReviewLine, onClick: () -> Uni
         "${line.receipt?.getEffectiveDisplayId() ?: line.relation.receiptInternalId}\n${line.periodLabel} · ${line.relation.taxStatus.label}\n${line.issue ?: if (line.included) "Netto berücksichtigt: ${NumberFormatter.format(line.netCost)}" else "Nicht in Prüfsumme"}",
         Icons.Outlined.ReceiptLong, if (line.issue != null) Ui2Tone.Warning else Ui2Tone.Info, onClick = onClick)
 
+/** Sanierungsprüfung in den Belegdetails: zugeklappt mit Prüfstatus oder offenem Hinweis, mit Trennlinie zur nächsten Zeile. */
 @Composable
-internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt) {
+internal fun RenovationReceiptSection(viewModel: ReceiptViewModel, receipt: Receipt) {
     val properties by viewModel.properties.collectAsStateWithLifecycle()
     val review by viewModel.renovationReview.collectAsStateWithLifecycle()
     val summaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
@@ -251,19 +252,26 @@ internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt
     val line = summaries[receipt.propertyId]?.lines?.firstOrNull { it.relation.receiptInternalId == receipt.internalId }
     RenovationErrorDialog(viewModel)
     if (assign) RenovationAssignmentDialog(viewModel, receipt, onDismiss = { assign = false })
-    Ui2Section("Sanierungs- & 15%-Prüfung", Modifier.testTag("receipt_renovation_card")) {
+    val moved = relation != null && relation.propertyId != receipt.propertyId
+    var open by remember(receipt.id) { mutableStateOf(false) }
+    Column(Modifier.testTag("receipt_renovation_card"), Arrangement.spacedBy(Ui2.spacing)) {
+        ReceiptExpandRow("Sanierungs- & 15%-Prüfung", if (moved) "Bitte erneut zuordnen" else line?.issue ?: relation?.taxStatus?.label ?: "Nicht geprüft",
+            Icons.Outlined.Build, if (moved || line?.issue != null) Ui2Tone.Warning else Ui2Tone.Neutral, open, Modifier.testTag("receipt_renovation_toggle")) { open = !open }
+        if (open) {
         Text(line?.periodLabel ?: summaries[receipt.propertyId]?.basis?.let { RenovationReviewCalculator.periodLabel(receipt, it) } ?: "Prüfzeitraum offen")
         Text("Maßnahme: ${review.measures.firstOrNull { it.id == relation?.renovationMeasureId }?.name ?: "Keine"}")
         Text("Prüfstatus: ${relation?.taxStatus?.label ?: "Nicht geprüft"}")
         Text(if (line?.included == true) "Für 15%-Prüfung berücksichtigt: ${NumberFormatter.format(line.netCost)} netto" else "Nicht in Prüfsumme")
         summaries[receipt.propertyId]?.usagePercent?.let { Text("Objekt: ${String.format(java.util.Locale.GERMANY, "%.1f", it)} % der Grenze") }
         line?.issue?.let { Text(it, color = Ui2Tone.Warning.colors.content) }
-        if (relation != null && relation.propertyId != receipt.propertyId) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = Ui2Tone.Warning.colors.content)
+        if (moved) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = Ui2Tone.Warning.colors.content)
         if (relation?.advisorMarked == true) Text("Steuerberater-Vormerkung gespeichert", Modifier.testTag("renovation_advisor_marked"))
         Text(RenovationReviewCalculator.NO_TAX_DECISION, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { assign = true }, enabled = property != null && receipt.internalId.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("renovation_assign")) { Text("Maßnahme zuordnen") }
         TextButton(onClick = { viewModel.saveRenovationRelation((relation ?: RenovationReceiptRelation(receipt.internalId, receipt.propertyId)).copy(advisorMarked = true)) },
             enabled = property != null && receipt.internalId.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("renovation_mark_advisor")) { Text("Steuerberater vormerken") }
+        }
+        Ui2RowDivider()
     }
 }
 

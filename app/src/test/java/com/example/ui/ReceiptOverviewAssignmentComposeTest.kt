@@ -31,24 +31,23 @@ class ReceiptOverviewAssignmentComposeTest {
     @Test fun listUpdatesWhenAssignedAndUnlinkedAndKeepsActions() {
         val links = mutableStateOf(emptyList<BankReceiptLink>())
         var opened = 0
-        var deleted = 0
         ui.setContent {
             val currentLinks by links
             val assignments = remember(currentLinks) { ReceiptBankAssignmentIndex(currentLinks) }
             MaterialTheme {
-                ReceiptRowItem(receipt, { opened++ }, { deleted++ },
+                ReceiptRowItem(receipt, { opened++ }, "Haus A",
                     isBankAssigned = assignments.isAssigned(receipt))
             }
         }
-        ui.onNodeWithText("Zugeordnet").assertDoesNotExist()
+        ui.onNodeWithText("Bankbuchung").assertDoesNotExist()
         ui.runOnIdle { links.value = listOf(link) }
-        ui.onNodeWithText("Zugeordnet", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithText("Bankbuchung", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithContentDescription("zugeordnet", useUnmergedTree = true).assertIsDisplayed()
         ui.onNodeWithTag("receipt_item_15").performClick()
-        ui.onNodeWithTag("delete_receipt_15").performClick()
-        ui.runOnIdle { assertEquals(1, opened); assertEquals(1, deleted) }
+        ui.runOnIdle { assertEquals(1, opened) }
         ui.runOnIdle { links.value = emptyList() }
-        ui.onNodeWithText("Zugeordnet").assertDoesNotExist()
-        ui.onNodeWithText("Testbeleg", useUnmergedTree = true).assertIsDisplayed()
+        ui.onNodeWithText("Bankbuchung", useUnmergedTree = true).assertDoesNotExist()
+        ui.onNodeWithText("Notarkosten · Haus A", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test fun gridShowsAssignmentWithoutHidingExistingContent() {

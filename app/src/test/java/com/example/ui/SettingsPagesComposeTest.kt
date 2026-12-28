@@ -179,7 +179,7 @@ class SettingsPagesComposeTest {
     @Test fun recycleBinOpensFromReceiptsAndKeepsTheirFilter() {
         seed()
         ui.runOnIdle { vm.setScreen(AppScreen.RECEIPTS_LIST) }; waitFor("receipt_item_804")
-        ui.onNodeWithTag("receipts_status_CONFIRMED").performClick()
+        ui.onNodeWithTag("receipts_status").performClick(); ui.onNode(hasText("Bestätigt") and hasAnyAncestor(hasTestTag("receipts_status_choices"))).performClick()
         ui.onNodeWithContentDescription("Papierkorb").performClick(); waitFor("recycle_806")
         back(); waitFor("receipt_item_804")
         assertEquals(ReceiptReviewFilter.CONFIRMED, vm.receiptReviewFilter.value); assertEquals(AppScreen.RECEIPTS_LIST, vm.currentScreen.value)
