@@ -1463,6 +1463,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     internal fun offlineBackupControllerForUi() = offlineBackupController
 
+    /** Setzt die App vollständig zurück. Bei Erfolg beendet Android die App; eine laufende Sicherung geht vor. */
+    internal suspend fun appZuruecksetzen(bestaetigung: String): com.example.app.einstellungen.ZuruecksetzenErgebnis =
+        if (offlineBackupController.state.value.busy) com.example.app.einstellungen.ZuruecksetzenErgebnis.BESCHAEFTIGT
+        else com.example.app.einstellungen.AppZuruecksetzen(getApplication()).ausfuehren(bestaetigung)
+
     /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
     internal suspend fun offlineBackupDriveTarget(expectedAccount: String): com.example.data.OfflineBackupArchiveEngine.Target? {
         val session = driveSession.get()

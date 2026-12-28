@@ -57,7 +57,7 @@ class HelpAboutComposeTest {
         val ids = (topHelpQuestions + helpSections.flatMap { it.questions }).map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         assertEquals(10, helpSections.size)
-        assertEquals(21, helpSections.sumOf { it.questions.size })
+        assertEquals(22, helpSections.sumOf { it.questions.size })
     }
 
     @Test fun twoColumnsNeedRoomAlsoWithLargeFont() {

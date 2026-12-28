@@ -45,7 +45,10 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         "about" -> pageStates.SaveableStateProvider(page) {
             AboutImmoPilotScreen(back, onOpenSettings = { open("settings") }, onOpenBackup = { open("backup") })
         }
-        "settings" -> AppSettingsScreen(viewModel, back)
+        // Behält die geöffnete Einstellungsseite, während die Sicherung davor liegt.
+        "settings" -> pageStates.SaveableStateProvider(page) {
+            AppSettingsScreen(viewModel, back, onOpenBackup = { open("backup") })
+        }
         "afa" -> AfaPortfolioScreen(viewModel, onBack = back)
         "monitor" -> RenovationPortfolioScreen(viewModel, back)
         "rules" -> {
@@ -59,6 +62,7 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"
             "about" -> "Zurück zu Über ImmoPilot"
+            "settings" -> "Zurück zu den Einstellungen"
             else -> "Zurück zu Mehr"
         }, back)
     }

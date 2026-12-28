@@ -209,7 +209,7 @@ class AppSettingsComposeTest {
     }
     @Test fun generalInformationAndSecurityPagesReturnToSettingsByBothBackActions() {
         open()
-        listOf("keys", "privacy", "addresses", "management", "selection", "display").forEach { destination ->
+        listOf("keys", "privacy", "addresses", "management", "selection", "display", "app_reset").forEach { destination ->
             row(destination); back(); ui.onNodeWithTag("settings_overview").assertIsDisplayed()
             row(destination); ui.onNodeWithContentDescription("Zurück").performClick()
             ui.onNodeWithTag("settings_overview").assertIsDisplayed()

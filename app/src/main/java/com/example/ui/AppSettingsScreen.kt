@@ -65,7 +65,7 @@ internal enum class SettingsProvider(val title: String, val subtitle: String) {
 
 /** Lives inside the existing global scaffold; only local settings navigation is owned here. */
 @Composable
-internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
+internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, onOpenBackup: () -> Unit) {
     val state by viewModel.aiProviderState.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf("overview") }
     var providerName by rememberSaveable { mutableStateOf(SettingsProvider.OPENAI.name) }
@@ -105,6 +105,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) 
             "display" -> DisplaySettingsPage(viewModel, back)
             "management" -> DataCareScreen(viewModel, onRecycleBin = { page = "recycle" }, onBack = back)
             "recycle" -> RecycleBinScreen(viewModel, back)
+            "reset" -> AppResetPage(viewModel, onOpenBackup, back)
             "privacy" -> SettingsPage("Datenschutz", "Lokale Datenhaltung und sichere Speicherung", back, "privacy", left = {
                 SettingsInfo("Lokale Daten", "Belege, Immobilien und weitere App-Daten werden lokal auf diesem Gerät gespeichert. Die App ist auch ohne Cloud-Konto nutzbar.")
                 SettingsInfo("KI und Routen", "Wenn du KI-Analyse oder Routenberechnung nutzt, werden die dafür benötigten Inhalte an den jeweiligen Anbieter übertragen. Prüfe vor der Nutzung, welche Daten du übermitteln möchtest.")
@@ -141,6 +142,8 @@ private fun SettingsOverview(state: AiProviderState, colorScheme: Farbschema, on
             SettingsRow("Fahrtenbuch-Adressen", "Startadresse und Adresse des aktuellen Objekts", Icons.Outlined.DirectionsCar, Ui2Tone.Info, "addresses") { onPage("addresses") }
             Ui2RowDivider()
             SettingsRow("Dokumente & Datenpflege", "Originaldateien, Mieter, Papierkorb", Icons.Outlined.Folder, Ui2Tone.Info, "management") { onPage("management") }
+            Ui2RowDivider()
+            SettingsRow("App zurücksetzen", "Alle Daten auf diesem Gerät löschen", Icons.Outlined.DeleteForever, Ui2Tone.Danger, "app_reset") { onPage("reset") }
         }
     })
 

@@ -54,7 +54,8 @@ internal val helpSections = listOf(
     )),
     HelpSection("backup", "Backup & Wiederherstellung", Icons.Default.Cloud, Ui2Tone.Success, listOf(
         HelpQuestion("backup_location", "Wo finde ich die Datensicherung?", "Öffne Mehr → Daten & Sicherung."),
-        HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung.")
+        HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung."),
+        HelpQuestion("app_reset", "Wie setze ich die App zurück?", "Öffne Mehr → Einstellungen → App zurücksetzen. Das löscht alle Daten der App auf diesem Gerät, auch Beispieldaten, Belegbilder und API-Schlüssel. Danach ist die App leer wie nach der Installation. Dateien im Sicherungsordner und in Google Drive bleiben erhalten. Erstelle vorher eine Vollsicherung, wenn du etwas behalten möchtest.")
     )),
     HelpSection("ai", "KI & API-Schlüssel", Icons.Default.AutoAwesome, Ui2Tone.Ai, listOf(
         HelpQuestion("ai_without", "Kann ich ImmoPilot ohne KI nutzen?", "Ja. Belege werden auf dem Gerät gelesen und über gelernte Aussteller, Objektanschriften und Bankbuchungen zugeordnet. KI läuft nur, wenn du sie antippst, und lässt sich unter Mehr → Einstellungen ganz ausschalten."),
