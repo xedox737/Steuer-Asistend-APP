@@ -140,6 +140,7 @@ internal class ReceiptCaptureDraft : ViewModel() {
             propertyId = suggestion.propertyId; unitId = ""; unitName = GENERAL_UNIT
         }
         if (suggestion.unitId.isNotBlank()) { unitId = suggestion.unitId; unitName = suggestion.unitName }
+        tenant = suggestion.mieter.or(tenant)
         readOnDevice = true
         possibleDuplicate = suggestion.schonErfasst
         bankMatch = suggestion.bankbuchung

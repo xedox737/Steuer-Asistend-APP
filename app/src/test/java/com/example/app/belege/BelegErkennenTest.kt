@@ -46,8 +46,8 @@ class BelegErkennenTest {
         assertEquals("Dachbau Muster GmbH", aussteller); assertEquals("2026-11-18", datum); assertEquals(146_900L, betragCent)
         assertEquals("Rechnung RE-2026-118", beschreibung); assertEquals("Überweisung", zahlungsart)
         assertEquals(listOf("a", "we-1", "WE01"), listOf(propertyId, unitId, unitName))
-        // Neuer Aussteller und fehlende Kategorie werden markiert, der Rest ist eindeutig.
-        assertEquals("", hauptkategorie); assertEquals(setOf(BelegAngabe.AUSSTELLER, BelegAngabe.KATEGORIE), pruefen.keys)
+        // Neuer Aussteller und vorgeschlagene Kategorie werden markiert, der Rest ist eindeutig.
+        assertEquals(listOf("Renovierungs- / Reparaturkosten & Investitionen", "Dach & Fassade", "4830"), listOf(hauptkategorie, unterkategorie, kontoNr)); assertEquals(setOf(BelegAngabe.AUSSTELLER, BelegAngabe.KATEGORIE), pruefen.keys)
     }
 
     @Test fun learnedVendorFillsCategoryWithoutQuestions() {
@@ -132,7 +132,8 @@ class BelegErkennenTest {
         with(lies("Probe GmbH\nMusterstraße 12", objekte = listOf(hausA, gleich))) { assertEquals("", propertyId); assertTrue(BelegAngabe.OBJEKT in pruefen) }
         assertEquals("", lies("Probe GmbH\nMusterstraße 120").propertyId)
         assertEquals("b", lies("Probe GmbH\nBeispielweg 3a").propertyId)
-        with(lies("Probe GmbH\nMusterstr. 12\nMieterin Erika Beispiel")) { assertEquals("we-1", unitId); assertTrue(BelegAngabe.OBJEKT in pruefen) }
+        with(lies("Probe GmbH\nMusterstr. 12\nMieterin Erika Beispiel")) { assertEquals("we-1", unitId); assertEquals("Erika Beispiel", mieter); assertTrue(BelegAngabe.OBJEKT in pruefen) }
+        assertEquals("", lies("Probe GmbH\nMusterstr. 12\nWE01").mieter)
         assertEquals("", lies("Probe GmbH\nMusterstr. 12\nWE01 und WE02").unitId)
     }
 
@@ -189,6 +190,35 @@ class BelegErkennenTest {
         assertEquals(-1_190L, lies("Probe GmbH\nErstattung\nGesamtbetrag –11,90 €").betragCent)
     }
 
+    @Test fun tradeAndArticlesSuggestACategoryThatStaysMarked() {
+        fun kategorie(text: String) = with(lies(text)) { assertTrue(text, BelegAngabe.KATEGORIE in pruefen); hauptkategorie to unterkategorie }
+        val renovierung = "Renovierungs- / Reparaturkosten & Investitionen"
+        assertEquals(renovierung to "Elektrik & Beleuchtung", kategorie("BAUMARKT PROBE\nNYM-J 5G2,5 GRAU 38,21\nSumme 38,21"))
+        // Zwei Gewerke im Namen: Der Artikel entscheidet, ohne Artikel bleibt die Unterkategorie offen.
+        assertEquals(renovierung to "Heizung & Therme", kategorie("Sanitär Heizung Probe GmbH\nThermostat tauschen"))
+        assertEquals(renovierung to "", kategorie("Sanitär Heizung Probe GmbH\nArbeitszeit"))
+        assertEquals(renovierung to "", kategorie("BAUMARKT PROBE\nSchrauben 4,99"))
+        assertEquals("Betriebs- / Nebenkosten" to "Schornsteinreinigung", kategorie("Schornsteinfeger Probe\nHeizung geprüft"))
+        assertEquals("" to "", kategorie("Probe GmbH\nElektronische Rechnung\nPosition 12,50"))
+        assertEquals("4830", lies("BAUMARKT PROBE\nSchrauben 4,99").kontoNr)
+    }
+
+    @Test fun atTheHardwareStoreTheArticleOutweighsTheLastPurchase() {
+        val renovierung = "Renovierungs- / Reparaturkosten & Investitionen"
+        val gelernt = listOf(BelegRegel("Baumarkt Probe", renovierung, "Elektrik & Beleuchtung", "4830"))
+        with(lies("BAUMARKT PROBE\nWandfarbe weiss 34,95", gelernt)) { assertEquals("Streichen, Tapezieren", unterkategorie); assertTrue(BelegAngabe.KATEGORIE in pruefen) }
+        with(lies("BAUMARKT PROBE\nSchrauben 4,99", gelernt)) { assertEquals("Elektrik & Beleuchtung", unterkategorie); assertTrue(BelegAngabe.KATEGORIE in pruefen) }
+        with(lies("BAUMARKT PROBE\nKabel 4,99", gelernt)) { assertEquals("Elektrik & Beleuchtung", unterkategorie); assertFalse(BelegAngabe.KATEGORIE in pruefen) }
+    }
+
+    @Test fun paymentMethodFollowsTheReceipt() {
+        assertEquals("Überweisung", lies("Probe GmbH\nRechnung Nr. 17\nZahlbar bis 02.12.2026\nBankverbindung: Probebank").zahlungsart)
+        assertEquals("Bar", lies("Probe GmbH\nRechnung Nr. 17\nIBAN $iban\nBetrag bar erhalten").zahlungsart)
+        assertEquals("Girocard/EC", lies("PROBE MARKT\nSumme 5,00\nEC EUR 5,00").zahlungsart)
+        assertEquals("", lies("PROBE MARKT\nRechnung\nIBAN DE00####0001\nTerminal-ID 1").zahlungsart)
+        assertEquals("", lies("PROBE MARKT\nSumme 5,00").zahlungsart)
+    }
+
     @Test fun discountsAndReturnPolicyAreNoReturn() {
         assertEquals(9_000L, lies("Probe GmbH\nWare 100,00\nRabatt -10,00\nSumme 90,00\nRückgabe nur mit Kassenbon").betragCent)
         assertEquals(9_000L, lies("Probe GmbH\nGutschrift Vormonat -10,00\nRechnungsbetrag 90,00").betragCent)
@@ -212,6 +242,6 @@ class BelegErkennenTest {
 
     @Test fun checksumsAndCategoriesAreValid() {
         assertTrue(BelegAngabenLesen.ibanStimmt(iban)); assertFalse(BelegAngabenLesen.ibanStimmt(iban.replaceFirst("370", "376")))
-        BelegErkennen.stichworte.forEach { (_, kategorie) -> assertTrue("$kategorie", kategorie.second in ReceiptCategories.subCategoriesMap.getValue(kategorie.first)) }
+        (BelegKategorien.stichworte + BelegKategorien.gewerke).forEach { (_, kategorie) -> assertTrue("$kategorie", kategorie.second in ReceiptCategories.subCategoriesMap.getValue(kategorie.first)) }
     }
 }

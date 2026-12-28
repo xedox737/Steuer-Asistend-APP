@@ -220,7 +220,15 @@ internal object BelegAngabenLesen {
         val genannt = zahlungsarten.filter { (_, form) -> text.any(form::containsMatchIn) }.map { it.first }
         // Das Kartengerät druckt „SEPA Lastschrift“ zur Kartenzahlung dazu.
         if (genannt.toSet() == setOf("Lastschrift", "Girocard/EC") && text.any { enthaelt(it, "terminal id") }) return "Girocard/EC"
-        return genannt.singleOrNull()
+        if (genannt.isNotEmpty()) return genannt.singleOrNull()
+        val alles = text.joinToString(" ")
+        return when {
+            Regex("""\b(ec|v pay|debit)\b""").containsMatchIn(alles) -> "Girocard/EC"
+            // Eine Rechnung mit Kontoverbindung und ohne andere Zahlungsart wird überwiesen; das Kartengerät druckt nur die eigene IBAN.
+            enthaelt(alles, "terminal id") -> null
+            Regex("""\b(iban|bankverbindung)\b""").containsMatchIn(alles) && Regex("""rechnung|zahlbar|zahlungsziel|faellig""").containsMatchIn(alles) -> "Überweisung"
+            else -> null
+        }
     }
 
     // Aussteller, den die App noch nicht kennt

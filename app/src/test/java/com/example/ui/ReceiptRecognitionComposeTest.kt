@@ -60,9 +60,10 @@ class ReceiptRecognitionComposeTest {
         start(transaction = BankTransaction("t1", "konto", "2026-11-25", amount = -245.0, counterparty = "Dachbau Muster", purpose = "Rechnung 2026-118"))
         capture("handy-erfassen"); ui.onNodeWithTag("trigger_gemini_analysis_button").assertDoesNotExist()
         read(); capture("handy-ergebnis")
-        ui.runOnIdle { assertEquals(listOf("Dachbau Muster GmbH", "2026-11-18", "245,00", "haus-a", ""), listOf(draft.vendor, draft.date, draft.amount, draft.propertyId, draft.category)) }
+        ui.runOnIdle { assertEquals(listOf("Dachbau Muster GmbH", "2026-11-18", "245,00", "haus-a", "Renovierungs- / Reparaturkosten & Investitionen"), listOf(draft.vendor, draft.date, draft.amount, draft.propertyId, draft.category)) }
         ui.onNodeWithText("Beleg gelesen. 3 Angaben bitte prüfen.").assertExists()
         ui.onNodeWithTag("receipt_bank_match").performScrollTo().assertIsOn()
+        ui.runOnIdle { assertEquals("Dach & Fassade" to "4830", draft.subcategory to draft.account) }
         ui.onNodeWithTag("receipt_hint_KATEGORIE").performScrollTo(); capture("handy-hinweise")
         // Eine Änderung erledigt den Hinweis.
         ui.onNodeWithTag("edit_aussteller").performScrollTo().performTextReplacement("Dachbau Muster"); ui.waitForIdle()

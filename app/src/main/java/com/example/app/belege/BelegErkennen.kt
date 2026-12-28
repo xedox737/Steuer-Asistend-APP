@@ -26,6 +26,8 @@ data class BelegVorschlag(
     val hauptkategorie: String = "", val unterkategorie: String = "", val kontoNr: String = "",
     val beschreibung: String = "", val zahlungsart: String = "",
     val propertyId: String = "", val unitId: String = "", val unitName: String = "",
+    /** Nur wenn der Name selbst auf dem Beleg steht. */
+    val mieter: String = "",
     val bankbuchung: BelegBankbuchung? = null, val schonErfasst: Boolean = false,
     val pruefen: Map<BelegAngabe, String> = emptyMap()
 )
@@ -76,6 +78,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
             kontoNr = kategorie.wert?.kontoNr.orEmpty(),
             beschreibung = angaben.rechnungsnummer?.let { if ((betrag ?: 0) < 0) "Gutschrift $it" else "Rechnung $it" }.orEmpty(), zahlungsart = angaben.zahlungsart.orEmpty(),
             propertyId = objekt.wert?.propertyId.orEmpty(), unitId = einheit?.first?.unitId.orEmpty(), unitName = einheit?.first?.name.orEmpty(),
+            mieter = einheit?.first?.mieter?.takeIf { norm(it).let { name -> ' ' in name && enthaelt(norm(zeilen.joinToString(" ")), name) } }.orEmpty(),
             bankbuchung = buchung?.first?.takeIf { ausBuchung == null },
             schonErfasst = betrag != null && datum.isNotEmpty() && belege.any {
                 cent(it.bruttobetrag) == betrag && it.datum == datum && gleicherAussteller(it.aussteller, aussteller.wert.orEmpty())
@@ -120,12 +123,18 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         val regel = e.regeln.firstOrNull { gleicherAussteller(it.aussteller, aussteller) && it.hauptkategorie.isNotBlank() }
         if (regel != null || frueher.isNotEmpty()) {
             val wahl = regel ?: frueher.last()
+            // Im Baumarkt sagt der letzte Einkauf wenig über den nächsten: Hier zählt der Artikel, und es bleibt ein Vorschlag.
+            if (BelegKategorien.istBaumarkt(aussteller)) {
+                val artikel = BelegKategorien.vorschlag(e.zeilen, aussteller)?.takeIf { it.second.isNotEmpty() }
+                if (artikel != null && artikel != wahl.hauptkategorie to wahl.unterkategorie)
+                    return Gelesen(BelegRegel(aussteller, artikel.first, artikel.second, "").mitKonto(), "Vorschlag aus dem Belegtext, bitte prüfen")
+                if (artikel == null) return Gelesen(wahl.mitKonto(), "Kategorie wie beim letzten Einkauf, bitte prüfen")
+            }
             return Gelesen(wahl.mitKonto(), if (frueher.size > 1) "Bei diesem Aussteller gab es verschiedene Kategorien" else null)
         }
-        val text = norm(e.zeilen.joinToString(" "))
-        val stichwort = stichworte.filter { (form, _) -> form.containsMatchIn(text) }.map { it.second }.distinct().singleOrNull()
-        return if (stichwort != null) Gelesen(BelegRegel(aussteller, stichwort.first, stichwort.second, "").mitKonto(), "Kategorie über ein Stichwort vorgeschlagen")
-        else Gelesen(null, "Kategorie bitte wählen")
+        val (haupt, unter) = BelegKategorien.vorschlag(e.zeilen, aussteller) ?: return Gelesen(null, "Kategorie bitte wählen")
+        return Gelesen(BelegRegel(aussteller, haupt, unter, "").mitKonto(),
+            if (unter.isEmpty()) "Vorschlag, bitte Unterkategorie wählen" else "Vorschlag aus dem Belegtext, bitte prüfen")
     }
 
     private fun BelegRegel.mitKonto() = if (kontoNr.isNotBlank()) this else copy(kontoNr = konto(hauptkategorie, unterkategorie))
@@ -182,31 +191,5 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         // Passen mehrere gleich gut, entscheidet der Nutzer später im Bankabgleich.
         val wahl = (if (eindeutig.isNotEmpty()) eindeutig else mitName).singleOrNull() ?: return null
         return BelegBankbuchung(wahl.transactionId, wahl.counterparty.ifBlank { wahl.purpose }, eindeutig.isNotEmpty()) to cent(wahl.absoluteAmount)
-    }
-
-    companion object {
-        private const val BETRIEB = "Betriebs- / Nebenkosten"
-        private const val KAUF = "Anschaffungskosten"
-        private const val AUSGABEN = "Sonstige Ausgaben"
-        /** Nur eindeutige Begriffe; das Ergebnis bleibt immer ein markierter Vorschlag. */
-        internal val stichworte: List<Pair<Regex, Pair<String, String>>> = listOf(
-            "grundsteuer|grundbesitzabgabe" to (BETRIEB to "Grundsteuer"),
-            "schornsteinfeger|kehrarbeit|feuerstaettenschau" to (BETRIEB to "Schornsteinreinigung"),
-            "abfallgebuehr|muellgebuehr|restmuell|muellabfuhr" to (BETRIEB to "Müllbeseitigung"),
-            "gebaeudeversicherung" to (BETRIEB to "Gebäudeversicherung"),
-            "haftpflichtversicherung" to (BETRIEB to "Sach- und Haftpflichtversicherung"),
-            "allgemeinstrom" to (BETRIEB to "Allgemeinstrom"),
-            "winterdienst" to (BETRIEB to "Winterdienst"),
-            "gartenpflege" to (BETRIEB to "Gartenpflege"),
-            "treppenhausreinigung" to (BETRIEB to "Gebäudereinigung"),
-            "aufzugswartung" to (BETRIEB to "Aufzug sowie Aufzugswartung"),
-            "legionellen" to (BETRIEB to "Legionellenuntersuchung"),
-            "rauchmelder|rauchwarnmelder" to (BETRIEB to "Wartung Rauchmelder & Feuerlöscher"),
-            "heizungswartung|thermenwartung|wartung (der )?(heizung|therme|gastherme)" to (BETRIEB to "Wartung der Heizungsanlage / Thermen"),
-            "grunderwerbsteuer" to (KAUF to "Grunderwerbsteuer"),
-            "\\bnotar\\b|notariat|notarin" to (KAUF to "Notarkosten"),
-            "maklerprovision|maklercourtage" to (KAUF to "Maklerprovision"),
-            "steuerberatung|steuerberater" to (AUSGABEN to "Steuerberatungskosten")
-        ).map { (form, kategorie) -> Regex(form) to kategorie }
     }
 }
