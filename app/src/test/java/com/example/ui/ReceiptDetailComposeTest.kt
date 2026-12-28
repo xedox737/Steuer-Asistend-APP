@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.example.app.belege.OffenerSchritt
 import com.example.data.BankReceiptLink
 import com.example.data.BankTransaction
 import com.example.data.Receipt
@@ -58,9 +59,10 @@ class ReceiptDetailComposeTest {
                 var editing by remember { mutableStateOf(false) }
                 ReceiptDetailLayout(receipt, "Wohnung 1", if (assigned) listOf(link to transaction) else emptyList(), bitmap,
                     editing = editing, onEditingChange = { editing = it },
-                    onBack = { backPresses++ }, onReview = if (review) ({ reviews++ }) else null, onShare = { shares++ }, onFullScreen = {},
+                    onBack = { backPresses++ }, onReview = { reviews++ }, onShare = { shares++ }, onFullScreen = {},
                     onDownload = { downloads++ }, onReplace = { replacements++ }, onDelete = { deletions++ },
                     onUnlink = { _, _ -> unlinks++ },
+                    openSteps = listOfNotNull(OffenerSchritt.BANKBUCHUNG.takeIf { !assigned }, OffenerSchritt.BESTAETIGEN.takeIf { review }),
                     bankPicker = { Text("Buchungsauswahl") },
                     editor = { done -> Button(onClick = done) { Text("Editor schließen") } },
                     additionalData = { Text("DATEV-Prüfdaten") })
@@ -133,6 +135,15 @@ class ReceiptDetailComposeTest {
         ui.onNodeWithTag("receipt_bank_assign").performClick()
         ui.onNodeWithText("Buchungsauswahl").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Verknüpfung lösen").assertDoesNotExist()
+    }
+
+    @Test fun openStepsDisappearWhenEverythingIsDone() {
+        show()
+        ui.onNodeWithTag("receipt_open_steps").assertDoesNotExist()
+        ui.onNodeWithTag("receipt_review_open").assertDoesNotExist()
+        ui.onNodeWithText("Extrahierte Belegdaten").assertDoesNotExist()
+        ui.onNodeWithText("Google Drive Status").assertDoesNotExist()
+        ui.onNodeWithText("Dokument prüfen").assertDoesNotExist()
     }
 
     @Test fun factsLeadToTheEditorAndReviewIsOfferedOnlyWhenNeeded() {

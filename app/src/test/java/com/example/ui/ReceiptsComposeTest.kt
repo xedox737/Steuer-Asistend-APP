@@ -139,6 +139,53 @@ class ReceiptsComposeTest {
         choose("edit_receipt_property", "Haus A"); ui.onNodeWithTag("edit_receipt_wohneinheit_dropdown").assertTextContains("Gesamtobjekt / Allgemein")
     }
 
+    @Test fun openStepsLeadFromCategoryToDatevReleaseAndThenDisappear() {
+        seed()
+        runBlocking { db.receiptDao().insertReceipt(stored(803).copy(hauptkategorie = "", unterkategorie = "", kontoNr = "", bruttobetrag = -61.57, zahlungsart = "Girocard/EC")) }
+        ui.waitUntilAndroidState(15_000) { vm.receipts.value.any { it.id == 803 && it.hauptkategorie.isBlank() } }
+        ui.onNodeWithTag("receipt_item_803").performClick(); waitFor("receipt_open_steps"); capture("handy-details-offen")
+        ui.onNodeWithText("Noch 2 Dinge offen").assertExists()
+        ui.onNodeWithTag("receipt_fact_category").performScrollTo().assert(hasText("Fehlt noch"))
+        // Ohne Kategorie gibt es keine Freigabe.
+        ui.onNodeWithTag("receipt_step_datev").performScrollTo().assertIsNotEnabled().performClick()
+        ui.onNodeWithTag("receipt_datev_release").assertDoesNotExist()
+
+        ui.onNodeWithTag("receipt_step_category").performScrollTo().performClick(); waitFor("receipt_step_category_choices"); capture("handy-details-kategorie")
+        assertTrue("Auswahl klappt unter dem Schritt auf", top("receipt_step_category_choices") > top("receipt_step_category"))
+        ui.onNode(hasText("Renovierungs- / Reparaturkosten & Investitionen") and hasAnyAncestor(hasTestTag("receipt_step_category_choices"))).performScrollTo().performClick()
+        waitFor("receipt_step_subcategory_choices")
+        assertEquals("Erst der zweite Tipp speichert", "", stored(803).hauptkategorie)
+        ui.onNode(hasText("Sanitär") and hasAnyAncestor(hasTestTag("receipt_step_subcategory_choices"))).performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("receipt_step_category").fetchSemanticsNodes().isEmpty() }
+        val categorised = stored(803)
+        assertEquals("Renovierungs- / Reparaturkosten & Investitionen" to "Sanitär", categorised.hauptkategorie to categorised.unterkategorie)
+        assertEquals("4830", categorised.kontoNr); assertEquals("Beschreibung 803", categorised.beschreibung); assertEquals("haus-a", categorised.propertyId)
+
+        ui.onNodeWithText("Noch eine Sache offen").assertExists()
+        ui.onNodeWithTag("receipt_step_datev").performScrollTo().performClick(); waitFor("receipt_datev_release")
+        ui.onNode(hasText("-61,57 €") and hasAnyAncestor(hasTestTag("receipt_datev_release"))).assertExists(); capture("handy-details-datev")
+        assertEquals("OFFEN", stored(803).freigabestatus)
+        ui.onNodeWithTag("receipt_datev_confirm").performScrollTo().performClick()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("receipt_open_steps").fetchSemanticsNodes().isEmpty() }
+        assertEquals("FREIGEGEBEN", stored(803).freigabestatus)
+        ui.onNodeWithTag("receipt_more_data").performScrollTo().performClick()
+        ui.onNodeWithTag("receipt_approval_status").performScrollTo().assertTextEquals("DATEV-Freigabe: Freigegeben")
+        ui.onNodeWithText("Beschreibung 803").assertExists(); capture("handy-details-fertig")
+    }
+
+    @Test fun fullScreenTurnsThroughAllPages() {
+        seed()
+        val files = (1..2).map { page -> java.io.File(ui.activity.filesDir, "seite$page.png").apply {
+            outputStream().use { android.graphics.Bitmap.createBitmap(60, 90 + page, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } }
+        val paths = files.map { it.absolutePath }
+        ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme { ReceiptFullScreen(paths, paths.first(), receiptDetailBitmap(paths.first())!!) {} } } }
+        waitFor("receipt_full_page")
+        ui.onNodeWithTag("receipt_full_page").assertTextEquals("Seite 1 von 2"); ui.onNodeWithTag("receipt_full_previous").assertIsNotEnabled()
+        ui.onNodeWithTag("receipt_full_next").performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("receipt_full_page").assertTextEquals("Seite 2 von 2"); ui.onNodeWithTag("receipt_full_next").assertIsNotEnabled()
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithContentDescription("Vollbild Beleg").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test fun missingAmountBlocksConfirmation() {
         seed()
         runBlocking { db.receiptDao().insertReceipt(stored(801).copy(bruttobetrag = 0.0)) }

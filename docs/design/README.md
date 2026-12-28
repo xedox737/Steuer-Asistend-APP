@@ -21,6 +21,6 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 ## Belege
 - Übersicht (`Belege`): nach Monaten gruppiert, mit Monatssumme. Zeile mit Bild, Betrag, Prüfstatus und „Bankbuchung ✓“. Kein Löschen in der Zeile und kein zweiter Plus-Knopf; „Scannen“ steht in der unteren Leiste.
 - KI-Suche im Suchfeld, Status und Sortierung als Auswahlfelder (`Belege-Status-offen`). Ansicht, Kategorie und Export stehen hinter dem Filterknopf oben rechts.
-- Details (`Belegdetails`): Kopf mit Betrag, großer Beleg, vier Aktionen, Angaben als Kacheln (Antippen öffnet das Formular), Papierkorb oben rechts. Ohne Belegbild schrumpft das Bildfeld auf den Hinweis.
-- „Bankbuchung zuordnen“ klappt Suche und passende Buchungen direkt darunter auf (`Belegdetails-Buchung-offen`).
+- Details (`Belegdetails`): Kopf mit Betrag, großer Beleg, vier Aktionen, Angaben als Kacheln (Antippen öffnet das Formular), Papierkorb oben rechts. Ganz oben steht nur, was noch fehlt („Noch 4 Dinge offen“); Erledigtes verschwindet (`Belegdetails-Fertig`). Nichts steht doppelt: keine Tabelle „Extrahierte Belegdaten“, keine technischen IDs, kein Google-Drive-Status. Ohne Belegbild schrumpft das Bildfeld auf den Hinweis.
+- „Bankbuchung zuordnen“ klappt Suche und passende Buchungen direkt unter dem Schritt auf (`Belegdetails-Buchung-offen`), ebenso die Kategorie-Auswahl und die DATEV-Freigabe (`Belegdetails-DATEV-offen`). Die Freigabe geht erst mit Kategorie.
 - Tablet: Liste und Details nebeneinander (`Belege-Tablet`); Formular und Prüfung öffnen als eigene Seite.

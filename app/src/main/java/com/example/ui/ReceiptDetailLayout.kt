@@ -40,15 +40,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.app.belege.OffenerSchritt
 import com.example.data.BankReceiptLink
 import com.example.data.BankTransaction
 import com.example.data.Receipt
 import com.example.data.ReceiptItem
-import kotlinx.coroutines.launch
 
 /**
  * Belegdetails nach Vorlage: Kopf mit Betrag, großer Beleg, Aktionen, Angaben und Bankbuchungen.
- * Ohne [onBack] steht die Seite neben der Liste und hat keinen Zurück-Pfeil; ohne [onReview] ist der Beleg schon bestätigt.
+ * Ohne [onBack] steht die Seite neben der Liste und hat keinen Zurück-Pfeil. [openSteps] steht ganz oben und nennt nur, was noch fehlt.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -66,7 +66,7 @@ internal fun ReceiptDetailLayout(
     onEditingChange: (Boolean) -> Unit,
     onFileChange: (Int) -> Unit = {},
     onBack: (() -> Unit)?,
-    onReview: (() -> Unit)? = null,
+    onReview: () -> Unit = {},
     onShare: () -> Unit,
     onFullScreen: () -> Unit,
     onDownload: () -> Unit,
@@ -76,11 +76,16 @@ internal fun ReceiptDetailLayout(
     editor: @Composable (() -> Unit) -> Unit,
     bankPicker: @Composable (close: () -> Unit) -> Unit = {},
     renovation: @Composable () -> Unit = {},
+    openSteps: List<OffenerSchritt> = emptyList(),
+    categoryPicker: @Composable (close: () -> Unit) -> Unit = {},
+    datevRelease: @Composable (close: () -> Unit) -> Unit = {},
+    bankWarnings: List<String> = emptyList(),
+    notice: @Composable () -> Unit = {},
+    documentCheck: @Composable () -> Unit = {},
     additionalData: @Composable () -> Unit
 ) {
     var additionalExpanded by remember(receipt.id) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val extraTarget = remember { BringIntoViewRequester() }
+    var checkingDocument by remember(receipt.id) { mutableStateOf(false) }
     BackHandler(enabled = editing) { onEditingChange(false) }
     val window = LocalConfiguration.current
     val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
@@ -103,16 +108,13 @@ internal fun ReceiptDetailLayout(
                 trash()
             }
             ReceiptHero(receipt)
-            val review = @Composable {
-                if (onReview != null) Ui2PrimaryButton("Beleg prüfen und bestätigen", onReview, Modifier.fillMaxWidth().testTag("receipt_review_open"))
-            }
+            val steps = @Composable { notice(); ReceiptOpenSteps(openSteps, onReview, categoryPicker, bankPicker, datevRelease) }
             val document: @Composable ColumnScope.() -> Unit = {
                 // Ohne Belegbild bleibt nur Platz für den Hinweis.
                 val height = if (bitmap == null && !loading) Modifier.heightIn(min = 120.dp) else if (twoColumns) Modifier.height(420.dp) else Modifier.height(230.dp)
-                ReceiptPhoto(bitmap, loading, previewMessage, height, onFullScreen) {
-                    additionalExpanded = true
-                    scope.launch { extraTarget.bringIntoView() }
-                }
+                ReceiptPhoto(bitmap, loading, previewMessage, height, onFullScreen) { checkingDocument = !checkingDocument }
+                // Suche nach dem Original und technische Angaben braucht nur, wer das Dokument nicht sehen kann.
+                if (checkingDocument && bitmap == null && !loading) Ui2Card { documentCheck() }
                 if (fileCount > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton({ onFileChange(fileIndex - 1) }, enabled = fileIndex > 0) { Text("Vorherige") }
                     Text("Datei ${fileIndex + 1}/$fileCount", style = MaterialTheme.typography.bodySmall)
@@ -122,19 +124,17 @@ internal fun ReceiptDetailLayout(
                 message?.let { Text(it, Modifier.testTag("receipt_detail_message"), style = MaterialTheme.typography.bodyMedium) }
             }
             val facts: @Composable ColumnScope.() -> Unit = {
-                ReceiptFacts(receipt, propertyName, edit)
-                ReceiptBankCard(receipt.id, entries, bankPicker, onUnlink)
-                ReceiptItemsCard(receipt.getPositionenList())
+                ReceiptFacts(receipt, propertyName, OffenerSchritt.KATEGORIE in openSteps, edit)
+                ReceiptBankCard(receipt.id, entries, bankWarnings, OffenerSchritt.BANKBUCHUNG !in openSteps, bankPicker, onUnlink)
+                receipt.getPositionenList().let { if (it.isNotEmpty()) ReceiptItemsCard(it) }
                 Ui2Card {
                     renovation()
-                    Column(Modifier.bringIntoViewRequester(extraTarget), Arrangement.spacedBy(Ui2.spacing)) {
-                        ReceiptExpandRow("Weitere Belegdaten", "Steuerdaten, DATEV und Dokumentdiagnose", Icons.Outlined.Info, Ui2Tone.Neutral, additionalExpanded,
-                            Modifier.testTag("receipt_more_data")) { additionalExpanded = !additionalExpanded }
-                        if (additionalExpanded) additionalData()
-                    }
+                    ReceiptExpandRow("Mehr", "Beschreibung und DATEV-Stand", Icons.Outlined.Info, Ui2Tone.Neutral, additionalExpanded,
+                        Modifier.testTag("receipt_more_data")) { additionalExpanded = !additionalExpanded }
+                    if (additionalExpanded) additionalData()
                 }
             }
-            if (twoColumns) Ui2Columns(document) { review(); facts() } else { review(); document(); facts() }
+            if (twoColumns) Ui2Columns(document) { steps(); facts() } else { steps(); document(); facts() }
         }
     }
 }
@@ -217,7 +217,7 @@ private data class ReceiptFact(val label: String, val value: String, val icon: I
 
 /** Angaben als Kacheln; ein Tipp öffnet das Formular. */
 @Composable
-private fun ReceiptFacts(receipt: Receipt, propertyName: String, onEdit: () -> Unit) = BoxWithConstraints {
+private fun ReceiptFacts(receipt: Receipt, propertyName: String, categoryMissing: Boolean, onEdit: () -> Unit) = BoxWithConstraints {
     val facts = listOf(
         ReceiptFact("Kategorie", receipt.unterkategorie.ifBlank { receipt.hauptkategorie }, Ui2MenuIcons.category, "category"),
         ReceiptFact("Zahlungsart", receipt.zahlungsart, Icons.Outlined.CreditCard, "payment"),
@@ -237,7 +237,9 @@ private fun ReceiptFacts(receipt: Receipt, propertyName: String, onEdit: () -> U
                                 Icon(fact.icon, null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(fact.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(fact.value.ifBlank { "Nicht angegeben" }, style = MaterialTheme.typography.titleSmall)
+                            val missing = categoryMissing && fact.tag == "category"
+                            Text(if (missing) "Fehlt noch" else fact.value.ifBlank { "Nicht angegeben" }, style = MaterialTheme.typography.titleSmall,
+                                color = if (missing) Ui2Tone.Warning.colors.content else Color.Unspecified)
                         }
                     }
                 }
@@ -249,8 +251,11 @@ private fun ReceiptFacts(receipt: Receipt, propertyName: String, onEdit: () -> U
 /** Verbundene Buchungen mit „Verknüpfung lösen“; die Auswahl weiterer Buchungen klappt direkt darunter auf. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ReceiptBankCard(receiptId: Int, entries: List<Pair<BankReceiptLink, BankTransaction>>, picker: @Composable (() -> Unit) -> Unit,
+private fun ReceiptBankCard(receiptId: Int, entries: List<Pair<BankReceiptLink, BankTransaction>>, warnings: List<String>,
+    assignable: Boolean, picker: @Composable (() -> Unit) -> Unit,
     onUnlink: (BankReceiptLink, BankTransaction) -> Unit) {
+    // Steht das Zuordnen schon oben unter den offenen Schritten, braucht es diese Karte nicht.
+    if (entries.isEmpty() && !assignable) return
     var openLink by remember(receiptId) { mutableStateOf<String?>(null) }
     val menu = rememberUi2Menu()
     val pickerTarget = remember { BringIntoViewRequester() }
@@ -259,6 +264,8 @@ private fun ReceiptBankCard(receiptId: Int, entries: List<Pair<BankReceiptLink, 
     LaunchedEffect(menu.open, pickerSize) { if (menu.open && pickerSize > 0) pickerTarget.bringIntoView() }
     Ui2Card(Modifier.testTag("receipt_bank_links_card")) {
         if (entries.isNotEmpty()) Text("Zugeordnete Buchungen (${entries.size})", style = MaterialTheme.typography.titleSmall)
+        warnings.forEach { Text("Bankzuordnung prüfen: $it", Modifier.testTag("receipt_bank_classification_conflict"),
+            style = MaterialTheme.typography.bodySmall, color = Ui2Tone.Danger.colors.content) }
         entries.forEach { (link, transaction) ->
             val open = openLink == link.linkId
             Ui2ListRow(transaction.counterparty.ifBlank { transaction.purpose.ifBlank { "Bankbuchung" } },
@@ -278,7 +285,7 @@ private fun ReceiptBankCard(receiptId: Int, entries: List<Pair<BankReceiptLink, 
         }
         ReceiptExpandRow(if (entries.isEmpty()) "Bankbuchung zuordnen" else "Weitere Buchung zuordnen",
             if (entries.isEmpty()) "Noch keine Buchung zugeordnet" else "Zum Beispiel bei einer Teilzahlung",
-            Ui2MenuIcons.account, if (entries.isEmpty()) Ui2Tone.Warning else Ui2Tone.Neutral, menu.open, Modifier.testTag("receipt_bank_assign"), menu::toggle)
+            Ui2MenuIcons.account, Ui2Tone.Neutral, menu.open, Modifier.testTag("receipt_bank_assign"), menu::toggle)
         if (menu.open) Box(Modifier.bringIntoViewRequester(pickerTarget).onSizeChanged { pickerSize = it.height }) { picker(menu::close) }
     }
 }

@@ -19,13 +19,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.app.belege.BelegOffen
 import com.example.app.belege.BelegPruefung
 import com.example.app.belege.Belegbuchungen
+import com.example.data.BankLinkedReceiptDatevPolicy
 import com.example.data.BankReceiptDeletionPolicy
 import com.example.data.BankReceiptLink
 import com.example.data.BankTransaction
 import com.example.data.Receipt
 import com.example.util.DateFormatUtils
+import com.example.util.DatevMappingService
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +136,10 @@ private fun ReceiptDetails(viewModel: ReceiptViewModel, receiptId: Int, onBack: 
         loading = false
     }
 
+    val profile by viewModel.activeDatevProfile.collectAsStateWithLifecycle()
+    val datevRows = remember(current, profile) { DatevMappingService.buildDatevBookingRows(current, profile) }
+    val exclusions = remember(current, links, transactions) { BankLinkedReceiptDatevPolicy.exclusions(current, links, transactions) }
+    val datevStand = BelegOffen.datevStand(current, datevRows, exclusions)
     val propertyName = properties.firstOrNull { it.propertyId == current.propertyId }?.name
     if (reviewing && !editing) ReceiptReviewPage(
         current, propertyName, BelegPruefung.hinweise(current, propertyName != null, LocalDate.now()), bitmap,
@@ -168,7 +175,7 @@ private fun ReceiptDetails(viewModel: ReceiptViewModel, receiptId: Int, onBack: 
         },
         onFileChange = { selectedFile = it },
         onBack = onBack.takeIf { pane == null },
-        onReview = if (!BelegPruefung.istZuPruefen(current)) null else pane?.onReview ?: { reviewing = true },
+        onReview = pane?.onReview ?: { reviewing = true },
         onShare = {
             runCatching {
                 val intent = Intent(Intent.ACTION_SEND).apply {
@@ -192,13 +199,24 @@ private fun ReceiptDetails(viewModel: ReceiptViewModel, receiptId: Int, onBack: 
             ReceiptBankPicker(current, links, transactions) { close(); viewModel.confirmBankReceiptLink(it.transactionId, current.id) }
         },
         renovation = { RenovationReceiptSection(viewModel, current) },
-        additionalData = { ReceiptAdditionalData(current, viewModel) }
+        openSteps = BelegOffen.schritte(current, entries.isNotEmpty(), transactions.isNotEmpty(), datevStand),
+        categoryPicker = { close ->
+            ReceiptCategoryChoices { main, sub ->
+                close()
+                viewModel.updateReceipt(current.copy(hauptkategorie = main, unterkategorie = sub, kontoNr = ReceiptCategories.getSuggestedKonto(main, sub)))
+            }
+        },
+        datevRelease = { close -> ReceiptDatevRelease(current, datevRows) { close(); viewModel.updateReceipt(it) } },
+        bankWarnings = exclusions.map { it.message },
+        notice = { ReceiptDuplicateIdHint(current, viewModel) },
+        documentCheck = { ReceiptPreviewSection(current, viewModel) },
+        additionalData = { ReceiptMoreData(current, datevStand, datevRows) }
     ) }
         // Verbinden und Lösen melden hier Erfolg oder Ablehnung.
         BankMessages(viewModel)
     }
 
-    if (fullScreen && bitmap != null) FullScreenReceiptPreviewDialog(bitmap!!) { fullScreen = false }
+    if (fullScreen && bitmap != null) ReceiptFullScreen(paths, path, bitmap!!) { fullScreen = false }
     if (delete) {
         ReceiptDeleteDialog(current, links,
             onDismiss = { delete = false },
@@ -242,8 +260,8 @@ internal fun receiptDisplayDate(value: String): String = DateFormatUtils.safeFor
 internal fun parseReceiptEditAmount(value: String): Double? =
     ReceiptInputValidation.amount(value)
 
-/** Bounded first-page rendering, off the UI thread. Full document workflows remain available. */
-private fun receiptDetailBitmap(path: String): Bitmap? = runCatching {
+/** Bounded rendering of one page, off the UI thread. */
+internal fun receiptDetailBitmap(path: String, pageIndex: Int = 0): Bitmap? = runCatching {
     val file = File(path)
     val pdf = file.inputStream().use { input ->
         val header = ByteArray(5)
@@ -251,7 +269,7 @@ private fun receiptDetailBitmap(path: String): Bitmap? = runCatching {
     }
     if (pdf) ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
         PdfRenderer(descriptor).use { renderer ->
-            renderer.openPage(0).use { page ->
+            renderer.openPage(pageIndex).use { page ->
                 val ratio = 1200f / maxOf(page.width, page.height)
                 Bitmap.createBitmap((page.width * ratio).toInt().coerceAtLeast(1), (page.height * ratio).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
                     it.eraseColor(android.graphics.Color.WHITE)
