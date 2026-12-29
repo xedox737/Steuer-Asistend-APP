@@ -35,6 +35,8 @@ Aufbau (Vorschlag):
 - Die Selbstständigkeit richtet sich nach der `Gefahrenstufe`; KRITISCH braucht immer eine Bestätigung.
 
 ## Anbieter
+- Angezeigt werden überall nur aktivierte KIs (Nutzer, 29.12.2026). Ist zum Beispiel nur Gemini aktiviert, erscheint nur Gemini. Weitere stehen nur unter „KI hinzufügen“.
+- Design: `docs/design/README.md`, Abschnitt „KI & Assistent“. Der Assistent ist über einen Knopf oben rechts von jeder Seite erreichbar (Variante A).
 - Gemini und OpenAI sind zum Lesen von Belegen und Dokumenten vorhanden. Claude, Grok und die lokale KI kommen über dieselbe Schnittstelle dazu.
 - Auswertungen laufen heute nur mit Gemini; sie müssen auf alle Anbieter umgestellt werden.
 - Zugang über den eigenen API-Schlüssel des Nutzers. Für den Verkauf später ein eigener Server (eigener Auftrag).

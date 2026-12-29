@@ -1,4 +1,4 @@
-# Design-Vorlagen ImmoPilot (Stand 28.12.2026)
+# Design-Vorlagen ImmoPilot (Stand 29.12.2026)
 - `bilder/` – Vorschaubild je Seite (Handy 390×844, Tablet `-Tablet` 1280×800). Nur der sichtbare erste Bildschirm, Fotos fehlen.
 - `seiten/` – Quelltext der Design-Seiten: maßgeblich für Farben, Abstände, Texte und Inhalte unterhalb des ersten Bildschirms.
 Alle Namen und Zahlen sind Beispieldaten. `Main` ist die Übersicht (Startseite).
@@ -28,3 +28,15 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 ## App zurücksetzen (`Zuruecksetzen`)
 - Rote Zeile ganz unten in den Einstellungen, eigene Seite. Erst steht dort, was gelöscht wird und was bleibt, dann die letzte Vollsicherung, zuletzt die Bestätigung.
 - Der rote Knopf wird erst aktiv, wenn „LÖSCHEN“ eingetippt ist.
+
+## KI & Assistent
+- Zugang (`Assistent-Knopf`): violetter Knopf oben rechts im Kopfbereich, auf jeder Seite an derselben Stelle (Variante A, vom Nutzer gewählt). Ältere Vorlagen zeigen ihn noch nicht.
+- Handy: Der Assistent öffnet sich über der aktuellen Seite und kennt sie (`Assistent`, `Assistent-Antwort`). Schließen und Android-Zurück führen dorthin zurück. Tablet: rechts neben der Seite (`Assistent-Tablet`).
+- Änderungen zeigen alt und neu mit Begründung und werden bestätigt (`Assistent-Vorschlag`). Vor dem Senden an eine Cloud-KI ist der genaue Text mit Platzhaltern sichtbar (`Assistent-Senden`).
+- **Es erscheinen überall nur aktivierte KIs.** Aktiviert heißt: eingeschaltet und Schlüssel hinterlegt beziehungsweise lokales Modell geladen. Alle anderen stehen nur unter „KI hinzufügen“, das direkt darunter aufklappt (`KI-hinzufuegen-offen`).
+  - Genau eine aktiv (`KI-auswaehlen-eine`, `Assistent-nur-Gemini`): keine Auswahl, kein „Zuerst fragen“, kein „Dann fragen“; der Name steht ohne Pfeil da.
+  - Mehrere aktiv (`KI-auswaehlen`, `Assistent-KI-offen`): Umschalten im Assistenten, Reihenfolge und KI je Aufgabe in den Einstellungen – jeweils nur mit den aktiven.
+  - Keine aktiv (`Assistent-ohne-KI`): Suche in Daten und Gehirn geht weiter, dazu „KI hinzufügen“.
+  - `Assistent-Senden` gibt es nur für aktive Cloud-KIs; „Nur lokal antworten“ nur mit aktiver lokaler KI.
+- Gehirn (`Gehirn`, `Gehirn-Vorwissen`, `Gehirn-Eintrag`, `Gehirn-Tablet`): Reiter Gelernt, Regeln, Vorwissen. Unsicheres steht oben unter „Bitte prüfen“. Jeder Eintrag zeigt seine Herkunft.
+- `KI-Zentrale` ersetzt „KI & Regeln“ unter „Mehr“, dazu `KI-Selbststaendigkeit` und `KI-Protokoll`. Schlüssel werden weiter auf `KI-Anbieter` eingetragen.
