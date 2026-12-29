@@ -273,6 +273,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     // KI Adaptive Learning Rules State
     private val _learnedRules = MutableStateFlow<List<LearnedVendorRule>>(emptyList())
     val learnedRules: StateFlow<List<LearnedVendorRule>> = _learnedRules.asStateFlow()
+    private val ohneErinnerung = MutableStateFlow<Set<String>>(emptySet())
 
     val learnedRulesCount: StateFlow<Int> = _learnedRules.map { it.size }.stateIn(
         scope = viewModelScope,
@@ -640,6 +641,21 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             com.example.data.RenovationReviewCalculator.calculate(property, currentReceipts, review, documents) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    /** Regelmäßige Ausgaben aus Belegen und Buchungen; Regeln in `app/gehirn/Wiederkehrend.kt`. */
+    val wiederkehrend: StateFlow<List<com.example.app.gehirn.Wiederkehrend>> = combine(
+        combine(receipts, bankTransactions, bankReceiptLinks) { belege, buchungen, links -> Triple(belege, buchungen, links) },
+        bankRentAssignments, bankLoanAssignments, properties, ohneErinnerung
+    ) { (belege, buchungen, links), mieten, raten, immobilien, ruhend ->
+        val nachId = belege.associate { it.id to it.internalId }
+        com.example.app.gehirn.WiederkehrendErkennen().ausfuehren(com.example.app.gehirn.WiederkehrendErkennen.Eingabe(belege, buchungen,
+            links.map { it.transactionId to it.receiptInternalId.ifBlank { nachId[it.receiptId].orEmpty() } }, (mieten.map { it.transactionId } + raten.map { it.transactionId }).toSet(),
+            immobilien.filter { it.status == com.example.app.immobilien.IMMOBILIE_ARCHIVIERT }.map { it.propertyId }.toSet(), ruhend, java.time.LocalDate.now()))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun wiederkehrendErinnern(schluessel: String, erinnern: Boolean) = gehirnAendern {
+        com.example.app.gehirn.WiederkehrendErinnern(gehirn).ausfuehren(com.example.app.gehirn.WiederkehrendErinnern.Eingabe(schluessel, erinnern))
+    }
+
     fun clearRenovationError() = renovations.clearRenovationError()
 
     fun saveRenovationMeasure(measure: com.example.data.RenovationMeasure, onSaved: () -> Unit = {}) =
@@ -777,13 +793,17 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Gehirn: Regeln in app/gehirn ---
     fun loadLearnedRules() {
-        viewModelScope.launch(Dispatchers.IO) { _learnedRules.value = gehirn.alle { _driveSyncStatus.value = it } }
+        viewModelScope.launch(Dispatchers.IO) {
+            _learnedRules.value = gehirn.alle { _driveSyncStatus.value = it }
+            ohneErinnerung.value = gehirn.ruhende()
+        }
     }
 
     private fun gehirnAendern(aktion: suspend () -> Unit) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             try { aktion() } catch (e: IllegalStateException) { _driveSyncStatus.value = e.message }
             _learnedRules.value = gehirn.alle()
+            ohneErinnerung.value = gehirn.ruhende()
         }
     }
 

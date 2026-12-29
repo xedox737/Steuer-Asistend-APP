@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +73,8 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
     val loans by viewModel.allLoans.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()
 
+    val recurring by viewModel.wiederkehrend.collectAsStateWithLifecycle()
+    var showRecurring by rememberSaveable { mutableStateOf(false) }
     val today = YearMonth.now()
     var chosenMonth by rememberSaveable { mutableStateOf<String?>(null) }
     val month = chosenMonth?.let(YearMonth::parse) ?: today
@@ -113,13 +116,17 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
         shown.units = value
     }
 
+    // Erst hier, damit gewählter Monat und Scrollstand beim Zurückgehen erhalten bleiben.
+    val scroll = rememberScrollState()
+    if (showRecurring) return WiederkehrendPage(viewModel) { showRecurring = false }
+
     val window = LocalConfiguration.current
     val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet
         else Ui2.screenPadding
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val twoColumns = usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)
         Column(
-            Modifier.fillMaxSize().testTag("dashboard").verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().testTag("dashboard").verticalScroll(scroll)
                 .padding(start = margin, end = margin, bottom = Ui2.screenPadding),
             verticalArrangement = Arrangement.spacedBy(Ui2.spacing)
         ) {
@@ -136,7 +143,7 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
             val tasks: @Composable ColumnScope.() -> Unit = {
                 figures?.let { current ->
                     DashboardTasks(current, statement?.rentArrearsCount ?: 0,
-                        DashboardPresentation.openRents(units[today].orEmpty()),
+                        DashboardPresentation.openRents(units[today].orEmpty()), missingRecurring(recurring), { showRecurring = true },
                         { viewModel.setReceiptReviewFilter(ReceiptReviewFilter.REVIEW); viewModel.setScreen(AppScreen.RECEIPTS_LIST) },
                         viewModel::setScreen) { showBankAlerts = true }
                     SpendingCard(current.overview, month)
@@ -349,7 +356,7 @@ private const val VISIBLE_RENTS = 3
 
 @Composable
 private fun DashboardTasks(figures: DashboardFigures, statementArrears: Int, openRents: List<DashboardUnit>,
-    onReviewReceipts: () -> Unit, onScreen: (AppScreen) -> Unit, onBankAlerts: () -> Unit) {
+    recurring: Pair<String, String>?, onRecurring: () -> Unit, onReviewReceipts: () -> Unit, onScreen: (AppScreen) -> Unit, onBankAlerts: () -> Unit) {
     val review = figures.review
     val rows = buildList<@Composable () -> Unit> {
         if (review.receiptsToReview > 0) add {
@@ -369,6 +376,9 @@ private fun DashboardTasks(figures: DashboardFigures, statementArrears: Int, ope
                 "Zusammen ${NumberFormatter.format(more.sumOf { it.row.missing })}", Icons.Outlined.WarningAmber,
                 Ui2Tone.Warning, onClick = { onScreen(AppScreen.RENT_OVERVIEW) })
         }
+        recurring?.let { (title, detail) -> add {
+            Ui2ListRow(title, Modifier.testTag("dashboard_task_recurring"), detail, Icons.Outlined.EventRepeat, Ui2Tone.Warning, onClick = onRecurring)
+        } }
         if (figures.openBankEntries > 0 || review.uncheckedBankEntries > 0) add {
             Ui2ListRow("Offene Buchungen: ${figures.openBankEntries}", Modifier.testTag("dashboard_task_bank"),
                 if (review.uncheckedBankEntries > 0) "${review.uncheckedBankEntries} ohne Kategorie, Belege dort noch nicht geprüft"

@@ -31,7 +31,7 @@ neuen, nicht klassifizierten `getSharedPreferences`-Aufrufen fehl.
 | unit_rental_detail_prefs | Zahlungsart, Fälligkeit, Kaution und Zimmer je Objekt/Einheit | BACKUP |
 | utility_statement_prefs | Gespeicherte Nebenkostenabrechnungen und Verbrauchswerte je Objekt, Jahr und Mietverhältnis | BACKUP |
 | bank_transaction_notes | Notizen unter unveränderter transactionId | BACKUP |
-| ki_learned_rules_prefs | Gelernte fachliche Vendor-Regeln | BACKUP (zusätzlich zum bisherigen Stammdatenpfad) |
+| ki_learned_rules_prefs | Gelernte fachliche Vendor-Regeln (`rule_…`), regelmäßige Ausgaben ohne Erinnerung (`ruhe_…`) | BACKUP (zusätzlich zum bisherigen Stammdatenpfad) |
 | logbook_drafts | Lokale Fahrtenentwürfe und Wiederholkennungen | BACKUP |
 | ai_provider_settings | Anbieterauswahl und Modell; verschlüsselte API-Schlüssel und IVs | BACKUP: ausschließlich receipt_analysis_provider und openai_model; alle Credentials SECRET |
 | google_drive_prefs | Gewähltes Objekt, automatische Sicherung; Verbindung und Token | BACKUP: ausschließlich selected_property_id und auto_backup; Token SECRET; Anmeldung/Verbindungsstatus LOCAL_ONLY |

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Lock
@@ -81,6 +82,8 @@ internal object GehirnModul {
     /** Was das Vorwissen zur Kategorie des Belegs sagt; ohne passenden Eintrag bleibt der Platz leer. */
     @Composable
     fun Belegwissen(viewModel: ReceiptViewModel, receipt: Receipt) {
+        val recurring by viewModel.wiederkehrend.collectAsStateWithLifecycle()
+        UnusualAmountNotice(recurring, receipt)
         val summaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
         val hint = Vorwissen.zumBeleg(receipt.hauptkategorie, receipt.unterkategorie,
             summaries[receipt.propertyId]?.basis?.let { RenovationReviewCalculator.inPeriod(receipt, it) }) ?: return
@@ -107,7 +110,9 @@ private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
     // Aussteller des geöffneten Eintrags oder [NEW_RULE].
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var bank by rememberSaveable { mutableStateOf(false) }
+    var recurring by rememberSaveable { mutableStateOf(false) }
     val states = rememberSaveableStateHolder()
+    if (recurring) return WiederkehrendPage(viewModel) { recurring = false }
     if (bank) {
         val accounts by viewModel.bankAccounts.collectAsStateWithLifecycle()
         BankRulesPage(viewModel, bankRules, accounts, properties) { bank = false }
@@ -132,7 +137,7 @@ private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
         states.SaveableStateProvider("list") {
             Ui2Page(GehirnModul.menue.titel, "Hier schaut die App immer zuerst nach", onBack, "gehirn") {
                 val list: @Composable ColumnScope.() -> Unit = {
-                    GehirnList(viewModel, entries, bankRules, tab, { tab = it; selected = null }, query, { query = it }, selected, { selected = it }) { bank = true }
+                    GehirnList(viewModel, entries, bankRules, tab, { tab = it; selected = null }, query, { query = it }, selected, { selected = it }, { recurring = true }) { bank = true }
                 }
                 if (wide) Ui2Columns(list) {
                     if (open) detail() else Ui2Notice("Tippe links auf einen Eintrag, um ihn anzusehen oder zu ändern.", Ui2Tone.Info, Icons.Outlined.MenuBook, "gehirn_pick")
@@ -144,7 +149,7 @@ private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun ColumnScope.GehirnList(viewModel: ReceiptViewModel, entries: List<GehirnEintrag>, bankRules: List<BankLearningRule>, tab: Int, onTab: (Int) -> Unit,
-    query: String, onQuery: (String) -> Unit, selected: String?, onSelect: (String) -> Unit, onBankRules: () -> Unit) {
+    query: String, onQuery: (String) -> Unit, selected: String?, onSelect: (String) -> Unit, onRecurring: () -> Unit, onBankRules: () -> Unit) {
     fun ownBankRule(rule: BankLearningRule) = rule.source != BankRuleSource.LEARNED_FROM_CONFIRMATIONS
     val (rules, learned) = entries.partition { it.eigene }
     val (ownBank, learnedBank) = bankRules.filter { it.state != BankRuleState.REJECTED }.partition(::ownBankRule)
@@ -161,9 +166,16 @@ private fun ColumnScope.GehirnList(viewModel: ReceiptViewModel, entries: List<Ge
     val (income, vendors) = shown.partition { it.isIncome() }
     if (tab == 0 && wanted.isEmpty()) Box(Modifier.testTag("gehirn_hint")) {
         SettingsInfo("Was es kann", "Es merkt sich, wie du Belege und Zahlungen einordnest, und schlägt es beim nächsten Mal vor. " +
-            "Deine festen Regeln gehen immer vor. Du kannst alles ansehen, ändern oder vergessen. Es arbeitet auch ohne KI.")
+            "Deine festen Regeln gehen immer vor. Es erkennt auch, was regelmäßig kommt, und erinnert, wenn etwas fehlt. Du kannst alles ansehen, ändern oder vergessen. Es arbeitet auch ohne KI.")
     }
     if (tab == 0) CheckCard(shown.filter { it.stand == GehirnStand.PRUEFEN }, viewModel::gehirnEntscheiden)
+    if (tab == 0 && wanted.isEmpty()) {
+        val recurring by viewModel.wiederkehrend.collectAsStateWithLifecycle()
+        val missing = recurring.count { it.fehlt }
+        Ui2Card { Ui2ListRow("Regelmäßige Ausgaben", Modifier.testTag("gehirn_recurring"),
+            if (missing > 0) "${recurring.size} erkannt · $missing vermutlich offen" else if (recurring.isEmpty()) "Noch nichts erkannt" else "${recurring.size} erkannt",
+            Icons.Outlined.EventRepeat, if (missing > 0) Ui2Tone.Warning else Ui2Tone.Ai, onClick = onRecurring) }
+    }
     if (tab == 1) {
         Ui2Notice("Feste Regeln gehen immer vor. Die App ändert sie nicht selbst.", Ui2Tone.Info, Icons.Outlined.Lock, "gehirn_rules_hint")
         Ui2SecondaryButton("Regel hinzufügen", { onSelect(NEW_RULE) }, Modifier.fillMaxWidth().testTag("gehirn_add"), icon = Icons.Default.Add)
