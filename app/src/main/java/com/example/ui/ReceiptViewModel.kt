@@ -2656,12 +2656,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
                 com.example.data.BankRuleState.REJECTED -> {
-                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → Einstellungen → Gehirn → Bankregeln geprüft werden.")
+                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → Einstellungen → Gedächtnis → Bankregeln geprüft werden.")
                     return@launch
                 }
             }
             dao.upsertRule(rule)
-            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → Einstellungen → Gehirn → Bankregeln ausdrücklich aktiviert werden.")
+            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → Einstellungen → Gedächtnis → Bankregeln ausdrücklich aktiviert werden.")
         }
     }
 

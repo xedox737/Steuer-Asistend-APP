@@ -115,7 +115,7 @@ class MoreMenuComposeTest {
             }
         }
         ui.onNodeWithText("Immobilien verwalten").assertDoesNotExist()
-        ui.onNodeWithText("Gehirn").assertDoesNotExist()
+        ui.onNodeWithText("Gedächtnis").assertDoesNotExist()
         ui.onNodeWithText("Objekte & Steuern").assertDoesNotExist()
         menu().performScrollToIndex(0); shell()
         val colored = capture("393-overview").toMutableSet()

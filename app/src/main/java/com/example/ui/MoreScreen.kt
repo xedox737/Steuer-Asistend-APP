@@ -120,7 +120,7 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
             Ui2RowDivider()
             MoreRow("Über ImmoPilot", "Version und wichtige Hinweise", Icons.Outlined.Info, Ui2Tone.Neutral) { open("about") }
             Ui2RowDivider()
-            MoreRow("Einstellungen", "Gehirn, KI, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
+            MoreRow("Einstellungen", "Gedächtnis, KI, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
             VerbesserungenAnschluss.modul?.menue?.run {
                 Ui2RowDivider()
                 MoreRow(titel, untertitel, icon, tone) { open("improvements") }

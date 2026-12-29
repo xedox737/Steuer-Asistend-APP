@@ -224,7 +224,7 @@ private fun AnalysisProviderSelection(viewModel: ReceiptViewModel, state: AiProv
                 SettingsRow(provider.title, "API-Schlüssel nötig", provider.icon, provider.tone, "add_${provider.name}") { onSetUp(provider) }
             }
         }
-        Ui2Notice("Das Gehirn gehört der App. Beim Wechsel der KI bleibt alles Gelernte erhalten.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
+        Ui2Notice("Das Gedächtnis gehört der App. Beim Wechsel der KI bleibt alles Gelernte erhalten.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
     })
 }
 

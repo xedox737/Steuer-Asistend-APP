@@ -14,7 +14,7 @@ internal object Seiten {
         "renovation_overview" to "Sanierungs-Monitor", "renovation_cases" to "Prüffälle", "renovation_measure_detail" to "Sanierungsmaßnahme",
         "datev" to "DATEV Export", "logbook" to "Fahrtenbuch", "logbook_overview" to "Fahrtenbuch", "logbook_trips" to "Alle Fahrten", "logbook_trip" to "Gespeicherte Fahrt",
         "logbook_entry" to "Neue Fahrt", "logbook_suggestions" to "Fahrtvorschläge", "logbook_standard_routes" to "Standardrouten",
-        "gehirn" to "Gehirn", "gehirn_detail" to "Gehirn: Eintrag", "backup" to "Daten & Sicherung", "help_faq" to "Hilfe", "about" to "Über ImmoPilot",
+        "gehirn" to "Gedächtnis", "gehirn_detail" to "Gedächtnis: Eintrag", "backup" to "Daten & Sicherung", "help_faq" to "Hilfe", "about" to "Über ImmoPilot",
         "receipt_step_category" to "Beleg: Kategorie wählen",
         "settings_overview" to "Einstellungen", "settings_ki" to "KI-Einstellungen"
     )

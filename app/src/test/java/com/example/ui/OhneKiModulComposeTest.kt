@@ -37,7 +37,7 @@ class OhneKiModulComposeTest {
         ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen"))
         ui.onNodeWithTag("more_item_App-Einstellungen").performClick()
         ui.onNodeWithTag("settings_row_ki").assertDoesNotExist()
-        ui.onNodeWithTag("settings_row_gehirn").performClick(); ui.onNodeWithText("Im Gehirn suchen").assertIsDisplayed()
+        ui.onNodeWithTag("settings_row_gehirn").performClick(); ui.onNodeWithText("Im Gedächtnis suchen").assertIsDisplayed()
         back(); ui.onNodeWithTag("settings_overview").performScrollToNode(hasTestTag("settings_row_ROUTES"))
         ui.onNodeWithTag("settings_row_ROUTES").performClick(); ui.onNodeWithTag("edit_provider_key").assertIsDisplayed()
     }

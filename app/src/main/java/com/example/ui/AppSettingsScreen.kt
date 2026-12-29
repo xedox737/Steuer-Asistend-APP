@@ -79,8 +79,8 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, 
 @Composable
 private fun SettingsOverview(state: AiProviderState, gehirn: String, colorScheme: Farbschema, onBack: () -> Unit, onPage: (String) -> Unit) =
     SettingsPage("App-Einstellungen", "Alles passend zu deiner Nutzung", onBack, "overview", left = {
-        Ui2Section(if (KiAnschluss.vorhanden) "Gehirn & KI" else "Gehirn") {
-            SettingsRow("Gehirn", gehirn, GehirnModul.menue.icon, GehirnModul.menue.tone, "gehirn") { onPage("gehirn") }
+        Ui2Section(GehirnModul.menue.titel + if (KiAnschluss.vorhanden) " & KI" else "") {
+            SettingsRow(GehirnModul.menue.titel, gehirn, GehirnModul.menue.icon, GehirnModul.menue.tone, "gehirn") { onPage("gehirn") }
             KiAnschluss.modul?.let { ki ->
                 Ui2RowDivider()
                 SettingsRow("KI-Einstellungen", ki.kurzstand(state), Icons.Outlined.AutoAwesome, Ui2Tone.Ai, "ki") { onPage("ki") }

@@ -169,7 +169,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         buchung?.propertyId?.takeIf(String::isNotBlank)?.let { id -> e.objekte.firstOrNull { it.propertyId == id } }
             ?.let { return Gelesen(BelegObjektTreffer(it, text), "Objekt aus der Bankbuchung übernommen") }
         regel(e, aussteller)?.takeIf { it.propertyId.isNotBlank() }?.let { regel ->
-            e.objekte.firstOrNull { it.propertyId == regel.propertyId }?.let { return Gelesen(BelegObjektTreffer(it, text), if (regel.eigene) null else "Objekt wie im Gehirn hinterlegt") }
+            e.objekte.firstOrNull { it.propertyId == regel.propertyId }?.let { return Gelesen(BelegObjektTreffer(it, text), if (regel.eigene) null else "Objekt wie im Gedächtnis hinterlegt") }
         }
         val frueher = e.belege.filter { gleicherAussteller(it.aussteller, aussteller) }.map { it.propertyId }
         if (frueher.size > 1 && frueher.distinct().size == 1 && e.objekte.size > 1) e.objekte.firstOrNull { it.propertyId == frueher.first() }

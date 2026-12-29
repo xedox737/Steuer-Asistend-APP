@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -64,11 +65,11 @@ private fun GehirnEintrag.isIncome() = hauptkategorie == "Miete, Nebenkosten & K
 private fun times(count: Int) = "$count-mal"
 
 /**
- * Das Gehirn meldet hier Menüeintrag und Seite an; Regeln und Vorwissen stehen in `app/gehirn`. Es kennt das KI-Modul nicht:
+ * Das Gehirn (in der App „Gedächtnis“ genannt) meldet hier Menüeintrag und Seite an; Regeln und Vorwissen stehen in `app/gehirn`. Es kennt das KI-Modul nicht:
  * Ohne KI arbeitet es unverändert weiter, und eine KI bekommt daraus nur, was die App ihr mitgibt.
  */
 internal object GehirnModul {
-    val menue = Menueeintrag("Gehirn", "Gelerntes, eigene Regeln, Vorwissen", Icons.Outlined.Psychology, Ui2Tone.Ai)
+    val menue = Menueeintrag("Gedächtnis", "Gelerntes, eigene Regeln, Vorwissen", Icons.Outlined.Psychology, Ui2Tone.Ai)
 
     fun kurzstand(entries: List<GehirnEintrag>): String {
         val open = entries.count { it.stand == GehirnStand.PRUEFEN }
@@ -113,10 +114,9 @@ private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             return@BoxWithConstraints
         }
         states.SaveableStateProvider("list") {
-            Ui2Page("Gehirn", "Hier schaut die App immer zuerst nach", onBack, "gehirn") {
+            Ui2Page(GehirnModul.menue.titel, "Hier schaut die App immer zuerst nach", onBack, "gehirn") {
                 val list: @Composable ColumnScope.() -> Unit = {
                     GehirnList(viewModel, entries, bankRules, tab, { tab = it; selected = null }, query, { query = it }, selected, { selected = it }) { bank = true }
-                    if (tab == 0) Ui2Notice("Das Gehirn gehört der App. Es arbeitet auch ohne KI.", Ui2Tone.Ai, GehirnModul.menue.icon, "gehirn_hint")
                 }
                 if (wide) Ui2Columns(list) {
                     if (open) detail() else Ui2Notice("Tippe links auf einen Eintrag, um ihn anzusehen oder zu ändern.", Ui2Tone.Info, Icons.Outlined.MenuBook, "gehirn_pick")
@@ -134,7 +134,7 @@ private fun ColumnScope.GehirnList(viewModel: ReceiptViewModel, entries: List<Ge
     val (ownBank, learnedBank) = bankRules.filter { it.state != BankRuleState.REJECTED }.partition(::ownBankRule)
     Ui2SegmentedControl(listOf("Gelernt ${learned.size + learnedBank.size}", "Regeln ${rules.size + ownBank.size}", "${if (LocalDensity.current.fontScale > 1.3f) "Wissen" else "Vorwissen"} ${Vorwissen.belege.size}"), tab, onTab,
         Modifier.testTag("gehirn_tabs"))
-    OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().testTag("gehirn_search"), placeholder = { Text("Im Gehirn suchen") },
+    OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().testTag("gehirn_search"), placeholder = { Text("Im Gedächtnis suchen") },
         leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = Ui2.controlShape)
     val wanted = BelegText.norm(query)
     fun hit(vararg texts: String) = wanted.isEmpty() || texts.any { wanted in BelegText.norm(it) }
@@ -143,6 +143,10 @@ private fun ColumnScope.GehirnList(viewModel: ReceiptViewModel, entries: List<Ge
     val shown = (if (tab == 0) learned else rules).filter { hit(it.aussteller, it.hauptkategorie, it.unterkategorie) }.sortedBy { it.aussteller.lowercase() }
     val bank = (if (tab == 0) learnedBank else ownBank).filter { hit(it.displayName) }
     val (income, vendors) = shown.partition { it.isIncome() }
+    if (tab == 0 && wanted.isEmpty()) Box(Modifier.testTag("gehirn_hint")) {
+        SettingsInfo("Was es kann", "Es merkt sich, wie du Belege und Zahlungen einordnest, und schlägt es beim nächsten Mal vor. " +
+            "Deine festen Regeln gehen immer vor. Du kannst alles ansehen, ändern oder vergessen. Es arbeitet auch ohne KI.")
+    }
     if (tab == 0) CheckCard(shown.filter { it.stand == GehirnStand.PRUEFEN }, viewModel::gehirnEntscheiden)
     if (tab == 1) {
         Ui2Notice("Feste Regeln gehen immer vor. Die App ändert sie nicht selbst.", Ui2Tone.Info, Icons.Outlined.Lock, "gehirn_rules_hint")
@@ -303,7 +307,7 @@ private fun ColumnScope.GehirnDetail(viewModel: ReceiptViewModel, entry: GehirnE
     Ui2PrimaryButton(if (entry == null) "Regel speichern" else "Speichern", { save(entry?.eigene ?: true) }, Modifier.fillMaxWidth().testTag("gehirn_save"), enabled = ready, icon = Icons.Default.Check)
     if (entry?.eigene == false) Ui2SecondaryButton("Als feste Regel übernehmen", { save(true) }, Modifier.fillMaxWidth().testTag("gehirn_as_rule"), enabled = ready, icon = Icons.Outlined.Lock)
     if (entry != null) ForgetButton(if (entry.eigene) "Regel löschen" else "Vergessen", "gehirn_forget",
-        "„${entry.aussteller}“ wird aus dem Gehirn gelöscht. Deine Belege bleiben unverändert; die App kann daraus weiter Vorschläge machen und markiert sie mit „bitte prüfen“.") {
+        "„${entry.aussteller}“ wird aus dem Gedächtnis gelöscht. Deine Belege bleiben unverändert; die App kann daraus weiter Vorschläge machen und markiert sie mit „bitte prüfen“.") {
         viewModel.gehirnVergessen(setOf(entry.aussteller)); onDone(null)
     }
 }

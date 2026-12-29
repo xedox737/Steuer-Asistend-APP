@@ -203,7 +203,7 @@ class PrimaryNavigationComposeTest {
     @Test fun monitorToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Sanierungs-Monitor", "Sanierung & Prüfung") }
     @Test fun rulesToEveryPrimaryRootIncludingActiveMore() = matrix {
         openMorePage("App-Einstellungen", "KI-Einstellungen")
-        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); ui.onNodeWithText("Im Gehirn suchen").assertExists()
+        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); ui.onNodeWithText("Im Gedächtnis suchen").assertExists()
     }
     @Test fun backupToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Backup & Cloud", "Datensicherung") }
     @Test fun receiptDetailToEveryPrimaryRootIncludingActiveReceipts() = matrix {
