@@ -3,6 +3,7 @@ package com.example.ki
 import com.example.api.AiAnalysisException
 import com.example.api.AiEvaluation
 import com.example.api.AiProvider
+import com.example.api.AiProviderSettings
 import com.example.api.AiProviderState
 import com.example.api.ReceiptAnalysisProvider
 
@@ -43,6 +44,19 @@ class KiAnbieterTest {
         assertNull(evaluation.answerQuestion("Wie viel?", emptyList())); assertNull(evaluation.checkTaxPlausibility(emptyList(), 0.0, ""))
         assertNull(evaluation.optimizeRent("", "", emptyList())); assertNull(evaluation.analyzeContract(null, "Vertrag"))
         assertNull(evaluation.matchStatement("", emptyList(), "")); assertNull(evaluation.estimateDistance("A", "", "B", ""))
+    }
+
+    @Test fun chosenLocalAiKeepsEverythingAwayFromTheCloud() {
+        val context = RuntimeEnvironment.getApplication(); val prefs = context.getSharedPreferences("ai_provider_settings", android.content.Context.MODE_PRIVATE)
+        com.example.api.TestAndroidKeyStore.register()
+        try {
+            AiProviderSettings.storeGeminiKey(context, ("test-only-" + "z".repeat(30)).toCharArray())
+            AiProviderSettings.storeOpenAiKey(context, ("sk-" + "x".repeat(30)).toCharArray())
+            assertNotNull(KiAnbieter.evaluationKey(context))
+            prefs.edit().putString("receipt_analysis_provider", "LOKAL").commit()
+            assertNull("Auswertungen gehen nicht heimlich an Gemini", KiAnbieter.evaluationKey(context))
+            assertEquals("Ein gelöschter OpenAI-Schlüssel stellt nicht auf Gemini um", ReceiptAnalysisProvider.LOKAL, AiProviderSettings.clearOpenAiKey(context).provider)
+        } finally { prefs.edit().clear().commit(); com.example.api.TestAndroidKeyStore.remove() }
     }
 
     @Test fun selectionDecidesWhichProviderReads() {

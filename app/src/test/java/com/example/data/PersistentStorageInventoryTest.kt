@@ -201,7 +201,6 @@ class PersistentStorageInventoryTest {
         }.toMap()
         val expected = cacheRules.mapValues { (owner, rules) -> rules.mapValues { (kind, _) ->
             when {
-                owner == "com/example/ui/ReceiptDetailScreen.kt" && kind == "temporary-replacement" -> 2
                 owner == "com/example/data/OfflineRestoreOwnedFilesRollback.kt" && kind == "validated-cache-root" -> 2
                 else -> 1
             }

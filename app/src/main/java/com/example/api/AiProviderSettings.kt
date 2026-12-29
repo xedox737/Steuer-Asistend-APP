@@ -21,7 +21,9 @@ import kotlinx.coroutines.ensureActive
 
 enum class ReceiptAnalysisProvider {
     GEMINI,
-    OPENAI
+    OPENAI,
+    /** Rechnet auf dem Gerät, siehe [LokaleKiAnschluss]. */
+    LOKAL
 }
 
 data class AiProviderState(
@@ -31,12 +33,17 @@ data class AiProviderState(
     val hasGeminiKey: Boolean = false,
     val hasGoogleRoutesKey: Boolean = false,
     /** Aus: Die App schickt nichts an einen KI-Anbieter, auch wenn ein Schlüssel hinterlegt ist. */
-    val aiEnabled: Boolean = true
+    val aiEnabled: Boolean = true,
+    /** Das Sprachmodell der lokalen KI liegt vollständig auf dem Gerät. */
+    val localReady: Boolean = false
 ) {
     /** KI ist eingeschaltet und der gewählte Anbieter eingerichtet. */
-    val ready: Boolean get() = aiEnabled && when (provider) {
+    val ready: Boolean get() = aiEnabled && configured(provider)
+
+    fun configured(provider: ReceiptAnalysisProvider): Boolean = when (provider) {
         ReceiptAnalysisProvider.GEMINI -> hasGeminiKey
         ReceiptAnalysisProvider.OPENAI -> hasOpenAiKey
+        ReceiptAnalysisProvider.LOKAL -> localReady
     }
 
     companion object {
@@ -83,7 +90,8 @@ object AiProviderSettings {
             hasOpenAiKey = hasStoredOpenAiKey(context),
             hasGeminiKey = hasStoredGeminiKey(context),
             hasGoogleRoutesKey = hasStoredGoogleRoutesKey(context),
-            aiEnabled = prefs.getBoolean(KEY_ENABLED, true)
+            aiEnabled = prefs.getBoolean(KEY_ENABLED, true),
+            localReady = LokaleKiAnschluss.bereit(context)
         )
     }
 
@@ -97,11 +105,11 @@ object AiProviderSettings {
         provider: ReceiptAnalysisProvider,
         model: String
     ): AiProviderState {
-        require(
-            (provider != ReceiptAnalysisProvider.OPENAI || hasStoredOpenAiKey(context)) &&
-                (provider != ReceiptAnalysisProvider.GEMINI || hasStoredGeminiKey(context))
-        ) {
-            "Für OpenAI muss zuerst ein API-Schlüssel gespeichert werden."
+        when (provider) {
+            ReceiptAnalysisProvider.OPENAI -> require(hasStoredOpenAiKey(context)) { "Für OpenAI muss zuerst ein API-Schlüssel gespeichert werden." }
+            ReceiptAnalysisProvider.GEMINI -> require(hasStoredGeminiKey(context)) { "Für Gemini muss zuerst ein API-Schlüssel gespeichert werden." }
+            // Darf schon vor dem Ende des Downloads gewählt sein; bis dahin ist keine KI aktiv.
+            ReceiptAnalysisProvider.LOKAL -> require(LokaleKiAnschluss.modul != null) { "Die lokale KI ist in dieser App nicht enthalten." }
         }
         val normalizedModel = model.trim().ifBlank { AiProviderState.DEFAULT_OPENAI_MODEL }
         com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
@@ -231,11 +239,12 @@ object AiProviderSettings {
     }
 
     fun clearOpenAiKey(context: Context): AiProviderState {
-        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
-            .edit()
+        val prefs = com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
+        prefs.edit()
             .remove(KEY_CIPHERTEXT)
             .remove(KEY_IV)
-            .putString(KEY_PROVIDER, ReceiptAnalysisProvider.GEMINI.name)
+            // Eine andere gewählte KI bleibt gewählt; sonst ginge der nächste Auftrag der lokalen KI in die Cloud.
+            .apply { if (prefs.getString(KEY_PROVIDER, null) != ReceiptAnalysisProvider.LOKAL.name) putString(KEY_PROVIDER, ReceiptAnalysisProvider.GEMINI.name) }
             .apply()
         return loadState(context)
     }

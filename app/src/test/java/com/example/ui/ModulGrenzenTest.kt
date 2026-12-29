@@ -31,6 +31,8 @@ class ModulGrenzenTest {
 
     @Test fun onlyTheConnectionPointKnowsTheTestModule() = assertEquals(listOf("ui/VerbesserungenAnschluss.kt"), offenders("""com\.example\.verbesserungen\b""") { true })
 
+    @Test fun onlyTheConnectionPointKnowsTheLocalAi() = assertEquals(listOf("api/LokaleKi.kt"), offenders("""com\.example\.lokaleki\b|litertlm""") { true })
+
     @Test fun ordinaryBuildsRecordNothing() {
         assertFalse(com.example.BuildConfig.TEST_APP)
         assertNull(VerbesserungenAnschluss.modul); assertNull(com.example.util.DiagnosticLog.beiFehler)

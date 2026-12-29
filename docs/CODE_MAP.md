@@ -88,6 +88,7 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 
 - `ui/KiAnschluss.kt`: einzige Stelle, an der die App das KI-Modul kennt (`KiVertrag`: lesen, auswerten, formulieren, Einstellungen, Belegsuche, Zentrale). `null` = App ohne KI
 - `ki/`: das KI-Modul. Anbieter und Auswahl (`KiAnbieter.kt`, `GeminiClient.kt`, `OpenAiClient.kt`), KI-Einstellungen (`KiEinstellungen.kt`), Belegsuche, KI-Zentrale. Entfernen: Ordner (auch bei den Tests) löschen, `KiAnschluss.modul` auf `null`
+- `api/LokaleKi.kt`: einzige Stelle, an der die App die lokale KI kennt (`LokaleKiVertrag`: Stand, laden, entfernen, Anbieter). Das Modul liegt im Ordner `lokaleki/` (eigenes Gradle-Modul, Rechendienst in eigenem Prozess); ohne den Ordner oder mit `-Pimmopilot.lokaleKi=false` baut die App ohne sie
 - `api/KiVertrag.kt`: Schnittstellen `AiProvider`, `AiEvaluation` und ihre Ergebnisse; bleibt auch ohne KI-Modul
 - `api/AiProviderSettings.kt`: Schlüsselspeicher und gewählter Anbieter; gehört zur App, weil Google Routes und die Sicherung ihn brauchen. Schlüsselseiten `ui/ApiKeyPages.kt`
 - Gehirn-Modul: Anschluss `GehirnModul` in `ui/GehirnScreen.kt`, kennt die KI nicht. `ModulGrenzenTest` prüft alle Grenzen

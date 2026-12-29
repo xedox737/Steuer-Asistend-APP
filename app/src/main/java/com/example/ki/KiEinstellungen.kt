@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.api.AiProviderState
+import com.example.api.LokaleKiAnschluss
+import com.example.api.LokaleKiStand
 import com.example.api.ReceiptAnalysisProvider
 import com.example.ui.*
 
@@ -39,7 +42,13 @@ internal fun kiKurzstand(state: AiProviderState) = when {
     !state.aiEnabled -> "Ausgeschaltet"
     !state.ready -> "Noch keine KI eingerichtet"
     state.provider == ReceiptAnalysisProvider.OPENAI -> "Aktiv: OpenAI · ${state.openAiModel}"
-    else -> "Aktiv: Gemini"
+    else -> "Aktiv: ${state.provider.titel}"
+}
+
+private val ReceiptAnalysisProvider.titel get() = when (this) {
+    ReceiptAnalysisProvider.OPENAI -> "OpenAI"
+    ReceiptAnalysisProvider.GEMINI -> "Gemini"
+    ReceiptAnalysisProvider.LOKAL -> "Lokale KI"
 }
 
 /** „KI-Einstellungen“ nach Vorlage: alles zur KI an einem Ort. Gezeigt wird nur, was es schon gibt. */
@@ -50,11 +59,15 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
     var providerName by rememberSaveable { mutableStateOf(SettingsProvider.OPENAI.name) }
     var providerReturn by rememberSaveable { mutableStateOf("keys") }
     var selectionReturn by rememberSaveable { mutableStateOf("ki") }
+    var localReturn by rememberSaveable { mutableStateOf("ki") }
+    // Bleibt aufgeklappt, wenn man vom Einrichten zurückkommt; dort steht auch der Fortschritt des Downloads.
+    var adding by rememberSaveable { mutableStateOf(false) }
     val provider = SettingsProvider.valueOf(providerName)
     val back = {
         when (page) {
             "ki" -> onBack()
             "provider" -> page = providerReturn
+            "local" -> page = localReturn
             "selection" -> page = selectionReturn
             "key", "model" -> page = "provider"
             else -> page = "ki"
@@ -65,7 +78,11 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
     // Eingaben werden absichtlich nicht gemerkt und beim Verlassen der Seite verworfen.
     key(page, providerName) {
         when (page) {
-            "ki" -> KiOverview(state, back, viewModel::setAiEnabled) { if (it == "selection") selectionReturn = "ki"; page = it }
+            "ki" -> KiOverview(state, back, viewModel::setAiEnabled) {
+                if (it == "selection") { selectionReturn = "ki"; adding = false }
+                if (it == "local") localReturn = "ki"
+                page = it
+            }
             "keys" -> SettingsPage("API-Schlüssel", "Werden verschlüsselt auf diesem Gerät gespeichert", back, "keys", left = {
                 Ui2Section("KI-Anbieter") {
                     kiAnbieter.forEachIndexed { index, it ->
@@ -76,7 +93,7 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
                 }
             })
             "provider" -> ProviderSettingsPage(viewModel, state, provider, back, onEditKey = { page = "key" },
-                usage = "Beleganalyse · Dokumenten-Analyse\nAktiver Anbieter: ${if (state.provider == ReceiptAnalysisProvider.OPENAI) "OpenAI" else "Gemini"}",
+                usage = "Beleganalyse · Dokumenten-Analyse\nAktiver Anbieter: ${state.provider.titel}",
                 inCard = {
                     if (provider == SettingsProvider.OPENAI) {
                         Ui2RowDivider()
@@ -91,7 +108,8 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
                 }, right = { ProcessingSteps() })
             "key" -> ProviderKeyEditor(viewModel, state, provider, back)
             "model" -> OpenAiModelEditor(viewModel, state, back)
-            "selection" -> AnalysisProviderSelection(viewModel, state, { openProvider(it, "selection") }, back)
+            "selection" -> AnalysisProviderSelection(viewModel, state, adding, { adding = !adding }, { openProvider(it, "selection") }, { localReturn = "selection"; page = "local" }, back)
+            "local" -> LokaleKiSeite(viewModel, state, back)
         }
     }
 }
@@ -109,9 +127,14 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
             Ui2RowDivider()
             SettingsRow("API-Schlüssel", kiAnbieter.filter { it.configured(state) }.joinToString { it.title }.ifBlank { "Keiner" } + " hinterlegt",
                 Icons.Outlined.Key, Ui2Tone.Warning, "keys") { onPage("keys") }
+            if (state.localReady) {
+                Ui2RowDivider()
+                SettingsRow("Lokale KI", "Modell geladen · arbeitet ohne Internet", Icons.Outlined.PhoneAndroid, Ui2Tone.Success, "local") { onPage("local") }
+            }
         }
     }, right = {
-        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet.")
+        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet." +
+            if (state.localReady) " Die lokale KI sendet nichts, sie rechnet nur auf diesem Gerät." else "")
         Ui2Notice("Das Gehirn gehört der App und hat eine eigene Seite. Es arbeitet auch ohne KI.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
     })
 
@@ -155,13 +178,13 @@ private fun OpenAiModelEditor(viewModel: ReceiptViewModel, state: AiProviderStat
 
 /** „KI auswählen“ nach Vorlage: oben die eingerichteten KIs, weitere klappen darunter auf. */
 @Composable
-private fun AnalysisProviderSelection(viewModel: ReceiptViewModel, state: AiProviderState, onSetUp: (SettingsProvider) -> Unit, onBack: () -> Unit) {
+private fun AnalysisProviderSelection(viewModel: ReceiptViewModel, state: AiProviderState, adding: Boolean, onAdding: () -> Unit, onSetUp: (SettingsProvider) -> Unit, onLocal: () -> Unit, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
-    var adding by rememberSaveable { mutableStateOf(false) }
     val (ready, missing) = kiAnbieter.partition { it.configured(state) }
+    val lokal = LokaleKiAnschluss.modul
     SettingsPage("KI auswählen", "Es erscheinen nur eingerichtete KIs", onBack, "selection", left = {
         Ui2Section("Aktive KI") {
-            if (ready.isEmpty()) SettingsNote("Noch keine KI eingerichtet.")
+            if (ready.isEmpty() && !state.localReady) SettingsNote("Noch keine KI eingerichtet.")
             else Column(Modifier.selectableGroup()) {
                 ready.forEachIndexed { index, provider ->
                     if (index > 0) Ui2RowDivider()
@@ -171,18 +194,97 @@ private fun AnalysisProviderSelection(viewModel: ReceiptViewModel, state: AiProv
                     }, if (provider == SettingsProvider.OPENAI) "Cloud · Modell ${state.openAiModel}" else "Cloud · Schlüssel hinterlegt",
                         provider.icon, provider.tone, trailing = { RadioButton(selected, null) })
                 }
+                if (state.localReady) {
+                    if (ready.isNotEmpty()) Ui2RowDivider()
+                    val selected = state.provider == ReceiptAnalysisProvider.LOKAL
+                    Ui2ListRow("Lokale KI", Modifier.testTag("select_LOKAL").selectable(selected, role = Role.RadioButton) {
+                        error = viewModel.saveAiProviderSettings(ReceiptAnalysisProvider.LOKAL, state.openAiModel, "", "")
+                    }, "Auf diesem Gerät · ohne Internet", Icons.Outlined.PhoneAndroid, Ui2Tone.Success, trailing = { RadioButton(selected, null) })
+                }
             }
             error?.let { SettingsError(it) }
         }
-        if (missing.isNotEmpty()) Ui2Card {
+        val lokalFehlt = lokal != null && !state.localReady
+        if (missing.isNotEmpty() || lokalFehlt) Ui2Card {
             Ui2ListRow("KI hinzufügen", Modifier.testTag("add_ki").semantics { stateDescription = if (adding) "aufgeklappt" else "zugeklappt" },
-                missing.joinToString { it.title }, Icons.Outlined.Add, Ui2Tone.Info, onClick = { adding = !adding },
+                (listOfNotNull("Lokale KI".takeIf { lokalFehlt }) + missing.map { it.title }).joinToString(), Icons.Outlined.Add, Ui2Tone.Info, onClick = onAdding,
                 trailing = { Icon(if (adding) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null) })
+            if (adding && lokal != null && lokalFehlt) {
+                val stand by lokal.stand(LocalContext.current).collectAsStateWithLifecycle()
+                Ui2RowDivider()
+                SettingsRow("Lokale KI", when (val s = stand) {
+                    is LokaleKiStand.Laedt -> "Wird geladen · ${s.geladen * 100 / s.gesamt} %"
+                    is LokaleKiStand.WartetAufWlan -> "Wartet auf WLAN"
+                    LokaleKiStand.WirdGeprueft -> "Wird geprüft"
+                    is LokaleKiStand.NichtMoeglich -> "Auf diesem Gerät nicht möglich"
+                    else -> "Ohne Schlüssel · ${gigabyte(lokal.downloadGroesse)} Download"
+                }, Icons.Outlined.PhoneAndroid, Ui2Tone.Success, "add_LOKAL", onClick = onLocal)
+            }
             if (adding) missing.forEach { provider ->
                 Ui2RowDivider()
                 SettingsRow(provider.title, "API-Schlüssel nötig", provider.icon, provider.tone, "add_${provider.name}") { onSetUp(provider) }
             }
         }
         Ui2Notice("Das Gehirn gehört der App. Beim Wechsel der KI bleibt alles Gelernte erhalten.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
+    })
+}
+
+private fun gigabyte(bytes: Long) = String.format(java.util.Locale.GERMANY, "%.1f GB", bytes / 1e9)
+
+/** Modell der lokalen KI laden, Fortschritt sehen und wieder löschen. */
+@Composable
+private fun LokaleKiSeite(viewModel: ReceiptViewModel, state: AiProviderState, onBack: () -> Unit) {
+    val modul = LokaleKiAnschluss.modul ?: return LaunchedEffect(Unit) { onBack() }
+    val context = LocalContext.current
+    val stand by modul.stand(context).collectAsStateWithLifecycle()
+    val groesse = gigabyte(modul.downloadGroesse)
+    var loeschen by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    if (loeschen) AlertDialog(
+        onDismissRequest = { loeschen = false }, shape = Ui2.shape,
+        title = { Text("Lokale KI löschen?") },
+        text = { Text("Das gibt $groesse Speicher frei. Belege, Dokumente und Gelerntes bleiben erhalten. Du kannst das Modell jederzeit wieder laden.") },
+        dismissButton = { TextButton({ loeschen = false }) { Text("Abbrechen") } },
+        confirmButton = { TextButton({ loeschen = false; modul.entfernen(context) }, Modifier.testTag("confirm_local_delete"),
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Löschen") } }
+    )
+    SettingsPage("Lokale KI", "Arbeitet nur auf diesem Gerät", onBack, "local", left = {
+        Ui2Card {
+            Ui2ListRow("Gemma 4 E2B", Modifier.testTag("local_state").semantics(mergeDescendants = true) {}, when (val s = stand) {
+                LokaleKiStand.Bereit -> "Geladen und einsatzbereit"
+                is LokaleKiStand.Laedt -> "${gigabyte(s.geladen)} von $groesse geladen"
+                is LokaleKiStand.WartetAufWlan -> "Wartet auf WLAN" + if (s.geladen > 0) " · ${gigabyte(s.geladen)} geladen" else ""
+                LokaleKiStand.WirdGeprueft -> "Fast fertig, die Datei wird geprüft"
+                is LokaleKiStand.NichtGeladen -> if (s.geladen > 0) "${gigabyte(s.geladen)} von $groesse geladen" else "Noch nicht geladen"
+                is LokaleKiStand.NichtMoeglich -> s.grund
+            }, Icons.Outlined.PhoneAndroid, Ui2Tone.Success)
+            when (val s = stand) {
+                is LokaleKiStand.Laedt -> LinearProgressIndicator({ s.geladen.toFloat() / s.gesamt }, Modifier.fillMaxWidth().testTag("local_progress"))
+                LokaleKiStand.WirdGeprueft -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                is LokaleKiStand.NichtGeladen -> {
+                    s.fehler?.let { SettingsError(it) }
+                    Ui2PrimaryButton(if (s.geladen > 0) "Weiter laden" else "Modell laden ($groesse)", {
+                        // Ist noch keine andere KI eingerichtet, gilt gleich die lokale. Sonst wählst du sie selbst.
+                        if (!state.configured(state.provider)) error = viewModel.saveAiProviderSettings(ReceiptAnalysisProvider.LOKAL, state.openAiModel, "", "")
+                        modul.laden(context)
+                    }, Modifier.fillMaxWidth().testTag("local_load"), icon = Icons.Outlined.Download)
+                }
+                else -> {}
+            }
+            if (stand is LokaleKiStand.Laedt || stand is LokaleKiStand.WartetAufWlan)
+                Ui2SecondaryButton("Download abbrechen", { modul.entfernen(context) }, Modifier.fillMaxWidth().testTag("local_cancel"))
+            if (stand == LokaleKiStand.Bereit) TextButton({ loeschen = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("local_delete"),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Modell löschen", style = MaterialTheme.typography.labelLarge) }
+            error?.let { SettingsError(it) }
+        }
+        if (stand is LokaleKiStand.Laedt || stand is LokaleKiStand.WartetAufWlan)
+            Ui2Notice("Du kannst die App verlassen. Der Download läuft im WLAN weiter.", Ui2Tone.Info, Icons.Outlined.Info, "local_background_hint")
+        if (stand == LokaleKiStand.Bereit && state.provider != ReceiptAnalysisProvider.LOKAL)
+            Ui2SecondaryButton("Lokale KI verwenden", { error = viewModel.saveAiProviderSettings(ReceiptAnalysisProvider.LOKAL, state.openAiModel, "", "") },
+                Modifier.fillMaxWidth().testTag("local_use"))
+    }, right = {
+        SettingsInfo("Was sie kann", "Sie liest den erkannten Text von Belegen und Dokumenten und schlägt Aussteller, Betrag, Kategorie und Positionen vor. Du prüfst jeden Vorschlag vor dem Speichern.")
+        SettingsInfo("Gut zu wissen", "Der Download läuft nur über WLAN. Beim ersten Start braucht sie etwa 1 GB zusätzlichen Speicher. Ein Beleg kann bis zu einer Minute dauern. Bei langen Verträgen und undeutlichen Fotos sind Cloud-KIs genauer.")
+        SettingsInfo("Datenschutz", "Belege und Dokumente bleiben auf dem Gerät. Nur für den Download wird eine Verbindung zu Hugging Face aufgebaut, dabei werden keine Daten aus der App gesendet.")
     })
 }

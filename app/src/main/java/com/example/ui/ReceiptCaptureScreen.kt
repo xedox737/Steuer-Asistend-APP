@@ -301,7 +301,8 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
     }
     if (scanState is ScanUiState.Loading) {
         Dialog({}, DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-            AiAnalysisLoadingContent(Modifier.fillMaxWidth(0.92f).padding(vertical = 12.dp))
+            AiAnalysisLoadingContent(Modifier.fillMaxWidth(0.92f).padding(vertical = 12.dp),
+                if (aiProviderState.provider == com.example.api.ReceiptAnalysisProvider.LOKAL) "Die lokale KI prüft deinen Beleg. Das kann eine Minute dauern." else "Die KI prüft deinen Beleg …")
         }
     }
     if (scanState is ScanUiState.Reading) {

@@ -1,6 +1,6 @@
 # Was die KI können muss
 
-Stand: 29.12.2026, nach zwei Befragungen des Nutzers. Das ist die Anforderungsliste, noch kein Bauauftrag. Welche lokale Technik (LiteRT-LM mit Gemma 4 oder Gemini Nano) genommen wird, ist noch offen.
+Stand: 29.12.2026, nach zwei Befragungen des Nutzers. Das ist die Anforderungsliste, noch kein Bauauftrag. Lokale Technik seit 29.12.2026: LiteRT-LM mit Gemma 4 E2B (Schritt 14c, siehe `lokaleki/README.md`).
 
 ## Vom Nutzer festgelegt
 - Es soll alles aus dieser Liste kommen.
@@ -39,7 +39,7 @@ Aufbau (Vorschlag):
 - Angezeigt werden überall nur aktivierte KIs (Nutzer, 29.12.2026). Ist zum Beispiel nur Gemini aktiviert, erscheint nur Gemini. Weitere stehen nur unter „KI hinzufügen“.
 - Alle KI-Einstellungen und „KI hinzufügen“ stehen auf einer eigenen Seite „KI-Einstellungen“, erreichbar über eine Zeile in den App-Einstellungen, nicht im Assistenten (Nutzer, 29.12.2026).
 - Design: `docs/design/README.md`, Abschnitt „KI & Assistent“. Der Assistent ist über einen Knopf oben rechts von jeder Seite erreichbar (Variante A).
-- Gemini und OpenAI sind zum Lesen von Belegen und Dokumenten vorhanden. Claude, Grok und die lokale KI kommen über dieselbe Schnittstelle dazu.
+- Gemini und OpenAI sind zum Lesen von Belegen und Dokumenten vorhanden. Die lokale KI ist über dieselbe Schnittstelle angeschlossen, Claude und Grok kommen dazu.
 - Auswertungen laufen heute nur mit Gemini; sie müssen auf alle Anbieter umgestellt werden.
 - Zugang über den eigenen API-Schlüssel des Nutzers. Für den Verkauf später ein eigener Server (eigener Auftrag).
 - Belegfotos enthalten Namen, die sich nicht zuverlässig ersetzen lassen. An eine Cloud-KI geht deshalb standardmäßig nur der erkannte Text mit Platzhaltern, ein Foto nur nach ausdrücklicher Zustimmung im Einzelfall. Auch bei Text ist die Ersetzung nicht lückenlos; die Vorschau vor dem Senden bleibt.
@@ -83,7 +83,7 @@ Umgesetzt in Schritt 14i:
 Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und 5 sind durch das neue Ziel dazugekommen (Vorschlag).
 1. ✓ Gehirn (Schritt 14h): Speicher, Übernahme der vorhandenen Regeln, Liste, Lernen aus Korrekturen, Vorwissen „Belege und Kategorien“. Nützt sofort, auch ohne KI.
 2. ✓ Verbesserungsvorschläge für die Test-App (Schritt 14i). Früh, damit möglichst viel Testzeit einfließt.
-3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c).
+3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c, eingebaut).
 4. Belege: B1, B2, B4, danach B3.
 5. Werkzeuge für den Assistenten: lesen, dann vorschlagen.
 6. K1: Bankbuchungen.

@@ -241,11 +241,18 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         _aiProviderState.value = AiProviderSettings.saveEnabled(getApplication(), enabled)
     }
 
-    private fun selectedProviderIsUnavailable(provider: ReceiptAnalysisProvider): Boolean {
-        val state = AiProviderSettings.loadState(getApplication())
-        return when (provider) {
-            ReceiptAnalysisProvider.OPENAI -> !state.hasOpenAiKey
-            ReceiptAnalysisProvider.GEMINI -> !state.hasGeminiKey
+    private fun selectedProviderIsUnavailable(provider: ReceiptAnalysisProvider): Boolean =
+        !AiProviderSettings.loadState(getApplication()).configured(provider)
+
+    // Der Download der lokalen KI läuft im Hintergrund; ist er fertig, wird sie überall ohne Neustart angeboten.
+    init {
+        com.example.api.LokaleKiAnschluss.modul?.let { lokal ->
+            viewModelScope.launch {
+                lokal.stand(application).collect { stand ->
+                    val bereit = stand == com.example.api.LokaleKiStand.Bereit
+                    if (_aiProviderState.value.localReady != bereit) _aiProviderState.value = _aiProviderState.value.copy(localReady = bereit)
+                }
+            }
         }
     }
 

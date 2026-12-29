@@ -23,3 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "Steuer-Assistent Anlage V"
 
 include(":app")
+// Lokale KI: leicht entfernbar, siehe lokaleki/README.md. Zum Ausprobieren ohne sie: -Pimmopilot.lokaleKi=false
+if (file("lokaleki/build.gradle.kts").exists() && providers.gradleProperty("immopilot.lokaleKi").orNull != "false") include(":lokaleki")

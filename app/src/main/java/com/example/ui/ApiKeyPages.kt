@@ -136,10 +136,7 @@ internal fun ProviderKeyEditor(viewModel: ReceiptViewModel, state: AiProviderSta
     DisposableEffect(Unit) { onDispose { input = "" } }
     var privateDeviceConfirmed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val activeConfigured = when (state.provider) {
-        ReceiptAnalysisProvider.OPENAI -> state.hasOpenAiKey
-        ReceiptAnalysisProvider.GEMINI -> state.hasGeminiKey
-    }
+    val activeConfigured = state.configured(state.provider)
     val saveProvider = if (activeConfigured) state.provider else provider.analysisProvider ?: state.provider
     SettingsPage("${provider.title}-Schlüssel", "Sicher auf diesem Gerät hinterlegen", onBack, "key", left = {
         Ui2Section("API-Schlüssel") {

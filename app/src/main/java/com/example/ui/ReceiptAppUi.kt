@@ -1854,7 +1854,7 @@ internal fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
 @Composable
 fun AiAnalysisLoadingContent(
     modifier: Modifier = Modifier,
-    statusSubtitle: String = "Gemini KI analysiert Ihr Dokument..."
+    statusSubtitle: String = "Die KI prüft deinen Beleg …"
 ) {
     var activeStep by remember { mutableIntStateOf(0) }
 

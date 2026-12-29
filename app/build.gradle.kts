@@ -13,6 +13,9 @@ plugins {
 // Test-App: baut das Modul „Verbesserungen“ ein (siehe verbesserungen/README.md). Nur Debug, nie für Kunden.
 val testApp = providers.gradleProperty("immopilot.testApp").orNull == "true"
 
+// Lokale KI: fehlt der Ordner `lokaleki` oder ist sie abgeschaltet, baut die App ohne sie (siehe lokaleki/README.md).
+val lokaleKi = rootProject.findProject(":lokaleki")
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -21,7 +24,7 @@ android {
     applicationId = "com.aistudio.steuerassistent.vnhqkp"
     minSdk = 24
     targetSdk = 36
-        versionCode = 1412
+        versionCode = 1413
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -66,6 +69,10 @@ android {
     // Ohne die Test-App gehört das Modul nur zu den Tests, damit es immer mitgeprüft wird.
     getByName(if (testApp) "debug" else "test").kotlin.directories.add("../verbesserungen/src")
     getByName("test").kotlin.directories.add("../verbesserungen/test")
+    if (lokaleKi != null) {
+      getByName("main").kotlin.directories.add("../lokaleki/anschluss")
+      getByName("test").kotlin.directories.add("../lokaleki/test")
+    }
   }
   compileOptions {
     isCoreLibraryDesugaringEnabled = true
@@ -76,6 +83,8 @@ android {
     compose = true
     buildConfig = true
   }
+  // Für 32-Bit-Geräte und Emulatoren gibt es keine lokale KI; das spart 26 MB je App-Datei.
+  if (lokaleKi != null) packaging { jniLibs { excludes += "lib/x86_64/liblitertlm_jni.so" } }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   // The calendar intentionally uses German Material resources on every device locale.
   // Keep them available in App Bundle installations as well as standalone APKs.
@@ -120,6 +129,7 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 dependencies {
+  lokaleKi?.let { implementation(it) }
   implementation("com.google.crypto.tink:tink-android:1.24.0")
   implementation("androidx.work:work-runtime:2.12.0")
   implementation("org.bouncycastle:bcprov-jdk18on:1.86")
