@@ -36,8 +36,8 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 - **Es erscheinen überall nur aktivierte KIs.** Aktiviert heißt: eingeschaltet und Schlüssel hinterlegt beziehungsweise lokales Modell geladen. Alle anderen stehen nur unter „KI hinzufügen“, das direkt darunter aufklappt (`KI-hinzufuegen-offen`).
   - Genau eine aktiv (`KI-auswaehlen-eine`, `Assistent-nur-Gemini`): keine Auswahl, kein „Zuerst fragen“, kein „Dann fragen“; der Name steht ohne Pfeil da.
   - Mehrere aktiv (`KI-auswaehlen`, `Assistent-KI-offen`): Umschalten im Assistenten, Reihenfolge und KI je Aufgabe in den Einstellungen – jeweils nur mit den aktiven.
-  - Keine aktiv (`Assistent-ohne-KI`): Suche in Daten und Gehirn geht weiter, dazu „KI einrichten“, das die Einstellungen öffnet.
+  - Keine aktiv (`Assistent-ohne-KI`): Suche in Daten und Gehirn geht weiter, dazu „KI einrichten“, das die KI-Einstellungen öffnet.
   - `Assistent-Senden` gibt es nur für aktive Cloud-KIs; „Nur lokal antworten“ nur mit aktiver lokaler KI.
 - Gehirn (`Gehirn`, `Gehirn-Vorwissen`, `Gehirn-Eintrag`, `Gehirn-Tablet`): Reiter Gelernt, Regeln, Vorwissen. Unsicheres steht oben unter „Bitte prüfen“. Jeder Eintrag zeigt seine Herkunft.
-- **Alles zum Einrichten der KI steht in den Einstellungen** (`Einstellungen`, Karte „KI“; Vorgabe des Nutzers): KI verwenden, `KI-auswaehlen` mit „KI hinzufügen“, `KI-Selbststaendigkeit`, Datenschutz der KI, `KI-Protokoll` mit Verbrauch. Schlüssel werden weiter auf `KI-Anbieter` eingetragen. Der Assistent richtet nichts ein, er wechselt nur zwischen aktiven KIs.
+- **Alles zum Einrichten der KI steht auf der Seite `KI-Einstellungen`** (Vorgabe des Nutzers): KI verwenden, `KI-auswaehlen` mit „KI hinzufügen“, API-Schlüssel, `KI-Selbststaendigkeit`, Datenschutz der KI, Link zum Gehirn, `KI-Protokoll` mit Verbrauch. In den App-Einstellungen (`Einstellungen`) steht dafür nur eine Zeile „KI-Einstellungen“. Schlüssel werden weiter auf `KI-Anbieter` eingetragen. Der Assistent richtet nichts ein, er wechselt nur zwischen aktiven KIs.
 - „Mehr“: „Gehirn“ ersetzt „KI & Regeln“. Google Routes ist keine KI und steht in den Einstellungen unter „Allgemein“.
