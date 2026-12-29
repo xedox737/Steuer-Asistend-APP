@@ -76,7 +76,7 @@ fun DashboardScreen(viewModel: ReceiptViewModel) {
     var chosenMonth by rememberSaveable { mutableStateOf<String?>(null) }
     val month = chosenMonth?.let(YearMonth::parse) ?: today
     var showBankAlerts by remember { mutableStateOf(false) }
-    if (showBankAlerts) KiPowerCenterDialog(viewModel) { showBankAlerts = false }
+    if (showBankAlerts) KiAnschluss.modul?.Zentrale(viewModel) { showBankAlerts = false }
 
     // Große Bankbestände: nicht im Hauptthread rechnen. Bis zum Ergebnis bleibt der letzte Stand sichtbar,
     // auch nach der Rückkehr von einer anderen Seite. Sonst springt der Inhalt unter dem Finger weg.

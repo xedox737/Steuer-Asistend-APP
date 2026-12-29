@@ -1,4 +1,4 @@
-package com.example.ui
+package com.example.ki
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.*
 
 private val aiSearchExamples = listOf(
     "Wie viel habe ich dieses Jahr für die Heizung ausgegeben?", "Zeige Baumarkt-Rechnungen", "Ausgaben für Reparaturen"

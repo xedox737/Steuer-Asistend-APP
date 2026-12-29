@@ -1,4 +1,15 @@
-package com.example.api
+package com.example.ki
+
+import com.example.api.AiAnalysisException
+import com.example.api.AiSearchResult
+import com.example.api.BankStatementReconciliationResult
+import com.example.api.ContractAnalysisResult
+import com.example.api.DamageAssessmentResult
+import com.example.api.ExtractedReceipt
+import com.example.api.ManagedDocumentAiResult
+import com.example.api.ManagedDocumentAiRules
+import com.example.api.RentYieldOptimizationReport
+import com.example.api.TaxPlausibilityReport
 
 import com.example.util.DiagnosticLog
 
@@ -130,122 +141,6 @@ data class GeminiResponse(
 @JsonClass(generateAdapter = true)
 data class Candidate(
     val content: Content?
-)
-
-// --- Extracted Receipt Target Model ---
-
-@JsonClass(generateAdapter = true)
-data class ExtractedReceipt(
-    @Json(name = "aussteller") val aussteller: String = "",
-    @Json(name = "datum") val datum: String = "", // YYYY-MM-DD
-    @Json(name = "uhrzeit") val uhrzeit: String = "", // HH:MM or empty
-    @Json(name = "bruttobetrag") val bruttobetrag: Double = 0.0,
-    @Json(name = "hauptkategorie") val hauptkategorie: String = "",
-    @Json(name = "unterkategorie") val unterkategorie: String = "",
-    @Json(name = "kontoNr") val kontoNr: String = "",
-    @Json(name = "beschreibung") val beschreibung: String = "",
-    @Json(name = "isEigenleistungSanierung") val isEigenleistungSanierung: Boolean = false,
-    @Json(name = "wohneinheit") val wohneinheit: String = "",
-    @Json(name = "mieter") val mieter: String = "",
-    @Json(name = "zahlungsart") val zahlungsart: String = "Unbekannt",
-    @Json(name = "positionen") val positionen: List<com.example.data.ReceiptItem> = emptyList()
-)
-
-@JsonClass(generateAdapter = true)
-data class AiSearchResult(
-    @Json(name = "answer") val answer: String = "",
-    @Json(name = "totalAmount") val totalAmount: Double? = null,
-    @Json(name = "matchingReceiptIds") val matchingReceiptIds: List<Long> = emptyList()
-)
-
-// --- 5 New AI Feature Response Models ---
-
-@JsonClass(generateAdapter = true)
-data class TaxFinding(
-    @Json(name = "category") val category: String = "",
-    @Json(name = "title") val title: String = "",
-    @Json(name = "description") val description: String = "",
-    @Json(name = "severity") val severity: String = "INFO", // INFO, WARNUNG, GEFAHR
-    @Json(name = "actionRecommendation") val actionRecommendation: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class TaxPlausibilityReport(
-    @Json(name = "overallStatus") val overallStatus: String = "OK",
-    @Json(name = "sanierungCostSum") val sanierungCostSum: Double = 0.0,
-    @Json(name = "sanierungCostLimit") val sanierungCostLimit: Double = 0.0,
-    @Json(name = "sanierungLimitPercentage") val sanierungLimitPercentage: Double = 0.0,
-    @Json(name = "is15PercentLimitExceeded") val is15PercentLimitExceeded: Boolean = false,
-    @Json(name = "findings") val findings: List<TaxFinding> = emptyList(),
-    @Json(name = "summaryText") val summaryText: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class UnitRentOptimization(
-    @Json(name = "unitName") val unitName: String = "",
-    @Json(name = "currentRent") val currentRent: Double = 0.0,
-    @Json(name = "suggestedRent") val suggestedRent: Double = 0.0,
-    @Json(name = "reasoning") val reasoning: String = "",
-    @Json(name = "legalBasis") val legalBasis: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class RentYieldOptimizationReport(
-    @Json(name = "currentTotalRentNet") val currentTotalRentNet: Double = 0.0,
-    @Json(name = "recommendedTotalRentNet") val recommendedTotalRentNet: Double = 0.0,
-    @Json(name = "currentGrossYieldPct") val currentGrossYieldPct: Double = 0.0,
-    @Json(name = "potentialGrossYieldPct") val potentialGrossYieldPct: Double = 0.0,
-    @Json(name = "unitOptimizations") val unitOptimizations: List<UnitRentOptimization> = emptyList(),
-    @Json(name = "summaryText") val summaryText: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class DamageAssessmentResult(
-    @Json(name = "damageTitle") val damageTitle: String = "",
-    @Json(name = "severity") val severity: String = "Mittel",
-    @Json(name = "taxCategory") val taxCategory: String = "Erhaltungsaufwand",
-    @Json(name = "estimatedRepairCostRange") val estimatedRepairCostRange: String = "",
-    @Json(name = "urgency") val urgency: String = "Normal",
-    @Json(name = "recommendedAction") val recommendedAction: String = "",
-    @Json(name = "craftsmanDraftLetter") val craftsmanDraftLetter: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class ContractAnalysisResult(
-    @Json(name = "contractType") val contractType: String = "Mietvertrag",
-    @Json(name = "parties") val parties: String = "",
-    @Json(name = "startDate") val startDate: String = "",
-    @Json(name = "noticePeriod") val noticePeriod: String = "",
-    @Json(name = "rentAdjustmentClause") val rentAdjustmentClause: String = "",
-    @Json(name = "depositTerms") val depositTerms: String = "",
-    @Json(name = "importantClauses") val importantClauses: List<String> = emptyList(),
-    @Json(name = "riskFlags") val riskFlags: List<String> = emptyList(),
-    @Json(name = "summary") val summary: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class BankStatementMatchItem(
-    @Json(name = "date") val date: String = "",
-    @Json(name = "counterparty") val counterparty: String = "",
-    @Json(name = "amount") val amount: Double = 0.0,
-    @Json(name = "isIncome") val isIncome: Boolean = false,
-    @Json(name = "purpose") val purpose: String = "",
-    @Json(name = "matchedReceiptId") val matchedReceiptId: Long? = null,
-    @Json(name = "matchedTenantName") val matchedTenantName: String? = null,
-    @Json(name = "status") val status: String = "MATCHED", // MATCHED, MISSING_RECEIPT, RENT_ARREARS, UNMATCHED
-    @Json(name = "notes") val notes: String = ""
-)
-
-@JsonClass(generateAdapter = true)
-data class BankStatementReconciliationResult(
-    @Json(name = "period") val period: String = "",
-    @Json(name = "totalIncoming") val totalIncoming: Double = 0.0,
-    @Json(name = "totalOutgoing") val totalOutgoing: Double = 0.0,
-    @Json(name = "matchedCount") val matchedCount: Int = 0,
-    @Json(name = "missingReceiptsCount") val missingReceiptsCount: Int = 0,
-    @Json(name = "rentArrearsCount") val rentArrearsCount: Int = 0,
-    @Json(name = "items") val items: List<BankStatementMatchItem> = emptyList(),
-    @Json(name = "summary") val summary: String = ""
 )
 
 // --- Retrofit API Service ---

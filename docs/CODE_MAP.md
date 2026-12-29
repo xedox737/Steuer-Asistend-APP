@@ -86,12 +86,13 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 
 ## KI und Anbieter
 
-- `api/AiProvider.kt`: gemeinsame Schnittstelle (`AiProvider` liest Belege und Dokumente, `AiEvaluation` wertet aus), Auswahl nur über `AiProviders`
+- `ui/KiAnschluss.kt`: einzige Stelle, an der die App das KI-Modul kennt (`KiVertrag`: lesen, auswerten, Einstellungen, Belegsuche, Zentrale). `null` = App ohne KI
+- `ki/`: das KI-Modul. Anbieter und Auswahl (`KiAnbieter.kt`, `GeminiClient.kt`, `OpenAiClient.kt`), KI-Einstellungen (`KiEinstellungen.kt`), Belegsuche, KI-Zentrale. Entfernen: Ordner (auch bei den Tests) löschen, `KiAnschluss.modul` auf `null`
+- `api/KiVertrag.kt`: Schnittstellen `AiProvider`, `AiEvaluation` und ihre Ergebnisse; bleibt auch ohne KI-Modul
+- `api/AiProviderSettings.kt`: Schlüsselspeicher und gewählter Anbieter; gehört zur App, weil Google Routes und die Sicherung ihn brauchen. Schlüsselseiten `ui/ApiKeyPages.kt`
+- Gehirn-Modul: Anschluss `GehirnModul` in `ui/GehirnScreen.kt`, kennt die KI nicht. `ModulGrenzenTest` prüft alle Grenzen
 - `app/gehirn/`: was die App gelernt hat (`Gehirn.kt`: lernen, bestätigen, feste Regel, vergessen) und mitgeliefertes Wissen (`Vorwissen.kt`, muss zu `BelegKategorien` passen); Speicher `data/GehirnPrefsSpeicher.kt`, Seite `ui/GehirnScreen.kt`
 - `app/belege/BelegErkennen.kt`: Beleg ohne KI lesen und zuordnen (Zeilen aus `BelegText`, Werte aus `BelegAngabenLesen`, Kategorievorschlag aus `BelegKategorien`); Texterkennung in `data/ReceiptTextReader.kt`
-- `api/AiProviderSettings.kt`
-- `api/GeminiClient.kt`
-- `api/OpenAiClient.kt`
 - `api/ManagedDocumentAi.kt`
 - `ui/AppSettingsScreen.kt`
 

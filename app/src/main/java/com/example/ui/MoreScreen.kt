@@ -51,7 +51,7 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         }
         "afa" -> AfaPortfolioScreen(viewModel, onBack = back)
         "monitor" -> RenovationPortfolioScreen(viewModel, back)
-        "rules" -> pageStates.SaveableStateProvider(page) { GehirnPage(viewModel, back) }
+        "rules" -> pageStates.SaveableStateProvider(page) { GehirnModul.Seite(viewModel, back) }
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"
             "about" -> "Zurück zu Über ImmoPilot"
@@ -114,7 +114,7 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
     }
     val app = @Composable {
         Ui2Card(Modifier.testTag("more_group_App")) {
-            MoreRow("Gehirn", "Gelerntes, eigene Regeln, Vorwissen", Icons.Outlined.AutoAwesome, Ui2Tone.Ai, "Gelernte Regeln") { open("rules") }
+            with(GehirnModul.menue) { MoreRow(titel, untertitel, icon, tone, "Gelernte Regeln") { open("rules") } }
             Ui2RowDivider()
             MoreRow("Daten & Sicherung", "Sicherung, Wiederherstellung, Zeitplan", Icons.Outlined.Shield, Ui2Tone.Warning, "Backup & Cloud") { open("backup") }
             Ui2RowDivider()
@@ -122,7 +122,7 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
             Ui2RowDivider()
             MoreRow("Über ImmoPilot", "Version und wichtige Hinweise", Icons.Outlined.Info, Ui2Tone.Neutral) { open("about") }
             Ui2RowDivider()
-            MoreRow("Einstellungen", "KI-Anbieter, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
+            MoreRow("Einstellungen", "Gehirn, KI, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

@@ -1,35 +1,26 @@
-package com.example.api
+package com.example.ki
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.example.api.AiAnalysisException
+import com.example.api.AiEvaluation
+import com.example.api.AiProvider
+import com.example.api.AiProviderSettings
+import com.example.api.AiProviderState
+import com.example.api.AiSearchResult
+import com.example.api.BankStatementReconciliationResult
+import com.example.api.ContractAnalysisResult
+import com.example.api.DamageAssessmentResult
+import com.example.api.DisabledProvider
+import com.example.api.ExtractedReceipt
+import com.example.api.ManagedDocumentAiResult
+import com.example.api.ReceiptAnalysisProvider
+import com.example.api.RentYieldOptimizationReport
+import com.example.api.TaxPlausibilityReport
 import com.example.data.Receipt
 
-/** Fehler eines KI-Anbieters. [userMessage] ist für die Anzeige gedacht und enthält keine Zugangsdaten. */
-abstract class AiAnalysisException(val userMessage: String, val errorCode: String) : Exception(userMessage)
-
-/**
- * Gemeinsame Schnittstelle aller KI-Anbieter zum Lesen von Belegen und Dokumenten. Das Ergebnis ist immer ein Vorschlag;
- * gespeichert wird erst nach der Prüfung. Ein fehlender Schlüssel wird als [AiAnalysisException] gemeldet.
- */
-interface AiProvider {
-    val kind: ReceiptAnalysisProvider
-    suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?): ExtractedReceipt?
-    suspend fun readDocument(ocrText: String, propertyContext: String): ManagedDocumentAiResult?
-}
-
-/** Auswertungen über den eigenen Bestand. Ohne hinterlegten Schlüssel liefern alle Funktionen `null`. */
-interface AiEvaluation {
-    suspend fun answerQuestion(question: String, receipts: List<Receipt>): AiSearchResult?
-    suspend fun checkTaxPlausibility(receipts: List<Receipt>, buildingValue: Double, purchaseDate: String): TaxPlausibilityReport?
-    suspend fun optimizeRent(location: String, unitsInfo: String, receipts: List<Receipt>): RentYieldOptimizationReport?
-    suspend fun assessDamage(photo: Bitmap, description: String): DamageAssessmentResult?
-    suspend fun analyzeContract(photo: Bitmap?, text: String?): ContractAnalysisResult?
-    suspend fun matchStatement(statement: String, receipts: List<Receipt>, tenantsInfo: String): BankStatementReconciliationResult?
-    suspend fun estimateDistance(start: String, via: String, end: String, routeType: String): Double?
-}
-
-/** Einzige Stelle, die entscheidet, welcher Anbieter arbeitet. Oberfläche und Fachlogik kennen nur die Schnittstellen. */
-object AiProviders {
+/** Einzige Stelle, die entscheidet, welcher Anbieter arbeitet. */
+internal object KiAnbieter {
     fun reading(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = if (!state.aiEnabled) DisabledProvider(state.provider) else when (state.provider) {
         ReceiptAnalysisProvider.GEMINI -> GeminiProvider { AiProviderSettings.getGeminiKey(context) }
         ReceiptAnalysisProvider.OPENAI -> OpenAiProvider(state.openAiModel) { AiProviderSettings.getOpenAiKey(context) }
@@ -39,13 +30,6 @@ object AiProviders {
     fun evaluation(context: Context): AiEvaluation = GeminiProvider {
         if (AiProviderSettings.loadState(context).aiEnabled) AiProviderSettings.getGeminiKey(context) else null
     }
-}
-
-class AiDisabledException : AiAnalysisException("KI ist ausgeschaltet. Du kannst sie unter Mehr → Einstellungen wieder einschalten.", "AI_DISABLED")
-
-private class DisabledProvider(override val kind: ReceiptAnalysisProvider) : AiProvider {
-    override suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?) = throw AiDisabledException()
-    override suspend fun readDocument(ocrText: String, propertyContext: String) = throw AiDisabledException()
 }
 
 /** Der Schlüssel liegt nur für die Dauer einer Anfrage im Speicher und wird danach überschrieben. */
@@ -90,7 +74,7 @@ internal class OpenAiProvider(private val model: String, private val key: () -> 
     override val kind = ReceiptAnalysisProvider.OPENAI
 
     private suspend fun <T> required(block: suspend (CharArray) -> T): T = (key() ?: throw OpenAiAnalysisException(
-        "Bitte in den KI-Anbieter-Einstellungen einen OpenAI-API-Schlüssel speichern.", "KEY_MISSING")).useOnce(block)
+        "Bitte in den KI-Einstellungen einen OpenAI-API-Schlüssel speichern.", "KEY_MISSING")).useOnce(block)
 
     override suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?): ExtractedReceipt? = required {
         OpenAiClient.analyzeReceipt(it, model, receiptText = text, bitmaps = pages, userLearnedRulesContext = learnedRules)

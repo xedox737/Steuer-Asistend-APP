@@ -1,4 +1,4 @@
-package com.example.api
+package com.example.ki
 
 object GeminiRetryPolicy {
     const val maxRetries: Int = 2

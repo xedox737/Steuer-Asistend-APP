@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Storefront
@@ -62,9 +63,25 @@ private fun GehirnEintrag.category() = unterkategorie.ifBlank { hauptkategorie }
 private fun GehirnEintrag.isIncome() = hauptkategorie == "Miete, Nebenkosten & Kaution" || hauptkategorie == "Sonstige Einnahmen"
 private fun times(count: Int) = "$count-mal"
 
+/**
+ * Das Gehirn meldet hier Menüeintrag und Seite an; Regeln und Vorwissen stehen in `app/gehirn`. Es kennt das KI-Modul nicht:
+ * Ohne KI arbeitet es unverändert weiter, und eine KI bekommt daraus nur, was die App ihr mitgibt.
+ */
+internal object GehirnModul {
+    val menue = Menueeintrag("Gehirn", "Gelerntes, eigene Regeln, Vorwissen", Icons.Outlined.Psychology, Ui2Tone.Ai)
+
+    fun kurzstand(entries: List<GehirnEintrag>): String {
+        val open = entries.count { it.stand == GehirnStand.PRUEFEN }
+        return if (entries.isEmpty()) menue.untertitel else "${entries.size} ${if (entries.size == 1) "Eintrag" else "Einträge"}" + if (open > 0) " · $open zum Prüfen" else ""
+    }
+
+    @Composable
+    fun Seite(viewModel: ReceiptViewModel, onBack: () -> Unit) = GehirnPage(viewModel, onBack)
+}
+
 /** „Gehirn“ nach Vorlage: Gelerntes, eigene Regeln und Vorwissen. Auf breiten Fenstern steht der Eintrag daneben. */
 @Composable
-internal fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
+private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
     val entries by viewModel.learnedRules.collectAsStateWithLifecycle()
     val bankRules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()

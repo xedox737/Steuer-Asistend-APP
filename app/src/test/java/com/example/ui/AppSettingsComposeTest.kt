@@ -56,6 +56,13 @@ class AppSettingsComposeTest {
         ui.onNodeWithTag("settings_$page").performScrollToNode(hasTestTag("settings_row_$tag"))
         ui.onNodeWithTag("settings_row_$tag").performClick(); ui.waitForIdle()
     }
+    /** KI-Dienste stehen unter KI-Einstellungen → API-Schlüssel, Google Routes direkt in den Einstellungen. */
+    private fun provider(provider: SettingsProvider) {
+        if (provider == SettingsProvider.ROUTES) return row("ROUTES")
+        row("ki"); row("keys", "ki"); row(provider.name, "keys")
+    }
+    /** Von der Seite eines Dienstes zurück zur Übersicht. */
+    private fun backFrom(provider: SettingsProvider) { repeat(if (provider == SettingsProvider.ROUTES) 1 else 3) { back() }; ui.onNodeWithTag("settings_overview").assertIsDisplayed() }
     private fun shell() {
         ui.onNode(hasText("ImmoPilot") and !hasAnyAncestor(hasTestTag("settings_info"))).assertIsDisplayed()
         ui.onNodeWithText("Immobilien. Finanzen. Steuern.").assertIsDisplayed()
@@ -91,14 +98,14 @@ class AppSettingsComposeTest {
     }
     @Test fun overviewUsesRealStatusesAndHasNoInventedSettingsOrDuplicateEntries() {
         open(); shell()
-        listOf("OPENAI", "GEMINI", "ROUTES").forEach { provider ->
-            ui.onNode(hasText("Nicht eingerichtet") and hasAnyAncestor(hasTestTag("settings_row_$provider")), useUnmergedTree = true).assertExists()
-        }
+        fun status(tag: String, text: String) = ui.onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("settings_row_$tag")), useUnmergedTree = true).assertExists()
+        status("ROUTES", "Nicht eingerichtet"); status("ki", "Noch keine KI eingerichtet"); status("gehirn", "Gelerntes, eigene Regeln")
         listOf("Backup & Cloud", "Gelernte Regeln", "Benachrichtigungen", "Standard-Objekt", "Sprache").forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        listOf("OPENAI", "GEMINI", "keys", "selection").forEach { ui.onNodeWithTag("settings_row_$it").assertDoesNotExist() }
         configured()
-        listOf("OPENAI", "GEMINI", "ROUTES").forEach { provider ->
-            ui.onNode(hasText("Eingerichtet") and hasAnyAncestor(hasTestTag("settings_row_$provider")), useUnmergedTree = true).assertExists()
-        }
+        status("ROUTES", "Eingerichtet"); status("ki", "Aktiv: OpenAI · gpt-5.6")
+        row("ki"); row("keys", "ki"); status("OPENAI", "Eingerichtet"); status("GEMINI", "Eingerichtet"); back()
+        ui.onNodeWithTag("settings_row_keys").assertTextContains("OpenAI, Gemini hinterlegt"); shell(); capture("393-ki"); back()
         // Capture a fresh root after also asserting live status updates above.
         open(); shell()
         capture("393-overview")
@@ -109,7 +116,7 @@ class AppSettingsComposeTest {
     @Test fun providerPagesShowMaskModelAndRealEmptyStateAndReturnByBothBackActions() {
         configured(); open()
         SettingsProvider.entries.forEach { provider ->
-            row(provider.name); shell()
+            provider(provider); shell()
             ui.onNodeWithTag("provider_key_mask").assertTextEquals("••••••••••••••••")
             ui.onNodeWithText("sk-" + "x".repeat(30)).assertDoesNotExist()
             if (provider == SettingsProvider.OPENAI) {
@@ -117,22 +124,24 @@ class AppSettingsComposeTest {
                 capture("393-openai")
                 ui.onNodeWithTag("settings_provider").performScrollToNode(hasText("Verwendung")); shell(); capture("393-openai-end")
             }
-            back(); ui.onNodeWithTag("settings_overview").assertIsDisplayed()
-            row(provider.name); ui.onNodeWithContentDescription("Zurück").performClick()
-            ui.onNodeWithTag("settings_overview").assertIsDisplayed()
+            val previous = if (provider == SettingsProvider.ROUTES) "overview" else "keys"
+            back(); ui.onNodeWithTag("settings_$previous").assertIsDisplayed()
+            row(provider.name, previous); ui.onNodeWithContentDescription("Zurück").performClick()
+            ui.onNodeWithTag("settings_$previous").assertIsDisplayed()
+            if (previous == "keys") { back(); back() }; ui.onNodeWithTag("settings_overview").assertIsDisplayed()
         }
         ui.runOnIdle { vm.deleteOpenAiKey() }
-        row("OPENAI"); ui.onNodeWithTag("provider_key_mask").assertTextEquals("Nicht eingerichtet")
+        provider(SettingsProvider.OPENAI); ui.onNodeWithTag("provider_key_mask").assertTextEquals("Nicht eingerichtet")
         ui.onNodeWithText("Jetzt einrichten").assertIsDisplayed()
         assertEquals("gpt-5.6", vm.aiProviderState.value.openAiModel)
     }
     @Test fun keyOverviewReturnsToOriginAndKeepsProviderSelectionAndModel() {
-        configured(); open(); row("keys")
+        configured(); open(); row("ki"); row("keys", "ki")
         row("GEMINI", "keys"); back(); ui.onNodeWithTag("settings_keys").assertIsDisplayed(); back()
-        row("selection"); ui.onNodeWithTag("select_GEMINI").performClick()
+        row("selection", "ki"); ui.onNodeWithTag("select_GEMINI").performClick()
         assertEquals(ReceiptAnalysisProvider.GEMINI, vm.aiProviderState.value.provider)
         assertEquals("gpt-5.6", vm.aiProviderState.value.openAiModel)
-        back(); row("OPENAI"); row("model", "provider")
+        back(); row("keys", "ki"); row("OPENAI", "keys"); row("model", "provider")
         ui.onNodeWithTag("openai_model_input").performTextReplacement("custom-model")
         ui.onNodeWithTag("save_openai_model").performClick()
         assertEquals("custom-model", vm.aiProviderState.value.openAiModel)
@@ -141,7 +150,7 @@ class AppSettingsComposeTest {
     @Test fun invalidKeysAreRejectedWithoutReplacingStoredKeysAndFormIsDisposed() {
         configured(); open()
         SettingsProvider.entries.forEach { provider ->
-            row(provider.name); ui.onNodeWithTag("edit_provider_key").performClick()
+            provider(provider); ui.onNodeWithTag("edit_provider_key").performClick()
             ui.onNodeWithTag("provider_api_key_input").performTextInput("invalid")
             ui.onNodeWithTag("save_provider_key").assertIsNotEnabled()
             ui.onNodeWithTag("private_device_confirmation").performClick()
@@ -150,13 +159,13 @@ class AppSettingsComposeTest {
             assertTrue(vm.aiProviderState.value.hasOpenAiKey); assertTrue(vm.aiProviderState.value.hasGeminiKey); assertTrue(vm.aiProviderState.value.hasGoogleRoutesKey)
             back(); ui.onNodeWithTag("edit_provider_key").performClick()
             assertEquals("", ui.onNodeWithTag("provider_api_key_input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-            back(); back()
+            back(); backFrom(provider)
         }
     }
     @Test fun removalRequiresConfirmationAndRemovesOnlyCorrespondingSecret() {
         configured(); open()
         SettingsProvider.entries.forEach { provider ->
-            row(provider.name)
+            provider(provider)
             ui.onNodeWithTag("remove_provider_key").performClick()
             ui.onNodeWithText("${provider.title}-Schlüssel entfernen?").assertIsDisplayed()
             ui.onNodeWithText("Abbrechen").performClick()
@@ -168,13 +177,13 @@ class AppSettingsComposeTest {
             val prefix = when (provider) { SettingsProvider.OPENAI -> "openai_key"; SettingsProvider.GEMINI -> "gemini_key"; SettingsProvider.ROUTES -> "google_routes_key" }
             before.filterKeys { !it.startsWith(prefix) && it != "receipt_analysis_provider" }.forEach { (name, value) -> assertEquals(name, value, prefs.all[name]) }
             assertEquals("gpt-5.6", vm.aiProviderState.value.openAiModel)
-            back()
+            backFrom(provider)
         }
     }
     @Test fun keyChangesUseExistingEncryptedStorageAndPreserveOpenAiModel() {
         open()
         SettingsProvider.entries.forEach { provider ->
-            row(provider.name); ui.onNodeWithTag("edit_provider_key").performClick()
+            provider(provider); ui.onNodeWithTag("edit_provider_key").performClick()
             val synthetic = if (provider == SettingsProvider.OPENAI) "sk-" + "x".repeat(30) else "test-only-" + "z".repeat(30)
             ui.onNodeWithTag("provider_api_key_input").performTextInput(synthetic)
             ui.onNodeWithTag("private_device_confirmation").performClick()
@@ -192,11 +201,11 @@ class AppSettingsComposeTest {
             }
             assertEquals(synthetic, recovered!!.concatToString()); recovered.fill('\u0000')
             assertEquals("gpt-5.6", vm.aiProviderState.value.openAiModel)
-            back()
+            backFrom(provider)
         }
     }
     @Test fun storageFailureIsShownWithoutLosingExistingConfiguration() {
-        configured(); open(); row("OPENAI"); ui.onNodeWithTag("edit_provider_key").performClick()
+        configured(); open(); provider(SettingsProvider.OPENAI); ui.onNodeWithTag("edit_provider_key").performClick()
         ui.onNodeWithTag("provider_api_key_input").performTextInput("sk-" + "x".repeat(30))
         ui.onNodeWithTag("private_device_confirmation").performClick()
         val originalCiphertext = prefs.getString("openai_key_ciphertext", null)
@@ -209,22 +218,48 @@ class AppSettingsComposeTest {
     }
     @Test fun generalInformationAndSecurityPagesReturnToSettingsByBothBackActions() {
         open()
-        listOf("keys", "privacy", "addresses", "management", "selection", "display", "app_reset").forEach { destination ->
+        listOf("gehirn", "ki", "ROUTES", "privacy", "addresses", "management", "display", "app_reset").forEach { destination ->
             row(destination); back(); ui.onNodeWithTag("settings_overview").assertIsDisplayed()
             row(destination); ui.onNodeWithContentDescription("Zurück").performClick()
             ui.onNodeWithTag("settings_overview").assertIsDisplayed()
         }
-        back(); ui.onNodeWithTag("more_menu").assertIsDisplayed()
+        row("ki")
+        listOf("keys", "selection").forEach { destination ->
+            row(destination, "ki"); back(); ui.onNodeWithTag("settings_ki").assertIsDisplayed()
+            row(destination, "ki"); ui.onNodeWithContentDescription("Zurück").performClick(); ui.onNodeWithTag("settings_ki").assertIsDisplayed()
+        }
+        back(); back(); ui.onNodeWithTag("more_menu").assertIsDisplayed()
+    }
+    @Test fun onlySetUpProvidersCanBeChosenAndOthersUnfoldBelow() {
+        open(); row("ki"); row("selection", "ki")
+        ui.onNodeWithText("Noch keine KI eingerichtet.").assertIsDisplayed()
+        ui.onNodeWithTag("select_GEMINI").assertDoesNotExist(); ui.onNodeWithTag("settings_row_add_GEMINI").assertDoesNotExist()
+        ui.onNodeWithTag("add_ki").performClick(); capture("393-ki-hinzufuegen")
+        ui.onNodeWithTag("settings_row_add_GEMINI").performClick(); ui.onNodeWithTag("settings_provider").assertIsDisplayed()
+        ui.onNodeWithTag("edit_provider_key").performClick()
+        ui.onNodeWithTag("provider_api_key_input").performTextInput("test-only-" + "z".repeat(30))
+        ui.onNodeWithTag("private_device_confirmation").performClick(); ui.onNodeWithTag("save_provider_key").performClick()
+        back(); ui.onNodeWithTag("settings_selection").assertIsDisplayed()
+        ui.onNodeWithTag("select_GEMINI").assertIsSelected(); ui.onNodeWithTag("select_OPENAI").assertDoesNotExist()
+        back(); ui.onNodeWithTag("settings_row_selection").assertTextContains("Aktiv: Gemini"); back()
+        ui.onNodeWithTag("settings_row_ki").assertTextContains("Aktiv: Gemini")
+    }
+    @Test fun switchingAiOffShowsInOverviewAndKeepsKeys() {
+        configured(); open(); row("ki"); ui.onNodeWithTag("ai_enabled").performClick()
+        assertFalse(vm.aiProviderState.value.aiEnabled); assertTrue(vm.aiProviderState.value.hasGeminiKey); back()
+        ui.onNodeWithTag("settings_row_ki").assertTextContains("Ausgeschaltet")
     }
     @Test fun everySettingsPageAllowsAllFiveRealBottomNavigationClicksWithoutReturningToOldPage() {
-        val sources = listOf("overview", "OPENAI", "GEMINI", "ROUTES", "keys", "privacy", "addresses", "management", "selection", "display", "key", "model")
+        val sources = listOf("overview", "gehirn", "ki", "OPENAI", "GEMINI", "ROUTES", "keys", "privacy", "addresses", "management", "selection", "display", "key", "model")
         val targets = listOf(AppScreen.DASHBOARD, AppScreen.RECEIPTS_LIST, AppScreen.ADD_RECEIPT, AppScreen.PROPERTIES, AppScreen.MORE)
         configured()
         sources.forEach { source -> targets.forEach { target ->
             open()
             when (source) {
                 "overview" -> Unit
-                "key", "model" -> { row("OPENAI"); if (source == "key") ui.onNodeWithTag("edit_provider_key").performClick() else row("model", "provider") }
+                "OPENAI", "GEMINI" -> provider(SettingsProvider.valueOf(source))
+                "keys", "selection" -> { row("ki"); row(source, "ki") }
+                "key", "model" -> { provider(SettingsProvider.OPENAI); if (source == "key") ui.onNodeWithTag("edit_provider_key").performClick() else row("model", "provider") }
                 else -> row(source)
             }
             shell()

@@ -1,4 +1,4 @@
-package com.example.api
+package com.example.ki
 
 import com.squareup.moshi.Moshi
 

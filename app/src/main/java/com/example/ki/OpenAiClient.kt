@@ -1,4 +1,11 @@
-package com.example.api
+package com.example.ki
+
+import com.example.api.AiAnalysisException
+import com.example.api.AiProviderSettings
+import com.example.api.AiProviderState
+import com.example.api.ExtractedReceipt
+import com.example.api.ManagedDocumentAiResult
+import com.example.api.ManagedDocumentAiRules
 
 import android.graphics.Bitmap
 import android.util.Base64

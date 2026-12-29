@@ -1,4 +1,7 @@
-package com.example.api
+package com.example.ki
+
+import com.example.api.AiProviderSettings
+import com.example.api.ExtractedReceipt
 
 import com.example.data.ReceiptItem
 import org.junit.Assert.assertFalse

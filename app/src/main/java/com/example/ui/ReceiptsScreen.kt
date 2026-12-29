@@ -167,7 +167,7 @@ fun ReceiptsListScreen(viewModel: ReceiptViewModel) {
                 block("search") { ReceiptSearchField(query, viewModel::setSearchQuery) { aiOpen = !aiOpen } }
                 // Eine laufende Suche, ihre Antwort und Fehler bleiben immer sichtbar.
                 if (aiOpen || aiSearch.isLoading || aiSearch.result != null || aiSearch.error != null)
-                    block("ai") { AiSearchCard(viewModel, aiOpen) { aiOpen = !aiOpen } }
+                    block("ai") { KiAnschluss.modul?.Belegsuche(viewModel, aiOpen) { aiOpen = !aiOpen } }
                 block("status") { ReceiptFilterRow(status, found, sort, viewModel::setReceiptReviewFilter) { sort = it } }
                 if (allReceipts.isEmpty()) item(key = "empty") {
                     Ui2EmptyState(Icons.Outlined.Description, "Noch keine Belege",
@@ -241,7 +241,7 @@ private fun ReceiptSearchField(query: String, onQuery: (String) -> Unit, onAi: (
     trailingIcon = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Icons.Default.Clear, "Suche leeren") }
-            TextButton(onAi, Modifier.testTag("receipts_ai").semantics { contentDescription = "Mit KI suchen" },
+            if (KiAnschluss.vorhanden) TextButton(onAi, Modifier.testTag("receipts_ai").semantics { contentDescription = "Mit KI suchen" },
                 colors = ButtonDefaults.textButtonColors(contentColor = Ui2Tone.Ai.colors.content), contentPadding = PaddingValues(horizontal = 10.dp)) {
                 Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("KI")
             }

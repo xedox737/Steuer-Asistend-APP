@@ -3,7 +3,6 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.example.api.AiProviders
 import com.example.api.ManagedDocumentAiResult
 import java.io.File
 import java.security.MessageDigest
@@ -114,7 +113,7 @@ class ManagedDocumentService(
                 units.forEach { append("Unit ${it.unitId}: ${it.name}, ${it.label}\n") }
             }
             return try {
-                val result = AiProviders.reading(context).readDocument(withText.ocrText, contextText)
+                val result = com.example.ui.KiAnschluss.lesen(context).readDocument(withText.ocrText, contextText)
                 val updated = repository.updateManagedDocumentProcessing(
                     withText,
                     aiStatus = if (result == null) DocumentProcessingStatus.FEHLGESCHLAGEN.name else DocumentProcessingStatus.ERFOLGREICH.name,

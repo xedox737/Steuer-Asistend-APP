@@ -126,7 +126,7 @@ class ReceiptRecognitionComposeTest {
     @Test fun aiCanBeSwitchedOff() {
         ui.runOnIdle { vm.setAiEnabled(false) }
         assertFalse(com.example.api.AiProviderSettings.loadState(ui.activity).aiEnabled); assertFalse(vm.aiProviderState.value.ready)
-        val error = runCatching { runBlocking { com.example.api.AiProviders.reading(ui.activity).readReceipt("Text", emptyList(), null) } }.exceptionOrNull()
+        val error = runCatching { runBlocking { KiAnschluss.lesen(ui.activity).readReceipt("Text", emptyList(), null) } }.exceptionOrNull()
         assertTrue(error is com.example.api.AiDisabledException)
         ui.runOnIdle { vm.setAiEnabled(true) }; assertTrue(vm.aiProviderState.value.aiEnabled)
     }

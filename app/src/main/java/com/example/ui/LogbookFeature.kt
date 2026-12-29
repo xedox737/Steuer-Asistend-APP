@@ -546,7 +546,7 @@ internal fun LogbookEntryScreen(
                     Text("KI-Werte sind Vorschläge. Für die Buchung ist eine bestätigte Kilometerquelle nötig.", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Ui2.spacing), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-                        Ui2SecondaryButton("KI-Vorschlag", {
+                        if (KiAnschluss.vorhanden) Ui2SecondaryButton("KI-Vorschlag", {
                             busy = true
                             scope.launch {
                                 aiKm = viewModel.estimateLogbookRouteDistance(start,

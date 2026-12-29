@@ -19,7 +19,6 @@ import com.example.api.ExtractedReceipt
 import com.example.api.GoogleDriveClient
 import com.example.api.AiProviderSettings
 import com.example.api.AiProviderState
-import com.example.api.AiProviders
 import com.example.api.ReceiptAnalysisProvider
 import com.example.data.AppDatabase
 import com.example.data.Receipt
@@ -2830,7 +2829,7 @@ data class AiSearchUiState(
         viewModelScope.launch {
             _aiSearchState.value = AiSearchUiState(isLoading = true, query = trimmed)
             val currentList = receipts.value
-            var result = AiProviders.evaluation(getApplication()).answerQuestion(trimmed, currentList)
+            var result = KiAnschluss.auswerten(getApplication()).answerQuestion(trimmed, currentList)
 
             // Local fallback calculation if Gemini API returns null or key is missing
             if (result == null && currentList.isNotEmpty()) {
@@ -3895,7 +3894,7 @@ data class AiSearchUiState(
                 documentReviewMessage(documentId, "Das Dokument ist nicht mehr verfügbar. Die Analyse wurde beendet.")
                 return false
             }
-            if (!_aiProviderState.value.aiEnabled) {
+            if (!KiAnschluss.vorhanden || !_aiProviderState.value.aiEnabled) {
                 documentReviewMessage(documentId, com.example.api.AiDisabledException().userMessage)
                 return false
             }
@@ -4259,7 +4258,7 @@ data class AiSearchUiState(
                 // The picker already owns the byte-exact originals. Crops and rendered PDF
                 // pages are analysis inputs only, including when a user retries analysis.
                 val learnedContext = getUserLearnedRulesPromptContext()
-                val result = AiProviders.reading(getApplication(), _aiProviderState.value)
+                val result = KiAnschluss.lesen(getApplication(), _aiProviderState.value)
                     .readReceipt(text, listOfNotNull(bitmap) + bitmaps.orEmpty(), learnedContext)
                 if (result != null) {
                     _scanState.value = ScanUiState.Success(result)
@@ -4382,7 +4381,7 @@ data class AiSearchUiState(
                 Beispiele: "Kauf von Wandfarbe inklusive Versandkosten", "Maklerprovision für Immobilienkauf", "Elektroarbeiten Wohnung OG links".
                 Wenn der Zweck nicht zuverlässig erkennbar ist, lasse beschreibung leer.
             """.trimIndent()
-            val extracted = AiProviders.reading(getApplication(), _aiProviderState.value).readReceipt(prompt, bitmaps, learned)
+            val extracted = KiAnschluss.lesen(getApplication(), _aiProviderState.value).readReceipt(prompt, bitmaps, learned)
             val candidate = extracted?.beschreibung.orEmpty().trim()
             val candidateNorm = normalizeDescriptionCompare(candidate)
             val oldNorm = normalizeDescriptionCompare(receipt.beschreibung)
@@ -4533,7 +4532,7 @@ data class AiSearchUiState(
         if (bitmaps.isEmpty()) return null
         return try {
             val learned = getUserLearnedRulesPromptContext()
-            val extracted = AiProviders.reading(getApplication(), _aiProviderState.value)
+            val extracted = KiAnschluss.lesen(getApplication(), _aiProviderState.value)
                 .readReceipt("Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps, learned)
             val method = normalizePaymentMethod(extracted?.zahlungsart)
             if (method == "Unbekannt") null else method to "KI_NACHERKANNT"
@@ -5261,7 +5260,7 @@ data class AiSearchUiState(
             val currentList = receipts.value
             val metadata = propertyMetadata.value
             val effectiveBuildingValue = buildingPurchaseValue ?: metadata?.gebaeudewert ?: 0.0
-            val result = AiProviders.evaluation(getApplication())
+            val result = KiAnschluss.auswerten(getApplication())
                 .checkTaxPlausibility(currentList, effectiveBuildingValue, metadata?.notariellesKaufdatum.orEmpty())
             _taxPlausibilityReport.value = result
             _isAnalyzingTaxPlausibility.value = false
@@ -5283,7 +5282,7 @@ data class AiSearchUiState(
             val effectiveLocation = propertyLocation.ifBlank {
                 propertyMetadata.value?.adresse?.ifBlank { propertyMetadata.value?.wohnort.orEmpty() }.orEmpty()
             }
-            val result = AiProviders.evaluation(getApplication()).optimizeRent(effectiveLocation, unitsText, currentList)
+            val result = KiAnschluss.auswerten(getApplication()).optimizeRent(effectiveLocation, unitsText, currentList)
             _rentYieldReport.value = result
             _isOptimizingRentYield.value = false
         }
@@ -5292,7 +5291,7 @@ data class AiSearchUiState(
     fun analyzeDamagePhoto(bitmap: android.graphics.Bitmap, userDescription: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             _isAssessingDamage.value = true
-            val result = AiProviders.evaluation(getApplication()).assessDamage(bitmap, userDescription)
+            val result = KiAnschluss.auswerten(getApplication()).assessDamage(bitmap, userDescription)
             _damageAssessment.value = result
             _isAssessingDamage.value = false
         }
@@ -5301,7 +5300,7 @@ data class AiSearchUiState(
     fun analyzeContractDocument(bitmap: android.graphics.Bitmap? = null, textContent: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             _isAnalyzingContract.value = true
-            val result = AiProviders.evaluation(getApplication()).analyzeContract(bitmap, textContent)
+            val result = KiAnschluss.auswerten(getApplication()).analyzeContract(bitmap, textContent)
             _contractAnalysis.value = result
             _isAnalyzingContract.value = false
         }
@@ -5314,7 +5313,7 @@ data class AiSearchUiState(
             val tenantsText = _wohneinheitenStatus.value.joinToString("\n") { u ->
                 "- ${u.name}: ${u.mieter}, Kaltmiete: ${u.kaltmiete}€, Status: ${u.status}"
             }
-            val result = AiProviders.evaluation(getApplication()).matchStatement(rawStatementText, currentList, tenantsText)
+            val result = KiAnschluss.auswerten(getApplication()).matchStatement(rawStatementText, currentList, tenantsText)
             _bankStatementResult.value = result
             _isMatchingBankStatement.value = false
         }
@@ -5422,7 +5421,7 @@ data class AiSearchUiState(
         viaAddress: String,
         endAddress: String,
         routeType: String
-    ): Double? = AiProviders.evaluation(getApplication()).estimateDistance(startAddress, viaAddress, endAddress, routeType)
+    ): Double? = KiAnschluss.auswerten(getApplication()).estimateDistance(startAddress, viaAddress, endAddress, routeType)
 
     // --- Document Repair & Manual Upload ---
     private val _repairUiState = MutableStateFlow<RepairUiState>(RepairUiState.Idle)

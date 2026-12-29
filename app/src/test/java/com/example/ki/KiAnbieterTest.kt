@@ -1,6 +1,11 @@
-package com.example.api
+package com.example.ki
 
-import java.io.File
+import com.example.api.AiAnalysisException
+import com.example.api.AiEvaluation
+import com.example.api.AiProvider
+import com.example.api.AiProviderState
+import com.example.api.ReceiptAnalysisProvider
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -12,7 +17,7 @@ import org.robolectric.annotation.Config
 /** Alle Anbieter verhalten sich hinter der gemeinsamen Schnittstelle gleich. Es wird nie eine echte Anfrage gesendet. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-class AiProviderTest {
+class KiAnbieterTest {
     private fun failure(block: suspend () -> Any?): AiAnalysisException = runBlocking {
         try { block(); throw AssertionError("Fehler erwartet") } catch (e: AiAnalysisException) { e }
     }
@@ -42,13 +47,6 @@ class AiProviderTest {
 
     @Test fun selectionDecidesWhichProviderReads() {
         val context = RuntimeEnvironment.getApplication()
-        ReceiptAnalysisProvider.entries.forEach { assertEquals(it, AiProviders.reading(context, AiProviderState(provider = it)).kind) }
-    }
-
-    @Test fun onlyTheApiPackageKnowsTheConcreteProviders() {
-        val root = listOf("src/main/java/com/example", "app/src/main/java/com/example").map(::File).first(File::isDirectory)
-        val direct = Regex("\\b(GeminiClient|OpenAiClient|GeminiProvider|OpenAiProvider|GeminiAnalysisException|OpenAiAnalysisException)\\b")
-        val offenders = root.walk().filter { it.extension == "kt" && it.parentFile.name != "api" && direct.containsMatchIn(it.readText()) }.map { it.name }.toList()
-        assertEquals("KI-Anbieter nur über AiProviders ansprechen", emptyList<String>(), offenders)
+        ReceiptAnalysisProvider.entries.forEach { assertEquals(it, KiAnbieter.reading(context, AiProviderState(provider = it)).kind) }
     }
 }

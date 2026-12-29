@@ -293,7 +293,7 @@ internal fun DocumentDetailDialog(document: ManagedDocument, viewModel: ReceiptV
                 if (document.extractedFieldsJson.isNotBlank()) { HorizontalDivider(); Text("Extrahierte Daten", fontWeight = FontWeight.Bold); Text(DateFormatUtils.displayText(document.extractedFieldsJson), fontSize = 12.sp, lineHeight = 16.sp) }
                 if (document.ocrText.isNotBlank()) { HorizontalDivider(); Text("Erkannter Text", fontWeight = FontWeight.Bold); Text(document.ocrText.take(4000), fontSize = 12.sp, lineHeight = 16.sp) }
                 OutlinedButton(onClick = { viewModel.runDocumentOcr(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("OCR erneut ausführen") }
-                Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
+                if (KiAnschluss.vorhanden) Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
                 OutlinedButton(onClick = {
                     val file = document.localUri.takeIf(String::isNotBlank)?.let {
                         runCatching { com.example.data.LocalOriginalPath.resolve(context, it) }.getOrNull()

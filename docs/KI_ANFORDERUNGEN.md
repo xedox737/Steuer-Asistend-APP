@@ -9,6 +9,7 @@ Stand: 29.12.2026, nach zwei Befragungen des Nutzers. Das ist die Anforderungsli
 - Löschen, Senden und Steuerfreigaben brauchen immer eine Bestätigung.
 - Unsichere Werte werden eingetragen und als „bitte prüfen“ markiert.
 - Genauigkeit geht vor Tempo. Während die KI liest, kann man in der App weiterarbeiten.
+- Gehirn und KI sind zwei getrennte Module (Auftrag vom 29.12.2026, Schritt 14j). Das Gehirn arbeitet ohne KI; Gelerntes bleibt, wenn die KI entfernt wird. In den App-Einstellungen hat jedes seinen eigenen Eintrag.
 - Die lokale KI ist ein eigenes, leicht entfernbares Modul.
 
 ## Ziel (Nutzer, 29.12.2026)

@@ -1,4 +1,4 @@
-package com.example.api
+package com.example.ki
 
 import org.junit.Assert.*
 import org.junit.Test

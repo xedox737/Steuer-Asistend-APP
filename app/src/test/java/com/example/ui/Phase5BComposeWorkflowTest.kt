@@ -266,6 +266,7 @@ class Phase5BComposeWorkflowTest {
         ui.onNodeWithText("1 Beleg prüfen").assertExists()
         ui.onNodeWithText("Offene Belege").assertDoesNotExist()
         ui.runOnIdle { vm.setScreen(AppScreen.RECEIPTS_LIST) }
+        ui.onNodeWithTag("receipts_ai").performClick()
         ui.onNodeWithText("Belege mit KI durchsuchen").assertExists()
         ui.onAllNodes(hasText("Room", substring = true)).assertCountEquals(0)
         ui.onAllNodes(hasText("Belegsdatenbank", substring = true)).assertCountEquals(0)

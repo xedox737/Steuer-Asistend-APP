@@ -1,6 +1,5 @@
-package com.example
+package com.example.ki
 
-import com.example.api.GeminiAnalysisException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

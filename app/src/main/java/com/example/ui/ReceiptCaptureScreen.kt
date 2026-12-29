@@ -372,7 +372,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
                 if (draft.files.isNotEmpty()) {
                     Ui2SecondaryButton(if (draft.readOnDevice) "Beleg neu lesen" else "Beleg lesen", read, Modifier.fillMaxWidth().testTag("read_receipt_button"),
                         !draft.importing && !busy, Icons.Outlined.DocumentScanner)
-                    if (aiProviderState.ready) Ui2SecondaryButton("Mit KI prüfen", analyze, Modifier.fillMaxWidth().testTag("trigger_gemini_analysis_button"),
+                    if (KiAnschluss.vorhanden && aiProviderState.ready) Ui2SecondaryButton("Mit KI prüfen", analyze, Modifier.fillMaxWidth().testTag("trigger_gemini_analysis_button"),
                         !draft.importing && !busy, Icons.Default.AutoAwesome)
                 }
             }

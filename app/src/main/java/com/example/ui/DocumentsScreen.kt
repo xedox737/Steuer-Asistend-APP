@@ -189,7 +189,7 @@ internal fun ManagedDocumentDetailScreen(
             DocumentBadges(document)
             Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             operationStatus?.let { DocumentStatus(it, Modifier.testTag("document_detail_operation_status")) }
-            Ui2Grid(listOf(true, false)) { original, modifier ->
+            Ui2Grid(if (KiAnschluss.vorhanden || hasPendingReview) listOf(true, false) else listOf(true)) { original, modifier ->
                 if (original) Ui2SecondaryButton(if (localAvailable) "Original öffnen" else "Original laden", open, modifier.testTag("document_open"), icon = Icons.AutoMirrored.Outlined.OpenInNew)
                 else {
                     val ai = Ui2Tone.Success.colors
@@ -220,7 +220,7 @@ internal fun ManagedDocumentDetailScreen(
             DocumentExpandable("Erkannter Text", Icons.Outlined.Notes, "document_text") {
                 Text(document.ocrText.ifBlank { "Noch kein Text erkannt." }, style = MaterialTheme.typography.bodySmall)
             }
-            if (hasPendingReview) Ui2SecondaryButton("Neu analysieren", onAnalyze, Modifier.fillMaxWidth().testTag("analyze_managed_document"), icon = Icons.Outlined.AutoAwesome)
+            if (hasPendingReview && KiAnschluss.vorhanden) Ui2SecondaryButton("Neu analysieren", onAnalyze, Modifier.fillMaxWidth().testTag("analyze_managed_document"), icon = Icons.Outlined.AutoAwesome)
             Ui2SecondaryButton("Beschreibung bearbeiten", { editPresentation = true }, Modifier.fillMaxWidth().testTag("document_edit_presentation"), icon = Icons.Outlined.Edit)
             if (documentTypeLabel(document) in setOf("Rechnung", "Kassenbon") && onPrepareBooking != null) {
                 Ui2SecondaryButton("Als Buchungsbeleg vorbereiten", onPrepareBooking, Modifier.fillMaxWidth().testTag("prepare_document_booking"))
