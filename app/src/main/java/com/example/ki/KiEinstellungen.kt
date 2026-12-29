@@ -101,7 +101,7 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
     SettingsPage("KI-Einstellungen", "Alles zur KI an einem Ort", onBack, "ki", left = {
         Ui2Card {
             Ui2ListRow("KI verwenden", Modifier.testTag("ai_enabled").toggleable(state.aiEnabled, role = Role.Switch, onValueChange = onEnabled),
-                if (state.aiEnabled) "Für KI-Funktionen und neue Dokumente in der Dokumentenakte" else "Aus: Die App läuft vollständig ohne KI weiter",
+                if (state.aiEnabled) "Nur wenn du „Mit KI prüfen“ oder eine KI-Funktion antippst" else "Aus: Die App läuft vollständig ohne KI weiter",
                 Icons.Outlined.AutoAwesome, Ui2Tone.Ai, trailing = { Switch(state.aiEnabled, null) })
         }
         Ui2Section("Welche KI") {
@@ -111,7 +111,7 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
                 Icons.Outlined.Key, Ui2Tone.Warning, "keys") { onPage("keys") }
         }
     }, right = {
-        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Neue Dokumente in der Dokumentenakte werden beim Import automatisch analysiert; sonst wird nur gesendet, wenn du eine KI-Funktion antippst. Ist die KI aus, wird nichts gesendet.")
+        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet.")
         Ui2Notice("Das Gehirn gehört der App und hat eine eigene Seite. Es arbeitet auch ohne KI.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
     })
 

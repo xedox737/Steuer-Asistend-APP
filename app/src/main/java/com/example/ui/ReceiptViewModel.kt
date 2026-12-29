@@ -3674,6 +3674,13 @@ data class AiSearchUiState(
         }
     }
 
+    /** Neue Dokumente liest nur das Gerät. An eine KI gehen sie erst über [analyzeManagedDocument]. */
+    private suspend fun readImportedDocument(documentId: String): Boolean = try {
+        managedDocumentService.runOcr(documentId)?.ocrStatus == com.example.data.DocumentProcessingStatus.ERFOLGREICH.name
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) { false }
+
     fun importManagedDocument(uri: android.net.Uri, unitId: String? = null, propertyId: String? = null) {
         // Freeze the chosen scope before asynchronous IO; a later global selection must not move the import.
         val targetPropertyId = propertyId ?: propertyMetadata.value?.propertyId.orEmpty()
@@ -3686,22 +3693,11 @@ data class AiSearchUiState(
             }
             when (val result = managedDocumentService.prepareImport(uri, property, unitId)) {
                 is com.example.data.ManagedDocumentImportResult.Imported -> {
-                    _documentOperationStatus.value = "Dokument importiert. OCR und KI-Zuordnung laufen …"
-                    val analyzed = analyzeDocumentForReview(result.document.documentId)
+                    _documentOperationStatus.value = "Dokument importiert. Texterkennung läuft …"
+                    val read = readImportedDocument(result.document.documentId)
                     val driveSynced = tryAutoSyncManagedDocument(result.document.documentId)
-                    if (analyzed) {
-                        _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument in Drive gesichert. Erkannte Daten müssen vor der Übernahme geprüft werden."
-                        } else {
-                            "Erkannte Daten müssen vor der Übernahme geprüft werden."
-                        }
-                    } else {
-                        _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument und OCR-Text gespeichert und in Drive gesichert. KI-Analyse derzeit nicht verfügbar."
-                        } else {
-                            "Dokument und OCR-Text gespeichert. KI-Analyse derzeit nicht verfügbar."
-                        }
-                    }
+                    _documentOperationStatus.value = (if (read) "Dokument und erkannter Text gespeichert" else "Dokument gespeichert, Text nicht erkannt") +
+                        if (driveSynced) " und in Drive gesichert." else "."
                 }
                 is com.example.data.ManagedDocumentImportResult.ExactDuplicate ->
                     _documentOperationStatus.value = "Identisches Original bereits vorhanden: ${result.existing.title}"
@@ -3728,12 +3724,12 @@ data class AiSearchUiState(
                 keepSeparate && uri != null -> {
                     val result = managedDocumentService.persistPossibleDuplicate(pending.first, uri)
                     if (result is com.example.data.ManagedDocumentImportResult.Imported) {
-                        analyzeDocumentForReview(result.document.documentId)
+                        readImportedDocument(result.document.documentId)
                         val driveSynced = tryAutoSyncManagedDocument(result.document.documentId)
                         _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument separat importiert, in Drive gesichert und zur Prüfung vorbereitet."
+                            "Dokument separat importiert und in Drive gesichert."
                         } else {
-                            "Dokument separat importiert und zur Prüfung vorbereitet."
+                            "Dokument separat importiert."
                         }
                     } else _documentOperationStatus.value = "Separater Import fehlgeschlagen."
                 }

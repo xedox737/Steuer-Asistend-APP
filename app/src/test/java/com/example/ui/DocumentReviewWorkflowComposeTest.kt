@@ -110,6 +110,43 @@ class DocumentReviewWorkflowComposeTest {
         ui.onNodeWithText("Erkannte Daten prüfen").assertIsDisplayed()
     }
 
+    /** Nimmt jede Anfrage an eine KI auf, statt sie zu senden. */
+    private class RecordingKi(private val requests: MutableList<String>) : KiVertrag {
+        override fun lesen(context: android.content.Context, state: com.example.api.AiProviderState) = object : com.example.api.AiProvider {
+            override val kind = state.provider
+            override suspend fun readReceipt(text: String?, pages: List<android.graphics.Bitmap>, learnedRules: String?): com.example.api.ExtractedReceipt? { requests += text.orEmpty(); return null }
+            override suspend fun readDocument(ocrText: String, propertyContext: String): ManagedDocumentAiResult? { requests += ocrText; return ManagedDocumentAiResult(documentDate = "2026-10-01") }
+        }
+        override fun auswerten(context: android.content.Context): com.example.api.AiEvaluation = com.example.api.NoEvaluation
+        override fun kurzstand(state: com.example.api.AiProviderState) = ""
+        @androidx.compose.runtime.Composable override fun Einstellungen(viewModel: ReceiptViewModel, onBack: () -> Unit) = Unit
+        @androidx.compose.runtime.Composable override fun Belegsuche(viewModel: ReceiptViewModel, expanded: Boolean, onToggle: () -> Unit) = Unit
+        @androidx.compose.runtime.Composable override fun Zentrale(viewModel: ReceiptViewModel, onDismiss: () -> Unit) = Unit
+    }
+
+    @Test fun importedDocumentIsReadOnDeviceAndReachesTheAiOnlyOnRequest() {
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val modul = KiAnschluss.modul
+        KiAnschluss.modul = RecordingKi(requests)
+        try {
+            val application = vm.getApplication<Application>()
+            val file = java.io.File(application.cacheDir, "exports").apply { mkdirs() }.resolve("Mietvertrag.txt").apply { writeText("Mietvertrag Wohnung 3") }
+            val uri = androidx.core.content.FileProvider.getUriForFile(application, application.packageName + ".provider", file)
+            ui.runOnIdle { vm.importManagedDocument(uri, propertyId = "review-property-a") }
+            waitForModel { vm.documentOperationStatus.value == "Dokument und erkannter Text gespeichert." && vm.managedDocuments.value.any { it.ocrText.isNotBlank() && it.originalFilename == "Mietvertrag.txt" } }
+            val stored = vm.managedDocuments.value.single { it.originalFilename == "Mietvertrag.txt" }
+            assertEquals("Mietvertrag Wohnung 3", stored.ocrText); assertEquals("ERFOLGREICH", stored.ocrStatus); assertEquals("AUSSTEHEND", stored.aiAnalysisStatus)
+            assertTrue(requests.isEmpty())
+            ui.runOnUiThread { vm.analyzeManagedDocument(stored.documentId) }
+            // Ohne Compose-Leerlauf warten: Der Prüfdialog öffnet sich danach von selbst und braucht hier eine feste Fenstergröße.
+            val deadline = System.currentTimeMillis() + 10_000
+            while (stored.documentId !in vm.documentAiReviewStore.state.value.pending && System.currentTimeMillis() < deadline) Thread.sleep(20)
+            assertTrue(stored.documentId in vm.documentAiReviewStore.state.value.pending)
+            vm.documentAiReviewStore.dismiss(stored.documentId)
+            assertEquals(listOf("Mietvertrag Wohnung 3"), requests.toList())
+        } finally { KiAnschluss.modul = modul }
+    }
+
     @Test fun confirmingInDetailUpdatesDocumentPropertyAndKeepsOtherPendingReviewAndBothLocalBackPaths() {
         openReviewA()
         ui.onNode(isToggleable()).performScrollTo().performClick()
