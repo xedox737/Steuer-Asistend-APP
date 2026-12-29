@@ -41,7 +41,7 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 - Gehirn (`Gehirn`, `Gehirn-Vorwissen`, `Gehirn-Eintrag`, `Gehirn-Tablet`): Reiter Gelernt, Regeln, Vorwissen. Unsicheres steht oben unter „Bitte prüfen“. Jeder Eintrag zeigt seine Herkunft.
 - **Alles zum Einrichten der KI steht auf der Seite `KI-Einstellungen`** (Vorgabe des Nutzers): KI verwenden, `KI-auswaehlen` mit „KI hinzufügen“, API-Schlüssel, `KI-Selbststaendigkeit`, Datenschutz der KI, Link zum Gehirn, `KI-Protokoll` mit Verbrauch. In den App-Einstellungen (`Einstellungen`) steht dafür nur eine Zeile „KI-Einstellungen“. Die Zeile „API-Schlüssel“ ist von dort hierher gewandert; der Schlüssel für Google Routes wird in der Zeile „Google Routes“ eingetragen. Schlüssel werden weiter auf `KI-Anbieter` eingetragen. Der Assistent richtet nichts ein, er wechselt nur zwischen aktiven KIs.
 - In der App heißt das Gehirn „Gedächtnis“ (Nutzer, 29.12.2026, vorläufig); die Bilder zeigen noch „Gehirn“. Der Titel steht in `GehirnModul.menue`.
-- Ohne eigene Vorlage, aus den vorhandenen Bausteinen: Seite „Regelmäßige Ausgaben“ (Gedächtnis und „Zu erledigen“ führen dorthin) und die Hinweise am Beleg.
+- Ohne eigene Vorlage, aus den vorhandenen Bausteinen: Seite „Regelmäßige Ausgaben“ (Gedächtnis und „Zu erledigen“ führen dorthin), Seite „Eigene Notizen“ und die Hinweise am Beleg.
 - Das Gehirn steht nur noch in den App-Einstellungen, nicht mehr zusätzlich unter „Mehr“ (Nutzer, 29.12.2026). Die Bilder `Mehr` zeigen es noch. Google Routes ist keine KI und steht in den Einstellungen unter „Allgemein“.
 
 ## Verbesserungen (nur Test-App)

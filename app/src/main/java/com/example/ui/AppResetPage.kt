@@ -44,7 +44,7 @@ internal fun AppResetPage(viewModel: ReceiptViewModel, onOpenBackup: () -> Unit,
     BackHandler(enabled = running) {}
     SettingsPage("App zurücksetzen", "Zurück auf den Stand nach der Installation", { if (!running) onBack() }, "reset", left = {
         Ui2Section("Das wird gelöscht") {
-            ResetText("Belege und Dokumente mit ihren Bildern, Immobilien, Mieter, Bankbuchungen, Darlehen, Fahrten, Aufgaben und gelernte Regeln – auch Beispieldaten.")
+            ResetText("Belege und Dokumente mit ihren Bildern, Immobilien, Mieter, Bankbuchungen, Darlehen, Fahrten, Aufgaben und das Gedächtnis mit Regeln und Notizen – auch Beispieldaten.")
             Ui2RowDivider()
             ResetText("Alle Einstellungen, API-Schlüssel und die Verbindung zu Google Drive.")
         }

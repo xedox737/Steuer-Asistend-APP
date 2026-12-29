@@ -22,7 +22,7 @@ class ModulGrenzenTest {
         offenders("""\b(GeminiClient|OpenAiClient|GeminiProvider|OpenAiProvider|GeminiAnalysisException|OpenAiAnalysisException)\b""") { !it.startsWith("ki/") })
 
     @Test fun brainDoesNotKnowTheAi() {
-        val brain = sources.keys.filter { it.startsWith("app/gehirn/") } + listOf("data/GehirnPrefsSpeicher.kt", "data/LearnedVendorRuleCodec.kt", "ui/GehirnScreen.kt", "ui/WiederkehrendScreen.kt")
+        val brain = sources.keys.filter { it.startsWith("app/gehirn/") } + listOf("data/GehirnPrefsSpeicher.kt", "data/LearnedVendorRuleCodec.kt", "ui/GehirnScreen.kt", "ui/WiederkehrendScreen.kt", "ui/NotizenScreen.kt")
         assertTrue(sources.keys.containsAll(brain) && brain.size > 4)
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api)\b|\bKiAnschluss\b|\bAiProvider""") { it in brain })
     }

@@ -4,9 +4,12 @@ import android.content.SharedPreferences
 import com.example.app.gehirn.ErinnerungSpeicher
 import com.example.app.gehirn.GehirnEintrag
 import com.example.app.gehirn.GehirnSpeicher
+import com.example.app.gehirn.Notiz
+import com.example.app.gehirn.NotizSpeicher
+import org.json.JSONObject
 
 /** Das Gelernte liegt im bisherigen Regelspeicher und ist damit in allen Sicherungen enthalten. */
-internal class GehirnPrefsSpeicher(private val prefs: SharedPreferences) : GehirnSpeicher, ErinnerungSpeicher {
+internal class GehirnPrefsSpeicher(private val prefs: SharedPreferences) : GehirnSpeicher, ErinnerungSpeicher, NotizSpeicher {
     /** Unlesbare Einträge bleiben gespeichert und werden über [unlesbar] gemeldet. */
     fun alle(unlesbar: (String?) -> Unit = {}): List<GehirnEintrag> = prefs.all.mapNotNull { (key, value) ->
         if (!key.startsWith(PREFIX) || value !is String) null
@@ -32,5 +35,21 @@ internal class GehirnPrefsSpeicher(private val prefs: SharedPreferences) : Gehir
     override fun ruhen(schluessel: String, ruht: Boolean) =
         prefs.edit().apply { if (ruht) putBoolean(RUHE + schluessel, true) else remove(RUHE + schluessel) }.apply()
 
-    private companion object { const val PREFIX = "rule_"; const val RUHE = "ruhe_"; val sperre = Any() }
+    /** Neueste zuerst. Unlesbare Notizen bleiben gespeichert und werden über [unlesbar] gemeldet. */
+    fun notizen(unlesbar: (String) -> Unit = {}): List<Notiz> = prefs.all.mapNotNull { (key, value) ->
+        if (!key.startsWith(NOTIZ)) null
+        else runCatching {
+            val o = JSONObject(value as String)
+            Notiz(key.removePrefix(NOTIZ), o.getString("text").also { require(it.isNotBlank()) }, o.optString("haendler"), o.optString("propertyId"), o.optString("geaendert"))
+        }.onFailure { unlesbar("Eine Notiz im Gedächtnis ist nicht lesbar. Sie bleibt gespeichert.") }.getOrNull()
+    }.sortedWith(compareByDescending<Notiz> { it.geaendert }.thenBy { it.titel.lowercase() }.thenBy { it.id })
+
+    override fun notizSichern(notiz: Notiz) = check(prefs.edit().putString(NOTIZ + notiz.id, JSONObject().put("text", notiz.text)
+        .put("haendler", notiz.haendler).put("propertyId", notiz.propertyId).put("geaendert", notiz.geaendert).toString()).commit()) {
+        "Die Notiz konnte nicht gespeichert werden. Bitte versuche es noch einmal."
+    }
+
+    override fun notizEntfernen(id: String) = check(prefs.edit().remove(NOTIZ + id).commit()) { "Die Notiz konnte nicht gelöscht werden. Bitte versuche es noch einmal." }
+
+    private companion object { const val NOTIZ = "notiz_"; const val PREFIX = "rule_"; const val RUHE = "ruhe_"; val sperre = Any() }
 }

@@ -274,6 +274,8 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val _learnedRules = MutableStateFlow<List<LearnedVendorRule>>(emptyList())
     val learnedRules: StateFlow<List<LearnedVendorRule>> = _learnedRules.asStateFlow()
     private val ohneErinnerung = MutableStateFlow<Set<String>>(emptySet())
+    private val _notizen = MutableStateFlow<List<com.example.app.gehirn.Notiz>>(emptyList())
+    val notizen: StateFlow<List<com.example.app.gehirn.Notiz>> = _notizen.asStateFlow()
 
     val learnedRulesCount: StateFlow<Int> = _learnedRules.map { it.size }.stateIn(
         scope = viewModelScope,
@@ -796,6 +798,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             _learnedRules.value = gehirn.alle { _driveSyncStatus.value = it }
             ohneErinnerung.value = gehirn.ruhende()
+            _notizen.value = gehirn.notizen { _driveSyncStatus.value = it }
         }
     }
 
@@ -804,6 +807,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             try { aktion() } catch (e: IllegalStateException) { _driveSyncStatus.value = e.message }
             _learnedRules.value = gehirn.alle()
             ohneErinnerung.value = gehirn.ruhende()
+            _notizen.value = gehirn.notizen()
         }
     }
 
@@ -818,6 +822,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun gehirnSpeichern(eintrag: com.example.app.gehirn.GehirnEintrag, neu: Boolean, onResult: (String?) -> Unit) = gehirnAendern {
         val fehler = com.example.app.gehirn.GehirnSpeichern(gehirn).ausfuehren(com.example.app.gehirn.GehirnSpeichern.Eingabe(eintrag, neu))
         _learnedRules.value = gehirn.alle()
+        kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(fehler) }
+    }
+
+    /** [onResult] erhält eine Fehlermeldung oder null bei Erfolg; die Liste ist dann schon aktuell. */
+    fun notizSpeichern(notiz: com.example.app.gehirn.Notiz, onResult: (String?) -> Unit) = notizAendern(onResult) { com.example.app.gehirn.NotizSpeichern(gehirn).ausfuehren(notiz) }
+    fun notizLoeschen(id: String, onResult: (String?) -> Unit) = notizAendern(onResult) { com.example.app.gehirn.NotizLoeschen(gehirn).ausfuehren(id) }
+    private fun notizAendern(onResult: (String?) -> Unit, aktion: suspend () -> String?) = gehirnAendern {
+        val fehler = aktion()
+        _notizen.value = gehirn.notizen()
         kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(fehler) }
     }
 
