@@ -77,6 +77,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
     val talk = viewModel.assistent
     val properties by viewModel.properties.collectAsStateWithLifecycle()
     val ai by viewModel.aiProviderState.collectAsStateWithLifecycle()
+    val helps = KiAnschluss.hilftBeiFragen(ai)
     var input by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val ask = { text: String -> if (text.isNotBlank()) { focus.clearFocus(); input = ""; talk.fragen(text) } }
@@ -89,7 +90,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             Ui2IconTile(Icons.Outlined.AutoAwesome, Ui2Tone.Ai.colors)
             Column(Modifier.weight(1f)) {
                 Text("Assistent", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Text("Fragen und finden", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (helps) Ui2Badge("Lokale KI", Ui2Tone.Ai, Modifier.testTag("assistant_ai")) else Text("Fragen und finden", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.frage != null) IconButton(talk::zumAnfang, Modifier.testTag("assistant_start")) { Icon(Icons.AutoMirrored.Outlined.List, "Neue Frage und letzte Fragen") }
             IconButton(onClose, Modifier.testTag("assistant_close")) { Icon(Icons.Outlined.Close, "Assistent schließen") }
@@ -101,7 +102,8 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             }
             val question = state.frage
             if (question == null) {
-                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. " +
+                    if (helps) "Verstehe ich eine Frage nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
@@ -118,7 +120,15 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
                     Text(question, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 val answer = state.antwort
-                if (answer == null) Bubble { Text("Ich sehe nach …", style = MaterialTheme.typography.bodyMedium) } else AnswerCards(answer, open)
+                if (answer == null) Bubble {
+                    val waiting = state.vorlaeufig != null
+                    Text(if (waiting) "Die lokale KI überlegt, was du meinst …" else "Ich sehe nach …", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+                    if (waiting) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().testTag("assistant_ai_waiting"), color = Ui2Tone.Ai.colors.content, trackColor = Ui2Tone.Ai.colors.container)
+                        Text("Beim ersten Mal lädt sie noch, das dauert etwas länger.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(talk::ohneKi, Modifier.testTag("assistant_skip")) { Text("Ohne KI antworten") }
+                    }
+                } else AnswerCards(answer, open)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,7 +181,8 @@ private fun AnswerCards(answer: Antwort, open: (Ziel) -> Unit) {
             AnswerRow(row, "assistant_row_$index", open)
         }
         if (!all && answer.zeilen.size > SHOWN) TextButton({ all = true }, Modifier.testTag("assistant_all")) { Text("Alle ${answer.zeilen.size} anzeigen") }
-        if (answer.fuss.isNotEmpty()) Text(answer.fuss, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val foot = listOf(answer.fuss, if (answer.mitKi) "Die lokale KI hat nur beim Verstehen der Frage geholfen." else "").filter(String::isNotEmpty).joinToString(" ")
+        if (foot.isNotEmpty()) Text(foot, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     answer.hinweise.forEachIndexed { index, row -> Ui2Card { AnswerRow(row, "assistant_hint_$index", open, Ui2Tone.Warning) } }
 }

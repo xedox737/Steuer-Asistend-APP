@@ -24,7 +24,7 @@ android {
     applicationId = "com.aistudio.steuerassistent.vnhqkp"
     minSdk = 24
     targetSdk = 36
-        versionCode = 1419
+        versionCode = 1420
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

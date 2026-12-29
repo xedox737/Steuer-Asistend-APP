@@ -51,9 +51,10 @@ enum class Zeilenart { BELEG, BUCHUNG, MIETE, REGELMAESSIG, AUFGABE, DOKUMENT, N
 data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String = "", val betrag: Double? = null, val ziel: Ziel? = null)
 
 /** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
-data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "")
+data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "",
+    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Eine KI hat geholfen, die Frage zu verstehen. */ val mitKi: Boolean = false)
 
-/** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn später eine KI die Frage versteht. */
+/** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn eine KI beim Verstehen hilft. */
 class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
     /** [propertyId] ist die im Assistenten gewählte Immobilie. Nennt die Frage selbst eine, gilt die. */
     data class Eingabe(val text: String, val propertyId: String = "")
@@ -61,8 +62,21 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     override val stufe = Gefahrenstufe.LESEN
 
     override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
-        val frage = FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch())
-        return beantworten(if (eingabe.propertyId.isEmpty() || frage.immobilien.isNotEmpty() || frage.einheiten.isNotEmpty()) frage else frage.copy(immobilien = setOf(eingabe.propertyId)))
+        return beantworten(FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch()).inAuswahl(eingabe))
+    }
+
+    private fun Frage.inAuswahl(eingabe: Eingabe) = if (eingabe.propertyId.isEmpty() || immobilien.isNotEmpty() || einheiten.isNotEmpty()) this else copy(immobilien = setOf(eingabe.propertyId))
+
+    /** Was eine KI klären soll, wenn [bisher] nichts oder nur ungefähr Passendes gefunden hat. Sonst null: Dann reichen die festen Regeln. */
+    suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? =
+        if (bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()) FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch()) else null
+
+    /** Beantwortet die Frage so, wie die KI sie verstanden hat. Null, wenn ihre Antwort nicht weiterhilft. */
+    suspend fun mitDeutung(eingabe: Eingabe, kiAntwort: String): Antwort? {
+        val deutung = FrageDeuten.uebernehmen(kiAntwort, eingabe.text, daten.heute, daten.woerterbuch()) ?: return null
+        val antwort = beantworten(deutung.frage.inAuswahl(eingabe))
+        return antwort.copy(mitKi = true, hinweise = antwort.hinweise + if (deutung.gedeutet.isEmpty()) emptyList() else
+            listOf(Zeile(Zeilenart.HINWEIS, "So hat die KI die Frage verstanden", deutung.gedeutet.joinToString(", "))))
     }
 
     suspend fun beantworten(frage: Frage): Antwort = when (frage.thema) {
@@ -194,14 +208,14 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
 
     private suspend fun suche(frage: Frage): Antwort {
         val kopf = verstanden("Suche", frage)
-        if (frage.suchwoerter.isEmpty() && frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty())
+        if (frage.suchwoerter.isEmpty() && frage.kategorien.isEmpty() && frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty())
             return Antwort("", "Das habe ich nicht verstanden. Frag zum Beispiel nach Ausgaben, Einnahmen, offenen Mieten oder nenne einen Händler.")
         val buch = daten.woerterbuch()
         fun name(id: String) = buch.immobilien.firstOrNull { it.id == id }?.name.orEmpty()
         val verbunden = daten.zahlungen().mapNotNull { if (it.belegId != null) it.buchungId else null }.toSet()
         suspend fun treffer(passt: (List<String>) -> Boolean): List<Zeile> {
             val nurText = frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty()
-            val notizen = if (frage.zeitraum != null || frage.suchwoerter.isEmpty()) emptyList() else daten.notizen().filter { (frage.immobilien.isEmpty() || it.propertyId in frage.immobilien) && passt(listOf(it.text, it.haendler)) }
+            val notizen = if (frage.zeitraum != null || frage.suchwoerter.isEmpty() && frage.kategorien.isEmpty()) emptyList() else daten.notizen().filter { (frage.immobilien.isEmpty() || it.propertyId in frage.immobilien) && passt(listOf(it.text, it.haendler)) }
                 .map { Zeile(Zeilenart.NOTIZ, it.text, listOf("Deine Notiz", it.haendler, name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.GEDAECHTNIS)) }
             val mieter = if (nurText) buch.einheiten.filter { it.mieter.isNotBlank() && passt(listOf(it.mieter)) }.map { Zeile(Zeilenart.IMMOBILIE, it.mieter, listOf("Mieter", name(it.propertyId), it.name).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.IMMOBILIEN)) } else emptyList()
             val gelernt = if (nurText) daten.gelerntes().filterNot { it.abgelehnt }.filter { passt(listOf(it.aussteller)) }
@@ -217,10 +231,12 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
                 .map { Zeile(Zeilenart.DOKUMENT, it.titel, listOf("Dokument", datum(it.datum)?.let(::tag).orEmpty(), name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.DOKUMENTE)) }
             return notizen + mieter + gelernt + wissen + belege + buchungen + dokumente
         }
-        val genau = treffer { texte -> enthaelt(frage.suchwoerter, *texte.toTypedArray()) }
+        // Eine Kategorie kennt nur die KI aus der Frage; sie darf irgendwo im Eintrag stehen.
+        fun kategorie(texte: List<String>) = frage.kategorien.isEmpty() || BelegText.norm(texte.joinToString(" ")).let { text -> frage.kategorien.any { BelegText.norm(it) in text } }
+        val genau = treffer { texte -> enthaelt(frage.suchwoerter, *texte.toTypedArray()) && kategorie(texte) }
         if (genau.isNotEmpty() || frage.suchwoerter.size < 2) return Antwort(kopf, if (genau.isEmpty()) "Dazu habe ich nichts gefunden." else if (genau.size == 1) "Ein Treffer:" else "${genau.size} Treffer:", zeilen = genau)
-        val teilweise = treffer { texte -> frage.suchwoerter.any { enthaelt(listOf(it), *texte.toTypedArray()) } }
-        return Antwort(kopf, if (teilweise.isEmpty()) "Dazu habe ich nichts gefunden." else "Nichts mit allen Wörtern. ${if (teilweise.size == 1) "Ein Treffer passt" else "${teilweise.size} Treffer passen"} teilweise:", zeilen = teilweise)
+        val teilweise = treffer { texte -> frage.suchwoerter.any { enthaelt(listOf(it), *texte.toTypedArray()) } && kategorie(texte) }
+        return Antwort(kopf, if (teilweise.isEmpty()) "Dazu habe ich nichts gefunden." else "Nichts mit allen Wörtern. ${if (teilweise.size == 1) "Ein Treffer passt" else "${teilweise.size} Treffer passen"} teilweise:", zeilen = teilweise, ungenau = true)
     }
 
     private fun enthaelt(woerter: List<String>, vararg texte: String): Boolean {

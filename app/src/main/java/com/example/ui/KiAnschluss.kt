@@ -8,6 +8,7 @@ import com.example.api.AiProviderSettings
 import com.example.api.AiProviderState
 import com.example.api.DisabledProvider
 import com.example.api.NoEvaluation
+import com.example.api.ReceiptAnalysisProvider
 
 /** Was das KI-Modul der App anbietet. */
 internal interface KiVertrag {
@@ -31,5 +32,10 @@ internal object KiAnschluss {
     val vorhanden get() = modul != null
     fun lesen(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = modul?.lesen(context, state) ?: DisabledProvider(state.provider)
     suspend fun formulieren(context: Context, auftrag: String): String? = modul?.formulieren(context, AiProviderSettings.loadState(context), auftrag)
+    /** Hilft beim Verstehen einer Frage an den Assistenten. Bisher nur mit der lokalen KI: Fragen können Namen enthalten und verlassen das Gerät nicht. */
+    fun hilftBeiFragen(state: AiProviderState) = modul != null && state.aiEnabled && state.provider == ReceiptAnalysisProvider.LOKAL && state.localReady
+    suspend fun frageDeuten(context: Context, auftrag: String): String? = AiProviderSettings.loadState(context).let { state ->
+        if (hilftBeiFragen(state)) modul?.formulieren(context, state, auftrag) else null
+    }
     fun auswerten(context: Context): AiEvaluation = modul?.auswerten(context) ?: NoEvaluation
 }

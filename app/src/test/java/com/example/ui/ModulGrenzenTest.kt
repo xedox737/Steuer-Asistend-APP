@@ -27,9 +27,9 @@ class ModulGrenzenTest {
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api)\b|\bKiAnschluss\b|\bAiProvider""") { it in brain })
     }
 
-    /** Verstehen darf später eine KI, rechnen und nachsehen nie. */
+    /** Verstehen darf mit einer KI, rechnen und nachsehen nie. */
     @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
-        assertEquals(2, sources.keys.count { it.startsWith("app/assistent/") })
+        assertEquals(3, sources.keys.count { it.startsWith("app/assistent/") })
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it.startsWith("app/assistent/") })
     }
 

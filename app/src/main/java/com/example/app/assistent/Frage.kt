@@ -13,7 +13,7 @@ data class Zeitraum(val von: YearMonth, val bis: YearMonth, val text: String) {
 }
 
 /**
- * Was gefragt ist, unabhängig davon, wer es verstanden hat: heute feste Regeln ([FrageVerstehen]), später auch eine KI.
+ * Was gefragt ist, unabhängig davon, wer es verstanden hat: feste Regeln ([FrageVerstehen]) oder mit Hilfe einer KI ([FrageDeuten]).
  * Leere Mengen schränken nicht ein, [zeitraum] null heißt: alles.
  */
 data class Frage(val thema: Thema, val zeitraum: Zeitraum? = null, val immobilien: Set<String> = emptySet(), val einheiten: Set<String> = emptySet(),
@@ -41,11 +41,15 @@ object FrageVerstehen {
         Thema.CASHFLOW to Regex("\\bcashflow|\\bueberschuss|\\buebrig|\\bunterm strich"),
         Thema.KREDITRATEN to Regex("\\b(darlehen|kredite?|kreditraten?|darlehensraten?|raten?|tilgung)\\b"),
         Thema.EINNAHMEN to Regex("\\beinnahme|einnahmen\\b|\\beingenommen|\\bverdient|\\bbekomm|\\berhalten"),
-        Thema.AUSGABEN to Regex("\\bausgegeben|\\bausgaben?\\b|\\bkoste(t|te|ten)\\b|\\bgekostet|\\b(be|ge)?zahl(t|e|en|st)\\b|\\bwie ?viel\\b|\\bsumme\\b")
+        Thema.AUSGABEN to Regex("\\bausgegeben|\\b(geht|ging|gingen)\\b.*\\bdrauf\\b|\\bausgaben?\\b|\\bkoste(t|te|ten)\\b|\\bgekostet|\\b(be|ge)?zahl(t|e|en|st)\\b|\\bwie ?viel\\b|\\bsumme\\b")
     )
+    private const val REPARATUR = "Renovierungs- / Reparaturkosten & Investitionen"
+    private const val BETRIEB = "Betriebs- / Nebenkosten"
+    /** Hier landen Handwerk, Material und Dienste, also das, was man selten beim Kategorienamen nennt. */
+    internal val laufendeKosten = listOf(REPARATUR, BETRIEB)
     private val hauptgruppen = listOf(
-        Regex("\\b(reparatur\\w*|renovier\\w*|sanierung\\w*|instandhaltung\\w*|handwerker\\w*)\\b") to "Renovierungs- / Reparaturkosten & Investitionen",
-        Regex("\\b(nebenkosten|betriebskosten)\\b") to "Betriebs- / Nebenkosten",
+        Regex("\\b(reparatur\\w*|renovier\\w*|sanierung\\w*|instandhaltung\\w*|handwerker\\w*)\\b") to REPARATUR,
+        Regex("\\b(nebenkosten|betriebskosten)\\b") to BETRIEB,
         Regex("\\b(anschaffungskosten|kaufnebenkosten)\\b") to "Anschaffungskosten"
     )
     private val fuellwoerter = ("der die das den dem des ein eine einen einem einer eines ich mir mich mein meine meinen meiner wir uns unser unsere du er sie es ihr was wer wen wie wo wann warum welche welcher welches " +
@@ -53,9 +57,11 @@ object FrageVerstehen {
         "alle allen alles aller insgesamt gesamt gesamte jemals bisher bitte zeig zeige zeigen such suche suchen finde finden gib nenne liste mal denn da dort dafuer davon viel viele wieviel hoch summe geld euro " +
         "kosten kostet kostete gekostet ausgegeben ausgabe ausgaben bezahlt gezahlt zahlt einnahme einnahmen eingenommen bekommen erhalten verdient cashflow ueberschuss uebrig unterm strich " +
         "rechnung rechnungen beleg belege belegen buchung buchungen immobilie immobilien objekt wohnung wohnungen einheit jahr jahres monat monats monatlich pro je durchschnitt durchschnittlich schnitt " +
-        "letzte letzten letzter letztes dieses diesen diesem diesjaehrig vorjahr aktuell aktuelle heute offen offene offenen gibt gab hast firma haendler bekomme bekommt bekam erhalte zahle zahlen zahlst bezahle bezahlen zahlung zahlungen steht stehen liegt kam kommt kamen darlehen kredit kredite kreditrate kreditraten rate raten tilgung").split(' ').toSet()
+        "letzte letzten letzter letztes dieses diesen diesem diesjaehrig vorjahr aktuell aktuelle heute offen offene offenen gibt gab hast firma haendler bekomme bekommt bekam erhalte zahle zahlen zahlst bezahle bezahlen zahlung zahlungen steht stehen liegt kam kommt kamen darlehen kredit kredite kreditrate kreditraten rate raten tilgung " +
+        "geht ging gingen drauf gegeben teuer muss gerade etwas irgendetwas irgendwas darf duerfen herr frau familie").split(' ').toSet()
 
-    fun verstehen(text: String, heute: LocalDate, buch: Woerterbuch): Frage {
+    /** Mit [vorgabe] steht das Thema schon fest. */
+    fun verstehen(text: String, heute: LocalDate, buch: Woerterbuch, vorgabe: Thema? = null): Frage {
         var rest = " ${BelegText.norm(text)} "
         fun nimm(wort: String): Boolean = (" $wort " in rest).also { if (it) rest = rest.replace(" $wort ", "  ") }
 
@@ -67,7 +73,7 @@ object FrageVerstehen {
             .filter { immobilien.isEmpty() || it.propertyId in immobilien }.mapTo(mutableSetOf()) { it.unitId }
 
         val miete = Regex("\\bmiet(e|en|er|zahlung|zahlungen|eingang|eingaenge|rueckstand|rueckstaende)\\b").containsMatchIn(rest)
-        var thema = when {
+        var thema = vorgabe ?: when {
             Regex("\\bmietrueckst").containsMatchIn(rest) || miete && Regex("\\boffene?n?\\b|\\bfehl|\\brueckst|\\baussteh|\\bnicht (be|ge)?zahlt|\\bnoch nicht\\b|\\bschuld").containsMatchIn(rest) -> Thema.OFFENE_MIETEN
             else -> themen.firstOrNull { it.second.containsMatchIn(rest) }?.first ?: Thema.SUCHE
         }

@@ -119,7 +119,7 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
     SettingsPage("KI-Einstellungen", "Alles zur KI an einem Ort", onBack, "ki", left = {
         Ui2Card {
             Ui2ListRow("KI verwenden", Modifier.testTag("ai_enabled").toggleable(state.aiEnabled, role = Role.Switch, onValueChange = onEnabled),
-                if (state.aiEnabled) "Nur wenn du „Mit KI prüfen“ oder eine KI-Funktion antippst" else "Aus: Die App läuft vollständig ohne KI weiter",
+                if (state.aiEnabled) "Nur wenn du „Mit KI prüfen“ oder eine KI-Funktion antippst" + (if (KiAnschluss.hilftBeiFragen(state)) " und bei Fragen im Assistenten" else "") else "Aus: Die App läuft vollständig ohne KI weiter",
                 Icons.Outlined.AutoAwesome, Ui2Tone.Ai, trailing = { Switch(state.aiEnabled, null) })
         }
         Ui2Section("Welche KI") {
@@ -282,7 +282,7 @@ private fun LokaleKiSeite(viewModel: ReceiptViewModel, state: AiProviderState, o
             Ui2SecondaryButton("Lokale KI verwenden", { error = viewModel.saveAiProviderSettings(ReceiptAnalysisProvider.LOKAL, state.openAiModel, "", "") },
                 Modifier.fillMaxWidth().testTag("local_use"))
     }, right = {
-        SettingsInfo("Was sie kann", "Sie liest den erkannten Text von Belegen und Dokumenten und schlägt Aussteller, Betrag, Kategorie und Positionen vor. Du prüfst jeden Vorschlag vor dem Speichern.")
+        SettingsInfo("Was sie kann", "Sie liest den erkannten Text von Belegen und Dokumenten und schlägt Aussteller, Betrag, Kategorie und Positionen vor. Du prüfst jeden Vorschlag vor dem Speichern. Im Assistenten hilft sie, frei formulierte Fragen zu verstehen; gesucht und gerechnet wird in der App.")
         SettingsInfo("Gut zu wissen", "Der Download läuft nur über WLAN. Beim ersten Start braucht sie etwa 1 GB zusätzlichen Speicher. Ein Beleg kann bis zu einer Minute dauern. Bei langen Verträgen und undeutlichen Fotos sind Cloud-KIs genauer.")
         SettingsInfo("Datenschutz", "Belege und Dokumente bleiben auf dem Gerät. Nur für den Download wird eine Verbindung zu Hugging Face aufgebaut, dabei werden keine Daten aus der App gesendet.")
     })

@@ -66,31 +66,56 @@ internal suspend fun assistentBestand(
 }
 
 /** [antwort] ist null, solange gesucht wird. [zuletzt] steht nur im Arbeitsspeicher und wird nirgends gespeichert. */
-internal data class AssistentStand(val offen: Boolean = false, val propertyId: String = "", val frage: String? = null, val antwort: Antwort? = null, val zuletzt: List<String> = emptyList())
+internal data class AssistentStand(val offen: Boolean = false, val propertyId: String = "", val frage: String? = null, val antwort: Antwort? = null, val zuletzt: List<String> = emptyList(),
+    /** Die Antwort ohne KI, solange die KI noch überlegt. */ val vorlaeufig: Antwort? = null)
 
 /** Das laufende Gespräch. Es übersteht Drehen und Seitenwechsel, aber nicht das Beenden der App. */
-internal class AssistentGespraech(private val scope: CoroutineScope, private val bestand: suspend () -> AssistentDaten) {
+internal class AssistentGespraech(private val scope: CoroutineScope, private val bestand: suspend () -> AssistentDaten,
+    /** Fragt die KI oder liefert null, wenn keine helfen darf. */ private val ki: suspend (auftrag: String) -> String? = { null }, private val kiHilft: () -> Boolean = { false }) {
     private val _stand = MutableStateFlow(AssistentStand())
     val stand = _stand.asStateFlow()
     private var suche: Job? = null
+    /** Dieselbe Frage für eine andere Immobilie braucht die KI nicht noch einmal. */
+    private var gemerkt: Pair<String, String>? = null
 
     fun oeffnen(offen: Boolean) = _stand.update { it.copy(offen = offen) }
-    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null) } }
+    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null, vorlaeufig = null) } }
     /** Eine schon beantwortete Frage gilt sofort für die neue Auswahl. */
     fun immobilie(id: String) { _stand.update { it.copy(propertyId = id) }; _stand.value.frage?.let(::fragen) }
 
     fun fragen(text: String) {
         val frage = text.trim().ifEmpty { return }
         suche?.cancel()
-        _stand.update { it.copy(frage = frage, antwort = null, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
+        _stand.update { it.copy(frage = frage, antwort = null, vorlaeufig = null, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
         suche = scope.launch {
             val antwort = try {
-                withContext(Dispatchers.Default) { AssistentFragen(bestand()).ausfuehren(AssistentFragen.Eingabe(frage, _stand.value.propertyId)) }
+                withContext(Dispatchers.Default) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId)) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 com.example.util.DiagnosticLog.e("Assistent", "Frage konnte nicht beantwortet werden")
                 Antwort("", "Das hat nicht geklappt. Bitte versuche es noch einmal.")
             }
-            _stand.update { it.copy(antwort = antwort) }
+            _stand.update { it.copy(antwort = antwort, vorlaeufig = null) }
+        }
+    }
+
+    /** Nicht länger auf die KI warten. */
+    fun ohneKi() { val antwort = _stand.value.vorlaeufig ?: return; suche?.cancel(); _stand.update { it.copy(antwort = antwort, vorlaeufig = null) } }
+
+    /** Zuerst die festen Regeln; die KI nur, wenn sie nichts finden. Hilft auch sie nicht, bleibt die erste Antwort. */
+    private suspend fun beantworten(eingabe: AssistentFragen.Eingabe): Antwort {
+        val fragen = AssistentFragen(bestand())
+        val ohneKi = fragen.ausfuehren(eingabe)
+        val auftrag = (if (kiHilft()) fragen.auftrag(eingabe, ohneKi) else null) ?: return ohneKi
+        return try {
+            val deutung = gemerkt?.takeIf { it.first == auftrag }?.second ?: run {
+                _stand.update { if (it.frage == eingabe.text) it.copy(vorlaeufig = ohneKi) else it }
+                ki(auftrag)?.also { gemerkt = auftrag to it }
+            }
+            deutung?.let { fragen.mitDeutung(eingabe, it) } ?: ohneKi
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            com.example.util.DiagnosticLog.e("Assistent", "Die KI konnte die Frage nicht deuten")
+            ohneKi.copy(hinweise = ohneKi.hinweise + com.example.app.assistent.Zeile(com.example.app.assistent.Zeilenart.HINWEIS, "Ohne KI beantwortet",
+                (e as? com.example.api.AiAnalysisException)?.message ?: "Die lokale KI konnte gerade nicht helfen."))
         }
     }
 }

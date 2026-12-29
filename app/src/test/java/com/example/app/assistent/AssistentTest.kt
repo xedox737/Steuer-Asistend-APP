@@ -115,4 +115,49 @@ class AssistentTest {
         assertTrue("teilweise" in daten.antwort("Baumarkt Raumschiff").text); assertTrue("nicht verstanden" in daten.antwort("Hast du das?").text)
         assertEquals(Ziel.Beleg(2), daten.antwort("Welche Belege muss ich prüfen?").zeilen.single().ziel); assertEquals(Ziel.Beleg(2), daten.antwort("Belege ohne Zuordnung").zeilen.single().ziel)
     }
+
+    private fun Daten.auftrag(text: String) = runBlocking { AssistentFragen(this@auftrag).let { val eingabe = AssistentFragen.Eingabe(text); it.auftrag(eingabe, it.ausfuehren(eingabe)) } }
+    private fun Daten.gedeutet(text: String, ki: String, haus: String = "") = runBlocking { AssistentFragen(this@gedeutet).mitDeutung(AssistentFragen.Eingabe(text, haus), ki) }
+    private val reparaturen get() = Daten(listOf(zahlung("2026-03-12", 689.50, Zahlungsart.AUSGABE, "Sanitär", "Muster GmbH", id = 1), zahlung("2026-06-04", 350.0, Zahlungsart.AUSGABE, "Bad", "Bad Muster"),
+        zahlung("2025-06-04", 99.0, Zahlungsart.AUSGABE, "Sanitär", "Muster GmbH"), zahlung("2026-01-05", 700.0, Zahlungsart.EINNAHME, "Miete", "Erika Beispiel")),
+        mieten = listOf(OffeneMiete("Haus A · WE01", "a", "a1", YearMonth.of(2026, 11), 100.0, 600.0, 500.0)))
+
+    @Test fun `fragt die KI nur, wenn die Regeln nichts finden, und gibt nichts aus dem Bestand mit`() {
+        val daten = reparaturen
+        listOf("Ausgaben Sanitär 2026", "Welche Mieten sind offen?", "Erika", "Welche Rechnungen fehlen?", "Hast du das?").forEach { assertNull(it, daten.auftrag(it)) }
+        val auftrag = daten.auftrag("Was habe ich dieses Jahr dem Klempner gegeben?")!!
+        assertTrue(auftrag, auftrag.endsWith("Unbekannte Wörter: Klempner") && "Bad; " in auftrag && "; Sanitär" in auftrag && "Kaltmiete" !in auftrag)
+        listOf("Erika", "Haus A", "Musterweg", "Muster GmbH", "689", "WE01").forEach { assertFalse(it, it in auftrag) }
+        assertNull("Romane gehen nicht an die KI", daten.auftrag("Klempner " + "x".repeat(300)))
+    }
+
+    @Test fun `lässt die KI Wörter einordnen und rechnet selbst`() {
+        val daten = reparaturen
+        daten.gedeutet("Was habe ich dieses Jahr dem Klempner gegeben?", """```json {"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN"}```""")!!.let {
+            assertEquals(689.50, it.zahl!!, .001); assertTrue(it.mitKi); assertEquals("Ausgaben · 2026 · Sanitär", it.verstanden); assertEquals("„Klempner“ als Sanitär", it.hinweise.single().untertitel)
+        }
+        assertEquals("Das Jahr liest die App", 99.0, daten.gedeutet("Was hat der Klempner 2025 gekostet?", """{"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN","jahr":"2026","summe":"5000"}""")!!.zahl!!, .001)
+        assertEquals("klein geschrieben", 689.50, daten.gedeutet("was hat der klempner gekostet", """{"woerter":{"klempner":"Sanitär"},"thema":"AUSGABEN"}""")!!.zahl!!, .001)
+        assertEquals("kurzer Kategoriename", 350.0, daten.gedeutet("Was haben die Fliesen gekostet?", """{"woerter":{"Fliesen":"Bad"},"thema":"AUSGABEN"}""")!!.zahl!!, .001)
+        assertEquals("anderes Wort hingeschrieben", 689.50, daten.gedeutet("Was hat der Klempner gekostet?", """{"woerter":{"Sanitär":"Sanitär"},"thema":"AUSGABEN"}""")!!.zahl!!, .001)
+        assertNull("gewählte Immobilie", daten.gedeutet("Was hat der Klempner gekostet?", """{"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN"}""", "b")!!.zahl)
+        assertEquals(100.0, daten.gedeutet("Wer schuldet mir noch Geld?", """{"woerter":{"schuldet":"OFFENE_MIETEN"},"thema":"OFFENE_MIETEN"}""")!!.zahl!!, .001)
+        assertEquals("Ohne Betragsthema wird gesucht", Zeilenart.VORWISSEN, daten.gedeutet("Darf ich die Hausabgabe auf die Bewohner umlegen?", """{"woerter":{"Hausabgabe":"Grundsteuer","Bewohner":"EGAL","umlegen":"AUSGABEN"},"thema":"AUSGABEN"}""")!!.zeilen.first().art)
+    }
+
+    @Test fun `macht eine Summe wegen der KI nie unbemerkt zu groß`() {
+        val daten = reparaturen
+        listOf("EGAL", "AUSGABEN", "Raumfahrt", "", "Sanitär und Bad").forEach { wert ->
+            assertNull(wert, daten.gedeutet("Wie viel habe ich für das Raumschiff ausgegeben?", """{"woerter":{"Raumschiff":"$wert"},"thema":"AUSGABEN"}""")?.zahl)
+        }
+        daten.gedeutet("Sind meine Ausgaben gestiegen?", """{"woerter":{"gestiegen":"AUSGABEN"},"thema":"AUSGABEN"}""")!!.let { assertEquals(1039.50, it.zahl!!, .001); assertEquals("„gestiegen“ nicht beachtet", it.hinweise.single().untertitel) }
+        assertTrue("Ein genannter Name fällt nicht still weg", daten.gedeutet("Schuldet mir Meier noch Geld?", """{"woerter":{"Schuldet":"OFFENE_MIETEN","Meier":"NAME"},"thema":"OFFENE_MIETEN"}""")!!.hinweise.any { "„Meier“ nicht beachtet" in it.untertitel })
+        assertNull("Ein kleines Wort wird keine Kategorie", daten.gedeutet("Was wurde beim Fensterbau repariert?", """{"woerter":{"repariert":"Bad","Fensterbau":"NAME"},"thema":"AUSGABEN"}""")?.zahl)
+    }
+
+    @Test fun `unbrauchbare KI-Antworten ändern nichts`() {
+        val frage = "Was habe ich dem Klempner gegeben?"
+        listOf("", "Du hast 500 Euro bezahlt.", "{", "[]", """{"woerter":{"Klempner":"NAME"},"thema":"QUATSCH"}""", """{"woerter":{"Klempner":"Sanitär"},"thema":"UNKLAR"}""").forEach { assertNull(it, reparaturen.gedeutet(frage, it)) }
+        assertEquals("Ein klares Thema bleibt", Thema.OFFENE_MIETEN, FrageDeuten.uebernehmen("""{"woerter":{"Quatsch":"Bad"},"thema":"AUSGABEN"}""", "Offene Mieten Quatsch", heute, buch)?.frage?.thema ?: Thema.OFFENE_MIETEN)
+    }
 }
