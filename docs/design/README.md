@@ -40,7 +40,7 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
   - `Assistent-Senden` gibt es nur für aktive Cloud-KIs; „Nur lokal antworten“ nur mit aktiver lokaler KI.
 - Gehirn (`Gehirn`, `Gehirn-Vorwissen`, `Gehirn-Eintrag`, `Gehirn-Tablet`): Reiter Gelernt, Regeln, Vorwissen. Unsicheres steht oben unter „Bitte prüfen“. Jeder Eintrag zeigt seine Herkunft.
 - **Alles zum Einrichten der KI steht auf der Seite `KI-Einstellungen`** (Vorgabe des Nutzers): KI verwenden, `KI-auswaehlen` mit „KI hinzufügen“, API-Schlüssel, `KI-Selbststaendigkeit`, Datenschutz der KI, Link zum Gehirn, `KI-Protokoll` mit Verbrauch. In den App-Einstellungen (`Einstellungen`) steht dafür nur eine Zeile „KI-Einstellungen“. Die Zeile „API-Schlüssel“ ist von dort hierher gewandert; der Schlüssel für Google Routes wird in der Zeile „Google Routes“ eingetragen. Schlüssel werden weiter auf `KI-Anbieter` eingetragen. Der Assistent richtet nichts ein, er wechselt nur zwischen aktiven KIs.
-- „Mehr“: „Gehirn“ ersetzt „KI & Regeln“. Google Routes ist keine KI und steht in den Einstellungen unter „Allgemein“.
+- Das Gehirn steht nur noch in den App-Einstellungen, nicht mehr zusätzlich unter „Mehr“ (Nutzer, 29.12.2026). Die Bilder `Mehr` zeigen es noch. Google Routes ist keine KI und steht in den Einstellungen unter „Allgemein“.
 
 ## Verbesserungen (nur Test-App)
 - `Verbesserungen`, `Verbesserungen-Detail`, `Verbesserungen-Tablet`: Vorschläge mit der Beobachtung dahinter, eigene Ideen, Bericht zum Teilen (enthält die mit „In den Bericht“ gewählten Vorschläge und alle Ideen). Erreichbar unter „Mehr“, nur in der Test-App; wird später entfernt.

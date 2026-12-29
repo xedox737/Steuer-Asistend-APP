@@ -42,8 +42,9 @@ class GehirnComposeTest {
     }
     private fun openPage() {
         ui.onNodeWithTag("nav_item_more").performClick(); ui.waitForIdle()
-        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_Gelernte Regeln"))
-        ui.onNodeWithTag("more_item_Gelernte Regeln").performClick(); waitFor("gehirn")
+        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen"))
+        ui.onNodeWithTag("more_item_App-Einstellungen").performClick(); waitFor("settings_overview")
+        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); waitFor("gehirn")
     }
     private fun capture(name: String): String {
         ui.mainClock.advanceTimeBy(400); ui.waitForIdle()
@@ -56,7 +57,7 @@ class GehirnComposeTest {
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
 
     @Test fun singleObservationIsDecidedInTheList() {
-        learn("Bauhaus", "Stadtwerke"); openPage(); capture("handy-gelernt")
+        learn("Bauhaus", "Stadtwerke"); openPage(); capture("handy-gelernt"); ui.onNodeWithTag("gehirn_hint").assertExists()
         val first = listOf("Bauhaus", "Stadtwerke").first { name -> ui.onAllNodesWithText("$name = Material?").fetchSemanticsNodes().isNotEmpty() }
         tap("gehirn_yes"); ui.waitUntilAndroidState(15_000) { entry(first)!!.count == 2 }
         val second = if (first == "Bauhaus") "Stadtwerke" else "Bauhaus"
@@ -95,7 +96,7 @@ class GehirnComposeTest {
         ui.onNode(hasText("Grundsteuer") and isSelectable()).performScrollTo().performClick(); ui.waitForIdle()
         tap("gehirn_save"); ui.waitUntilAndroidState(15_000) { entry("Baumarkt Test")?.eigene == true }
         back(); waitFor("gehirn"); ui.onNodeWithText("Regeln 1").assertExists(); capture("handy-regeln")
-        tap("gehirn_bank_rules"); waitFor("bank_rules"); back(); waitFor("gehirn"); back(); waitFor("more_menu")
+        tap("gehirn_bank_rules"); waitFor("bank_rules"); back(); waitFor("gehirn"); back(); waitFor("settings_overview"); back(); waitFor("more_menu")
     }
 
     @Test fun deliveredKnowledgeIsSearchable() {

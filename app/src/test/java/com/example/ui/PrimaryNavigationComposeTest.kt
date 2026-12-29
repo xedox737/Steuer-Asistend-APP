@@ -201,7 +201,10 @@ class PrimaryNavigationComposeTest {
     @Test fun propertyUnitToEveryPrimaryRootIncludingActiveProperties() = matrix { openPropertyUnit() }
     @Test fun afaToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("AfA Gebäude", "Gebäude abschreiben") }
     @Test fun monitorToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Sanierungs-Monitor", "Sanierung & Prüfung") }
-    @Test fun rulesToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Gelernte Regeln", "Im Gehirn suchen") }
+    @Test fun rulesToEveryPrimaryRootIncludingActiveMore() = matrix {
+        openMorePage("App-Einstellungen", "KI-Einstellungen")
+        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); ui.onNodeWithText("Im Gehirn suchen").assertExists()
+    }
     @Test fun backupToEveryPrimaryRootIncludingActiveMore() = matrix { openMorePage("Backup & Cloud", "Datensicherung") }
     @Test fun receiptDetailToEveryPrimaryRootIncludingActiveReceipts() = matrix {
         clickTab(AppScreen.RECEIPTS_LIST)

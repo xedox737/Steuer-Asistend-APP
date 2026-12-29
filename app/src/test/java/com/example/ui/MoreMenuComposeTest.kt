@@ -29,7 +29,7 @@ class MoreMenuComposeTest {
         "Finanzen" to listOf("Bank & Kontoauszüge", "Einnahmen & Ausgaben", "Mieteingänge"),
         "Steuern" to listOf("Steuerliche Übersicht", "AfA Gebäude", "Sanierungs-Monitor", "DATEV Export"),
         "Verwaltung" to listOf("Dokumentenakte", "Fahrtenbuch"),
-        "App" to listOf("Gelernte Regeln", "Backup & Cloud", "Hilfe & FAQ", "Über ImmoPilot", "App-Einstellungen")
+        "App" to listOf("Backup & Cloud", "Hilfe & FAQ", "Über ImmoPilot", "App-Einstellungen")
     )
     private val success = ImmoPalette.OnGreenContainer
     private val info = ImmoPalette.OnBlueContainer
@@ -39,7 +39,7 @@ class MoreMenuComposeTest {
         "Bank & Kontoauszüge" to success, "Einnahmen & Ausgaben" to success, "Mieteingänge" to success,
         "Steuerliche Übersicht" to warning, "AfA Gebäude" to success, "Sanierungs-Monitor" to warning, "DATEV Export" to success,
         "Dokumentenakte" to info, "Fahrtenbuch" to info,
-        "Gelernte Regeln" to ImmoPalette.OnPurpleContainer, "Backup & Cloud" to warning,
+        "Backup & Cloud" to warning,
         "Hilfe & FAQ" to info, "Über ImmoPilot" to neutral, "App-Einstellungen" to neutral
     )
     private fun openMore() { ui.onNodeWithTag("nav_item_more").performClick(); ui.waitForIdle() }
@@ -115,6 +115,7 @@ class MoreMenuComposeTest {
             }
         }
         ui.onNodeWithText("Immobilien verwalten").assertDoesNotExist()
+        ui.onNodeWithText("Gehirn").assertDoesNotExist()
         ui.onNodeWithText("Objekte & Steuern").assertDoesNotExist()
         menu().performScrollToIndex(0); shell()
         val colored = capture("393-overview").toMutableSet()
@@ -143,7 +144,7 @@ class MoreMenuComposeTest {
     private fun internalPages(back: Boolean) {
         openMore()
         listOf("AfA Gebäude" to "Gebäude abschreiben", "Sanierungs-Monitor" to "Sanierung & Prüfung",
-            "Gelernte Regeln" to "Im Gehirn suchen", "Backup & Cloud" to "Datensicherung").forEach { (title, content) ->
+            "Backup & Cloud" to "Datensicherung").forEach { (title, content) ->
             val groupIndex = groups.values.indexOfFirst { title in it }
             menu().performScrollToIndex(groupIndex)
             val entryTag = "more_item_$title"

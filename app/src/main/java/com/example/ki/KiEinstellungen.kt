@@ -135,7 +135,6 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
     }, right = {
         SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet." +
             if (state.localReady) " Die lokale KI sendet nichts, sie rechnet nur auf diesem Gerät." else "")
-        Ui2Notice("Das Gehirn gehört der App und hat eine eigene Seite. Es arbeitet auch ohne KI.", Ui2Tone.Ai, Icons.Outlined.Psychology, "ki_brain_hint")
     })
 
 /** Ablauf einer Analyse nach Vorlage; bei schmaler Breite oder großer Schrift untereinander. */

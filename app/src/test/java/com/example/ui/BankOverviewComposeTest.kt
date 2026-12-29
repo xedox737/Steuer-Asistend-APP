@@ -92,11 +92,12 @@ class BankOverviewComposeTest {
         ui.onNodeWithTag("${tag}_choices").assertDoesNotExist()
     }
 
-    /** Die Regeln stehen nur noch an einer Stelle: Mehr → Gehirn. */
+    /** Die Regeln stehen nur noch an einer Stelle: Mehr → Einstellungen → Gehirn. */
     private fun openRules() {
         ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu")
-        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_Gelernte Regeln"))
-        ui.onNodeWithTag("more_item_Gelernte Regeln").performClick(); waitFor("gehirn_bank_rules")
+        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen"))
+        ui.onNodeWithTag("more_item_App-Einstellungen").performClick(); waitFor("settings_overview")
+        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); waitFor("gehirn_bank_rules")
         ui.onNodeWithTag("gehirn_bank_rules").performScrollTo().performClick(); waitFor("bank_rule_r1")
     }
 
@@ -267,7 +268,7 @@ class BankOverviewComposeTest {
         with(vm.bankLearningRules.value.single()) {
             assertEquals("Mieter WE02", counterpartyPattern); assertEquals("k1", accountId); assertEquals("haus-a", propertyId); assertEquals("Miete", receiptCategoryTarget)
         }
-        back(); waitFor("gehirn"); back(); waitFor("more_menu")
+        back(); waitFor("gehirn"); back(); waitFor("settings_overview"); back(); waitFor("more_menu")
         assertEquals("Regeln ändern keine Buchung", payments.toSet(), runBlocking { db.bankDao().getAllTransactions() }.toSet())
     }
 

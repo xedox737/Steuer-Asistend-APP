@@ -116,6 +116,7 @@ private fun GehirnPage(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             Ui2Page("Gehirn", "Hier schaut die App immer zuerst nach", onBack, "gehirn") {
                 val list: @Composable ColumnScope.() -> Unit = {
                     GehirnList(viewModel, entries, bankRules, tab, { tab = it; selected = null }, query, { query = it }, selected, { selected = it }) { bank = true }
+                    if (tab == 0) Ui2Notice("Das Gehirn gehört der App. Es arbeitet auch ohne KI.", Ui2Tone.Ai, GehirnModul.menue.icon, "gehirn_hint")
                 }
                 if (wide) Ui2Columns(list) {
                     if (open) detail() else Ui2Notice("Tippe links auf einen Eintrag, um ihn anzusehen oder zu ändern.", Ui2Tone.Info, Icons.Outlined.MenuBook, "gehirn_pick")

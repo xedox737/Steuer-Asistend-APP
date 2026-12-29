@@ -51,7 +51,6 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         }
         "afa" -> AfaPortfolioScreen(viewModel, onBack = back)
         "monitor" -> RenovationPortfolioScreen(viewModel, back)
-        "rules" -> pageStates.SaveableStateProvider(page) { GehirnModul.Seite(viewModel, back) }
         "improvements" -> pageStates.SaveableStateProvider(page) { VerbesserungenAnschluss.modul?.Seite(viewModel, back) }
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"
@@ -115,8 +114,6 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
     }
     val app = @Composable {
         Ui2Card(Modifier.testTag("more_group_App")) {
-            with(GehirnModul.menue) { MoreRow(titel, untertitel, icon, tone, "Gelernte Regeln") { open("rules") } }
-            Ui2RowDivider()
             MoreRow("Daten & Sicherung", "Sicherung, Wiederherstellung, Zeitplan", Icons.Outlined.Shield, Ui2Tone.Warning, "Backup & Cloud") { open("backup") }
             Ui2RowDivider()
             MoreRow("Hilfe", "Anleitungen und häufige Fragen", Icons.Outlined.HelpOutline, Ui2Tone.Info, "Hilfe & FAQ") { open("help") }
