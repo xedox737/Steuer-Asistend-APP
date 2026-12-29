@@ -37,26 +37,34 @@ import com.example.api.ReceiptAnalysisProvider
 internal enum class SettingsProvider(val title: String, val subtitle: String) {
     OPENAI("OpenAI", "Beleganalyse und Dokumentenprüfung"),
     GEMINI("Gemini", "Dokumenten- und Beleganalyse"),
+    CLAUDE("Claude", "Beleganalyse und Dokumentenprüfung"),
+    GROK("Grok", "Beleganalyse und Dokumentenprüfung"),
     ROUTES("Google Routes", "Automatische Entfernungsberechnung");
 
     fun configured(state: AiProviderState) = when (this) {
         OPENAI -> state.hasOpenAiKey
         GEMINI -> state.hasGeminiKey
+        CLAUDE -> state.hasClaudeKey
+        GROK -> state.hasGrokKey
         ROUTES -> state.hasGoogleRoutesKey
     }
     val icon: ImageVector get() = if (this == ROUTES) Icons.Outlined.Route else Icons.Outlined.AutoAwesome
     val tone: Ui2Tone get() = when (this) {
         OPENAI -> Ui2Tone.Success
         GEMINI -> Ui2Tone.Ai
+        CLAUDE -> Ui2Tone.Warning
+        GROK -> Ui2Tone.Neutral
         ROUTES -> Ui2Tone.Info
     }
     val description: String get() = when (this) {
-        OPENAI, GEMINI -> "Analysiert Dokumente und erstellt Vorschläge, z. B. für Belege, Kosten und Kategorien."
+        OPENAI, GEMINI, CLAUDE, GROK -> "Analysiert Dokumente und erstellt Vorschläge, z. B. für Belege, Kosten und Kategorien."
         ROUTES -> "Berechnet Straßenentfernungen für dein Fahrtenbuch."
     }
     val analysisProvider: ReceiptAnalysisProvider? get() = when (this) {
         OPENAI -> ReceiptAnalysisProvider.OPENAI
         GEMINI -> ReceiptAnalysisProvider.GEMINI
+        CLAUDE -> ReceiptAnalysisProvider.CLAUDE
+        GROK -> ReceiptAnalysisProvider.GROK
         ROUTES -> null
     }
 }
@@ -99,6 +107,8 @@ internal fun ProviderSettingsPage(viewModel: ReceiptViewModel, state: AiProvider
                 when (provider) {
                     SettingsProvider.OPENAI -> viewModel.deleteOpenAiKey()
                     SettingsProvider.GEMINI -> viewModel.deleteGeminiKey()
+                    SettingsProvider.CLAUDE -> viewModel.deleteClaudeKey()
+                    SettingsProvider.GROK -> viewModel.deleteGrokKey()
                     SettingsProvider.ROUTES -> viewModel.deleteGoogleRoutesKey()
                 }
             } catch (_: Exception) { error = "Der Schlüssel konnte auf diesem Gerät nicht entfernt werden." }
@@ -155,7 +165,9 @@ internal fun ProviderKeyEditor(viewModel: ReceiptViewModel, state: AiProviderSta
                 val result = viewModel.saveAiProviderSettings(saveProvider, state.openAiModel,
                     if (provider == SettingsProvider.OPENAI) input else "",
                     if (provider == SettingsProvider.GEMINI) input else "",
-                    if (provider == SettingsProvider.ROUTES) input else "")
+                    if (provider == SettingsProvider.ROUTES) input else "",
+                    if (provider == SettingsProvider.CLAUDE) input else "",
+                    if (provider == SettingsProvider.GROK) input else "")
                 if (result == null) { input = ""; onBack() } else error = result
             }, enabled = privateDeviceConfirmed && input.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("save_provider_key"))
             TextButton(onClick = { input = ""; onBack() }, modifier = Modifier.fillMaxWidth()) { Text("Abbrechen") }

@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** Small, independently encrypted section: plaintext exists only in caller-owned memory. */
 internal object OfflineBackupCredentialSection {
-    enum class Provider(val id: Int) { OPENAI(1), GEMINI(2), GOOGLE_ROUTES(3) }
+    enum class Provider(val id: Int) { OPENAI(1), GEMINI(2), GOOGLE_ROUTES(3), CLAUDE(4), GROK(5) }
     enum class Trigger { MANUAL, SCHEDULED }
     data class Consent(val manual: Boolean = false, val scheduled: Boolean = false) {
         fun allows(trigger: Trigger) = when (trigger) { Trigger.MANUAL -> manual; Trigger.SCHEDULED -> scheduled }
@@ -22,7 +22,7 @@ internal object OfflineBackupCredentialSection {
         override fun close() { values.values.forEach { it.fill('\u0000') } }
     }
     private val magic = "IMMCRED2".toByteArray(Charsets.US_ASCII)
-    private const val MAX_PLAINTEXT = 32 * 1024
+    private const val MAX_PLAINTEXT = 48 * 1024
     private const val MAX_SECTION = 64 * 1024 + MAX_PLAINTEXT + 64
     private class WipingBuffer : ByteArrayOutputStream() { fun wipe() { buf.fill(0); reset() } }
 
@@ -34,7 +34,7 @@ internal object OfflineBackupCredentialSection {
         val key = ByteArray(32)
         try {
             if (!consent.allows(trigger)) return null
-            require(values.size <= 3 && values.values.all { it.size in 1..4096 })
+            require(values.size <= Provider.entries.size && values.values.all { it.size in 1..4096 })
             DataOutputStream(buffer).apply {
                 writeByte(values.size)
                 values.toSortedMap(compareBy { it.id }).forEach { (provider, value) ->
@@ -77,7 +77,7 @@ internal object OfflineBackupCredentialSection {
                 plaintext = cipher.doFinal(encrypted)
             }
             DataInputStream(requireNotNull(plaintext).inputStream()).use { input ->
-                val count = input.readUnsignedByte(); require(count <= 3)
+                val count = input.readUnsignedByte(); require(count <= Provider.entries.size)
                 repeat(count) {
                     val id = input.readUnsignedByte()
                     val provider = Provider.entries.singleOrNull { it.id == id }

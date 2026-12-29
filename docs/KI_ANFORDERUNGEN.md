@@ -39,7 +39,7 @@ Aufbau (Vorschlag):
 - Angezeigt werden überall nur aktivierte KIs (Nutzer, 29.12.2026). Ist zum Beispiel nur Gemini aktiviert, erscheint nur Gemini. Weitere stehen nur unter „KI hinzufügen“.
 - Alle KI-Einstellungen und „KI hinzufügen“ stehen auf einer eigenen Seite „KI-Einstellungen“, erreichbar über eine Zeile in den App-Einstellungen, nicht im Assistenten (Nutzer, 29.12.2026).
 - Design: `docs/design/README.md`, Abschnitt „KI & Assistent“. Der Assistent ist über einen Knopf oben rechts von jeder Seite erreichbar (Variante A).
-- Gemini und OpenAI sind zum Lesen von Belegen und Dokumenten vorhanden. Die lokale KI ist über dieselbe Schnittstelle angeschlossen, Claude und Grok kommen dazu.
+- Gemini, OpenAI, Claude und Grok (15d) sind zum Lesen von Belegen und Dokumenten vorhanden. Die lokale KI ist über dieselbe Schnittstelle angeschlossen.
 - Auswertungen laufen heute nur mit Gemini; sie müssen auf alle Anbieter umgestellt werden.
 - Zugang über den eigenen API-Schlüssel des Nutzers. Für den Verkauf später ein eigener Server (eigener Auftrag).
 - Belegfotos enthalten Namen, die sich nicht zuverlässig ersetzen lassen. An eine Cloud-KI geht deshalb standardmäßig nur der erkannte Text mit Platzhaltern, ein Foto nur nach ausdrücklicher Zustimmung im Einzelfall. Auch bei Text ist die Ersetzung nicht lückenlos; die Vorschau vor dem Senden bleibt.

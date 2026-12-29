@@ -42,6 +42,7 @@ class AppSettingsComposeTest {
             AiProviderSettings.storeOpenAiKey(keyContext, ("sk-" + "x".repeat(30)).toCharArray())
             AiProviderSettings.storeGeminiKey(keyContext, ("test-only-" + "z".repeat(30)).toCharArray())
             AiProviderSettings.storeGoogleRoutesKey(keyContext, ("test-routes-" + "y".repeat(30)).toCharArray())
+            AiProviderSettings.storeClaudeKey(keyContext, ("test-claude-" + "c".repeat(30)).toCharArray()); AiProviderSettings.storeGrokKey(keyContext, ("test-grok-" + "g".repeat(30)).toCharArray())
             AiProviderSettings.saveSelection(keyContext, ReceiptAnalysisProvider.OPENAI, "gpt-5.6")
         }
         refresh()
@@ -105,7 +106,7 @@ class AppSettingsComposeTest {
         configured()
         status("ROUTES", "Eingerichtet"); status("ki", "Aktiv: OpenAI · gpt-5.6")
         row("ki"); row("keys", "ki"); status("OPENAI", "Eingerichtet"); status("GEMINI", "Eingerichtet"); back()
-        ui.onNodeWithTag("settings_row_keys").assertTextContains("OpenAI, Gemini hinterlegt"); shell(); capture("393-ki"); back()
+        ui.onNodeWithTag("settings_row_keys").assertTextContains("OpenAI, Gemini, Claude, Grok hinterlegt"); shell(); capture("393-ki"); back()
         // Capture a fresh root after also asserting live status updates above.
         open(); shell()
         capture("393-overview")
@@ -174,7 +175,7 @@ class AppSettingsComposeTest {
             ui.onNodeWithTag("remove_provider_key").performClick()
             ui.onNodeWithTag("confirm_remove_key").performClick()
             assertFalse(provider.configured(vm.aiProviderState.value))
-            val prefix = when (provider) { SettingsProvider.OPENAI -> "openai_key"; SettingsProvider.GEMINI -> "gemini_key"; SettingsProvider.ROUTES -> "google_routes_key" }
+            val prefix = when (provider) { SettingsProvider.OPENAI -> "openai_key"; SettingsProvider.GEMINI -> "gemini_key"; SettingsProvider.CLAUDE -> "claude_key"; SettingsProvider.GROK -> "grok_key"; SettingsProvider.ROUTES -> "google_routes_key" }
             before.filterKeys { !it.startsWith(prefix) && it != "receipt_analysis_provider" }.forEach { (name, value) -> assertEquals(name, value, prefs.all[name]) }
             assertEquals("gpt-5.6", vm.aiProviderState.value.openAiModel)
             backFrom(provider)
@@ -197,6 +198,8 @@ class AppSettingsComposeTest {
             val recovered = when (provider) {
                 SettingsProvider.OPENAI -> AiProviderSettings.getOpenAiKey(keyContext)
                 SettingsProvider.GEMINI -> AiProviderSettings.getGeminiKey(keyContext)
+                SettingsProvider.CLAUDE -> AiProviderSettings.getClaudeKey(keyContext)
+                SettingsProvider.GROK -> AiProviderSettings.getGrokKey(keyContext)
                 SettingsProvider.ROUTES -> AiProviderSettings.getGoogleRoutesKey(keyContext)
             }
             assertEquals(synthetic, recovered!!.concatToString()); recovered.fill('\u0000')
@@ -235,6 +238,7 @@ class AppSettingsComposeTest {
         ui.onNodeWithText("Noch keine KI eingerichtet.").assertIsDisplayed()
         ui.onNodeWithTag("select_GEMINI").assertDoesNotExist(); ui.onNodeWithTag("settings_row_add_GEMINI").assertDoesNotExist()
         ui.onNodeWithTag("add_ki").performClick(); capture("393-ki-hinzufuegen")
+        listOf("OPENAI", "CLAUDE", "GROK").forEach { ui.onNodeWithTag("settings_row_add_$it").assertExists() }
         ui.onNodeWithTag("settings_row_add_GEMINI").performClick(); ui.onNodeWithTag("settings_provider").assertIsDisplayed()
         ui.onNodeWithTag("edit_provider_key").performClick()
         ui.onNodeWithTag("provider_api_key_input").performTextInput("test-only-" + "z".repeat(30))
@@ -269,5 +273,14 @@ class AppSettingsComposeTest {
             if (target == AppScreen.MORE) ui.onNodeWithTag("more_menu").assertIsDisplayed()
             if (target != AppScreen.DASHBOARD) { back(); assertEquals(AppScreen.DASHBOARD, vm.currentScreen.value) }
         } }
+    }
+
+    @Test fun claudeCanBeChosenAndIsShownEverywhere() {
+        configured(); open(); row("ki"); row("selection", "ki")
+        ui.onNodeWithTag("select_CLAUDE").performScrollTo().performClick(); ui.onNodeWithTag("select_CLAUDE").assertIsSelected(); capture("393-ki-auswaehlen-alle")
+        assertEquals(ReceiptAnalysisProvider.CLAUDE, vm.aiProviderState.value.provider); assertTrue(vm.aiProviderState.value.ready)
+        assertEquals(ReceiptAnalysisProvider.CLAUDE, KiAnschluss.cloudFuerFragen(vm.aiProviderState.value))
+        back(); ui.onNodeWithTag("settings_row_selection").assertTextContains("Aktiv: Claude"); back(); ui.onNodeWithTag("settings_row_ki").assertTextContains("Aktiv: Claude")
+        provider(SettingsProvider.CLAUDE); capture("393-claude")
     }
 }

@@ -19,7 +19,7 @@ class ModulGrenzenTest {
     }
 
     @Test fun providersStayInsideTheAiModule() = assertEquals(emptyList<String>(),
-        offenders("""\b(GeminiClient|OpenAiClient|GeminiProvider|OpenAiProvider|GeminiAnalysisException|OpenAiAnalysisException)\b""") { !it.startsWith("ki/") })
+        offenders("""\b(GeminiClient|OpenAiClient|ClaudeClient|GrokClient|CloudClient|GeminiProvider|CloudProvider|GeminiAnalysisException|CloudAnalysisException)\b""") { !it.startsWith("ki/") })
 
     @Test fun brainDoesNotKnowTheAi() {
         val brain = sources.keys.filter { it.startsWith("app/gehirn/") } + listOf("data/GehirnPrefsSpeicher.kt", "data/LearnedVendorRuleCodec.kt", "ui/GehirnScreen.kt", "ui/WiederkehrendScreen.kt", "ui/NotizenScreen.kt")

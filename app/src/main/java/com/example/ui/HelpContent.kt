@@ -59,7 +59,7 @@ internal val helpSections = listOf(
     )),
     HelpSection("ai", "KI & API-Schlüssel", Icons.Default.AutoAwesome, Ui2Tone.Ai, listOf(
         HelpQuestion("ai_without", "Kann ich ImmoPilot ohne KI nutzen?", "Ja. Belege werden auf dem Gerät gelesen und über gelernte Aussteller, Objektanschriften und Bankbuchungen zugeordnet. KI läuft nur, wenn du sie antippst, und lässt sich unter Mehr → Einstellungen → KI-Einstellungen ganz ausschalten."),
-        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini oder Google Routes ein?", "OpenAI und Gemini: Mehr → Einstellungen → KI-Einstellungen. Google Routes für das Fahrtenbuch steht in den Einstellungen unter Allgemein."),
+        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini, Claude, Grok oder Google Routes ein?", "OpenAI, Gemini, Claude und Grok: Mehr → Einstellungen → KI-Einstellungen. Google Routes für das Fahrtenbuch steht in den Einstellungen unter Allgemein."),
         HelpQuestion("ai_keys", "Werden API-Schlüssel im Backup gespeichert?", "Nein. API-Schlüssel werden lokal geschützt gespeichert und nicht in die App-Sicherung oder Exporte aufgenommen.")
     )),
     HelpSection("logbook", "Fahrtenbuch", Icons.Default.DirectionsCar, Ui2Tone.Info, listOf(

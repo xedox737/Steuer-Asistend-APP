@@ -44,6 +44,7 @@ class OfflineRestoreCredentialSnapshotTest {
         AiProviderSettings.storeOpenAiKey(context, openAi.toCharArray())
         AiProviderSettings.storeGeminiKey(context, gemini.toCharArray())
         AiProviderSettings.storeGoogleRoutesKey(context, routes.toCharArray())
+        AiProviderSettings.storeClaudeKey(context, routes.toCharArray()); AiProviderSettings.storeGrokKey(context, routes.toCharArray())
         val before = prefs.all.toMap(); val aliases = keys().aliases().toList().toSet()
         OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
             val snapshot = OfflineRestoreCredentialSnapshot.capture(context, token, id())
@@ -95,5 +96,20 @@ class OfflineRestoreCredentialSnapshotTest {
             assertThrows(OfflineBackupValidationException::class.java) { runBlocking { OfflineRestoreCredentialSnapshot.capture(context, token, snapshotId) } }
         }
         assertEquals("keep", prior.readText()); assertTrue(prefs.all.isEmpty())
+    }
+
+    @Test fun rollbackFromBeforeClaudeAndGrokStillWorks() = runBlocking<Unit> {
+        AiProviderSettings.storeGeminiKey(context, gemini.toCharArray())
+        OfflineBackupCoordinator.shared.beginMaintenance().use { token ->
+            val snapshot = OfflineRestoreCredentialSnapshot.capture(context, token, id()); val neu = snapshot.file.readText()
+            suspend fun pruefen(text: String): OfflineRestoreCredentialSnapshot.Checked {
+                snapshot.file.writeText(text); val sha = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+                return OfflineRestoreCredentialSnapshot.verify(context, snapshot.id, text.toByteArray().size.toLong(), sha)
+            }
+            val alt = neu.replace(",\"CLAUDE\":null,\"GROK\":null", ""); assertNotEquals(neu, alt)
+            val state = pruefen(alt).state; assertEquals(OfflineBackupCredentialSection.Provider.entries.toSet(), state.keys)
+            assertNotNull(state[OfflineBackupCredentialSection.Provider.GEMINI]); assertNull(state[OfflineBackupCredentialSection.Provider.CLAUDE])
+            assertThrows(OfflineBackupValidationException::class.java) { runBlocking { pruefen(alt.replace("\"OPENAI\":null,", "")) } }
+        }
     }
 }

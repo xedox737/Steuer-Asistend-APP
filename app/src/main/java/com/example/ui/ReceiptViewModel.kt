@@ -194,7 +194,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         model: String,
         newOpenAiKey: String,
         newGeminiKey: String,
-        newGoogleRoutesKey: String = ""
+        newGoogleRoutesKey: String = "",
+        newClaudeKey: String = "",
+        newGrokKey: String = ""
     ): String? {
         return try {
             com.example.data.OfflineBackupCoordinator.shared.beginWrite().use {
@@ -216,8 +218,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         newGoogleRoutesKey.toCharArray()
                     )
                 }
+                if (newClaudeKey.isNotBlank()) AiProviderSettings.storeClaudeKey(getApplication(), newClaudeKey.toCharArray())
+                if (newGrokKey.isNotBlank()) AiProviderSettings.storeGrokKey(getApplication(), newGrokKey.toCharArray())
                 val onlyGoogleUpdate = newGoogleRoutesKey.isNotBlank() &&
-                    newOpenAiKey.isBlank() && newGeminiKey.isBlank() &&
+                    newOpenAiKey.isBlank() && newGeminiKey.isBlank() && newClaudeKey.isBlank() && newGrokKey.isBlank() &&
                     selectedProviderIsUnavailable(provider)
                 if (onlyGoogleUpdate) {
                     _aiProviderState.value = AiProviderSettings.loadState(getApplication())
@@ -259,6 +263,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun deleteOpenAiKey() {
         _aiProviderState.value = AiProviderSettings.clearOpenAiKey(getApplication())
     }
+
+    fun deleteClaudeKey() { _aiProviderState.value = AiProviderSettings.clearClaudeKey(getApplication()) }
+    fun deleteGrokKey() { _aiProviderState.value = AiProviderSettings.clearGrokKey(getApplication()) }
 
     fun deleteGoogleRoutesKey() {
         _aiProviderState.value = AiProviderSettings.clearGoogleRoutesKey(getApplication())

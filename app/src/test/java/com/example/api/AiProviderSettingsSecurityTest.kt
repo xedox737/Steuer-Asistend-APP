@@ -145,4 +145,22 @@ class AiProviderSettingsSecurityTest {
         }
     }
 
+    @Test fun claudeAndGrokKeysAreEncryptedSeparatelyAndSurviveTheBackup() {
+        val claude = (dummyGoogle() + "claude").toCharArray(); val grok = (dummyGoogle() + "grok").toCharArray()
+        AiProviderSettings.storeClaudeKey(context, claude); AiProviderSettings.storeGrokKey(context, grok)
+        assertTrue((claude + grok).all { it == '\u0000' }); prefs.all.values.forEach { assertFalse(it.toString().contains(dummyGoogle())) }
+        assertThrows(IllegalArgumentException::class.java) { AiProviderSettings.storeClaudeKey(context, "kurz".toCharArray()) }
+        AiProviderSettings.saveSelection(context, ReceiptAnalysisProvider.CLAUDE, "")
+        backupGeneration().use { generation ->
+            val section = requireNotNull(AiProviderSettings.exportBackupCredentials(context, generation, OfflineBackupCredentialSection.Consent(manual = true)))
+            OfflineBackupCredentialSection.open(generation, section).use { opened ->
+                assertEquals(setOf(OfflineBackupCredentialSection.Provider.CLAUDE, OfflineBackupCredentialSection.Provider.GROK), opened.values.keys)
+                assertEquals(dummyGoogle() + "claude", opened.values.getValue(OfflineBackupCredentialSection.Provider.CLAUDE).concatToString())
+            }
+        }
+        AiProviderSettings.storeOpenAiKey(context, dummyOpenAi().toCharArray())
+        assertEquals("Ein gelöschter OpenAI-Schlüssel lässt Claude ausgewählt", ReceiptAnalysisProvider.CLAUDE, AiProviderSettings.clearOpenAiKey(context).provider)
+        AiProviderSettings.clearClaudeKey(context).let { assertEquals(ReceiptAnalysisProvider.CLAUDE, it.provider); assertFalse("Keine andere KI springt ein", it.ready); assertTrue(it.hasGrokKey) }
+        assertEquals(dummyGoogle() + "grok", AiProviderSettings.getGrokKey(context)!!.concatToString())
+    }
 }

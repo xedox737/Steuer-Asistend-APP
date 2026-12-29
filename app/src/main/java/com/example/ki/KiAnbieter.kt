@@ -26,8 +26,14 @@ import com.example.data.Receipt
 internal object KiAnbieter {
     fun reading(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = if (!state.aiEnabled) DisabledProvider(state.provider) else when (state.provider) {
         ReceiptAnalysisProvider.GEMINI -> GeminiProvider { AiProviderSettings.getGeminiKey(context) }
-        ReceiptAnalysisProvider.OPENAI -> OpenAiProvider(state.openAiModel) { AiProviderSettings.getOpenAiKey(context) }
+        ReceiptAnalysisProvider.OPENAI, ReceiptAnalysisProvider.CLAUDE, ReceiptAnalysisProvider.GROK -> cloud(context, state)
         ReceiptAnalysisProvider.LOKAL -> LokaleKiAnschluss.modul?.anbieter(context) ?: LokaleKiFehlt
+    }
+
+    private fun cloud(context: Context, state: AiProviderState) = when (state.provider) {
+        ReceiptAnalysisProvider.CLAUDE -> CloudProvider(state.provider, ClaudeClient) { AiProviderSettings.getClaudeKey(context) }
+        ReceiptAnalysisProvider.GROK -> CloudProvider(state.provider, GrokClient) { AiProviderSettings.getGrokKey(context) }
+        else -> CloudProvider(ReceiptAnalysisProvider.OPENAI, OpenAiClient, state.openAiModel) { AiProviderSettings.getOpenAiKey(context) }
     }
 
     /** Kurzer Text vom gewählten Anbieter. */
@@ -35,19 +41,19 @@ internal object KiAnbieter {
         if (!state.aiEnabled) throw AiDisabledException()
         return when (state.provider) {
             ReceiptAnalysisProvider.GEMINI -> (AiProviderSettings.getGeminiKey(context) ?: throw GeminiAnalysisException.KeyMissing()).useOnce { GeminiClient.answerText(it, task) }
-            ReceiptAnalysisProvider.OPENAI -> (AiProviderSettings.getOpenAiKey(context) ?: throw openAiKeyMissing()).useOnce { OpenAiClient.answerText(it, state.openAiModel, task) }
+            ReceiptAnalysisProvider.OPENAI, ReceiptAnalysisProvider.CLAUDE, ReceiptAnalysisProvider.GROK -> cloud(context, state).formulate(task)
             ReceiptAnalysisProvider.LOKAL -> (LokaleKiAnschluss.modul ?: throw LokaleKiFehltException()).formulieren(context, task)
         }
     }
 
     /**
-     * Die Auswertungen gibt es bisher nur bei Gemini, auch wenn OpenAI für Belege gewählt ist. Wer die lokale KI gewählt hat,
-     * bekommt keine: Dann darf nichts das Gerät verlassen, auch wenn noch ein Gemini-Schlüssel hinterlegt ist.
+     * Die Auswertungen gibt es bisher nur bei Gemini, auch wenn OpenAI für Belege gewählt ist. Wer die lokale KI, Claude oder Grok
+     * gewählt hat, bekommt keine: Dann geht nichts unbemerkt an Gemini, auch wenn noch ein Schlüssel hinterlegt ist.
      */
     fun evaluation(context: Context): AiEvaluation = GeminiProvider { evaluationKey(context) }
     internal fun evaluationKey(context: Context): CharArray? {
         val state = AiProviderSettings.loadState(context)
-        return if (state.aiEnabled && state.provider != ReceiptAnalysisProvider.LOKAL) AiProviderSettings.getGeminiKey(context) else null
+        return if (state.aiEnabled && (state.provider == ReceiptAnalysisProvider.GEMINI || state.provider == ReceiptAnalysisProvider.OPENAI)) AiProviderSettings.getGeminiKey(context) else null
     }
 }
 
@@ -95,17 +101,16 @@ internal class GeminiProvider(private val key: () -> CharArray?) : AiProvider, A
     }
 }
 
-private fun openAiKeyMissing() = OpenAiAnalysisException("Bitte in den KI-Einstellungen einen OpenAI-API-Schlüssel speichern.", "KEY_MISSING")
-
-internal class OpenAiProvider(private val model: String, private val key: () -> CharArray?) : AiProvider {
-    override val kind = ReceiptAnalysisProvider.OPENAI
-
-    private suspend fun <T> required(block: suspend (CharArray) -> T): T = (key() ?: throw openAiKeyMissing()).useOnce(block)
+/** OpenAI, Claude und Grok: gleiche Aufgaben, nur Adresse und Format unterscheiden sich (siehe [CloudClient]). */
+internal class CloudProvider(override val kind: ReceiptAnalysisProvider, private val client: CloudClient, private val model: String = "", private val key: () -> CharArray?) : AiProvider {
+    private suspend fun <T> required(block: suspend (CharArray) -> T): T = (key()
+        ?: throw CloudAnalysisException("Bitte in den KI-Einstellungen einen API-Schlüssel für ${kind.titel} speichern.", "KEY_MISSING")).useOnce(block)
 
     override suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?): ExtractedReceipt? = required {
-        OpenAiClient.analyzeReceipt(it, model, receiptText = text, bitmaps = pages, userLearnedRulesContext = learnedRules)
+        client.analyzeReceipt(it, model, receiptText = text, bitmaps = pages, userLearnedRulesContext = learnedRules)
     }
     override suspend fun readDocument(ocrText: String, propertyContext: String): ManagedDocumentAiResult? = required {
-        OpenAiClient.analyzeManagedDocument(it, model, ocrText, propertyContext = propertyContext)
+        client.analyzeManagedDocument(it, model, ocrText, propertyContext = propertyContext)
     }
+    suspend fun formulate(task: String): String = required { client.answerText(it, model, task) }
 }
