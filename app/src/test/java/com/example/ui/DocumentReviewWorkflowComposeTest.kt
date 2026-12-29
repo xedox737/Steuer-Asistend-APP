@@ -118,6 +118,7 @@ class DocumentReviewWorkflowComposeTest {
             override suspend fun readDocument(ocrText: String, propertyContext: String): ManagedDocumentAiResult? { requests += ocrText; return ManagedDocumentAiResult(documentDate = "2026-10-01") }
         }
         override fun auswerten(context: android.content.Context): com.example.api.AiEvaluation = com.example.api.NoEvaluation
+        override suspend fun formulieren(context: android.content.Context, state: com.example.api.AiProviderState, auftrag: String): String? = null
         override fun kurzstand(state: com.example.api.AiProviderState) = ""
         @androidx.compose.runtime.Composable override fun Einstellungen(viewModel: ReceiptViewModel, onBack: () -> Unit) = Unit
         @androidx.compose.runtime.Composable override fun Belegsuche(viewModel: ReceiptViewModel, expanded: Boolean, onToggle: () -> Unit) = Unit

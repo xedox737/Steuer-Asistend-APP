@@ -3,6 +3,7 @@ package com.example.ki
 import android.content.Context
 import android.graphics.Bitmap
 import com.example.api.AiAnalysisException
+import com.example.api.AiDisabledException
 import com.example.api.AiEvaluation
 import com.example.api.AiProvider
 import com.example.api.AiProviderSettings
@@ -24,6 +25,15 @@ internal object KiAnbieter {
     fun reading(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = if (!state.aiEnabled) DisabledProvider(state.provider) else when (state.provider) {
         ReceiptAnalysisProvider.GEMINI -> GeminiProvider { AiProviderSettings.getGeminiKey(context) }
         ReceiptAnalysisProvider.OPENAI -> OpenAiProvider(state.openAiModel) { AiProviderSettings.getOpenAiKey(context) }
+    }
+
+    /** Kurzer Text vom gewählten Anbieter. */
+    suspend fun formulate(context: Context, state: AiProviderState, task: String): String? {
+        if (!state.aiEnabled) throw AiDisabledException()
+        return when (state.provider) {
+            ReceiptAnalysisProvider.GEMINI -> (AiProviderSettings.getGeminiKey(context) ?: throw GeminiAnalysisException.KeyMissing()).useOnce { GeminiClient.answerText(it, task) }
+            ReceiptAnalysisProvider.OPENAI -> (AiProviderSettings.getOpenAiKey(context) ?: throw openAiKeyMissing()).useOnce { OpenAiClient.answerText(it, state.openAiModel, task) }
+        }
     }
 
     /** Die Auswertungen gibt es bisher nur bei Gemini, unabhängig vom gewählten Anbieter für Belege. */
@@ -70,11 +80,12 @@ internal class GeminiProvider(private val key: () -> CharArray?) : AiProvider, A
     }
 }
 
+private fun openAiKeyMissing() = OpenAiAnalysisException("Bitte in den KI-Einstellungen einen OpenAI-API-Schlüssel speichern.", "KEY_MISSING")
+
 internal class OpenAiProvider(private val model: String, private val key: () -> CharArray?) : AiProvider {
     override val kind = ReceiptAnalysisProvider.OPENAI
 
-    private suspend fun <T> required(block: suspend (CharArray) -> T): T = (key() ?: throw OpenAiAnalysisException(
-        "Bitte in den KI-Einstellungen einen OpenAI-API-Schlüssel speichern.", "KEY_MISSING")).useOnce(block)
+    private suspend fun <T> required(block: suspend (CharArray) -> T): T = (key() ?: throw openAiKeyMissing()).useOnce(block)
 
     override suspend fun readReceipt(text: String?, pages: List<Bitmap>, learnedRules: String?): ExtractedReceipt? = required {
         OpenAiClient.analyzeReceipt(it, model, receiptText = text, bitmaps = pages, userLearnedRulesContext = learnedRules)

@@ -2,6 +2,8 @@ package com.example.ui
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,4 +28,18 @@ class ModulGrenzenTest {
     }
 
     @Test fun aiReachesTheBrainOnlyThroughTheApp() = assertEquals(emptyList<String>(), offenders("""\bgehirn\b|GehirnEintrag|GehirnPrefs""") { it.startsWith("ki/") })
+
+    @Test fun onlyTheConnectionPointKnowsTheTestModule() = assertEquals(listOf("ui/VerbesserungenAnschluss.kt"), offenders("""com\.example\.verbesserungen\b""") { true })
+
+    @Test fun ordinaryBuildsRecordNothing() {
+        assertFalse(com.example.BuildConfig.TEST_APP)
+        assertNull(VerbesserungenAnschluss.modul); assertNull(com.example.util.DiagnosticLog.beiFehler)
+    }
+
+    /** Fehlermeldungen des Protokolls liest in der Test-App das Modul „Verbesserungen“ mit; sie dürfen keine Daten enthalten. */
+    @Test fun diagnosticMessagesAreFixedTexts() {
+        val calls = sources.filterKeys { it != "util/DiagnosticLog.kt" }.flatMap { (file, text) -> Regex("""DiagnosticLog\.e\((.*)""").findAll(text).map { file to it.groupValues[1] } }
+        assertTrue(calls.size > 50)
+        assertEquals(emptyList<Pair<String, String>>(), calls.filterNot { Regex("""^(TAG|"\w+"), "[^"$]*"\).*""").matches(it.second) })
+    }
 }

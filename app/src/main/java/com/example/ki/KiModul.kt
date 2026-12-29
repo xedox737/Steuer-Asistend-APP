@@ -13,6 +13,7 @@ import com.example.ui.ReceiptViewModel
 internal object KiModul : KiVertrag {
     override fun lesen(context: Context, state: AiProviderState) = KiAnbieter.reading(context, state)
     override fun auswerten(context: Context) = KiAnbieter.evaluation(context)
+    override suspend fun formulieren(context: Context, state: AiProviderState, auftrag: String) = KiAnbieter.formulate(context, state, auftrag)
     override fun kurzstand(state: AiProviderState) = kiKurzstand(state)
 
     @Composable

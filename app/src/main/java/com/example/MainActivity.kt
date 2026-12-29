@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
             }
           }.getOrNull()
         }) {
+          com.example.ui.VerbesserungenAnschluss.modul?.Beobachten(viewModel)
           ReceiptAppUi(viewModel = viewModel)
         }
         notice?.let { result ->

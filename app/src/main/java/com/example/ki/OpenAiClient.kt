@@ -231,6 +231,20 @@ object OpenAiClient {
         catch (e: IOException) { throw OpenAiAnalysisException("OpenAI ist momentan nicht erreichbar.", "NETWORK_ERROR") }
     }
 
+    /** Kurze Antwort als Text, ohne Bilder und ohne Daten aus dem Bestand. */
+    suspend fun answerText(apiKey: CharArray, model: String, task: String): String = withContext(Dispatchers.IO) {
+        val key = apiKey.concatToString().trim()
+        if (!AiProviderSettings.isPlausibleOpenAiKey(key)) throw OpenAiAnalysisException("Der gespeicherte OpenAI-API-Schlüssel ist ungültig.", "KEY_INVALID")
+        val body = JSONObject().put("model", model.trim().ifBlank { AiProviderState.DEFAULT_OPENAI_MODEL }).put("input", task)
+        val request = Request.Builder().url(ENDPOINT).header("Authorization", "Bearer $key").post(body.toString().toRequestBody(jsonMediaType)).build()
+        try {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw mapHttpError(response.code)
+                extractOutputText(response.body?.string().orEmpty())
+            }
+        } catch (e: IOException) { throw OpenAiAnalysisException("OpenAI ist momentan nicht erreichbar.", "NETWORK_ERROR") }
+    }
+
     private fun mapHttpError(status: Int): OpenAiAnalysisException = when (status) {
         400 -> OpenAiAnalysisException("OpenAI hat die Analyseanfrage abgelehnt.", "BAD_REQUEST")
         401 -> OpenAiAnalysisException("Der OpenAI-API-Schlüssel ist ungültig.", "KEY_INVALID")

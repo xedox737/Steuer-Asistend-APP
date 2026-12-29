@@ -14,6 +14,8 @@ internal interface KiVertrag {
     /** Liest Belege und Dokumente mit der gewählten KI. */
     fun lesen(context: Context, state: AiProviderState): AiProvider
     fun auswerten(context: Context): AiEvaluation
+    /** Beantwortet einen kurzen Auftrag als Text. Der Aufrufer ist dafür verantwortlich, dass nichts Persönliches darin steht. */
+    suspend fun formulieren(context: Context, state: AiProviderState, auftrag: String): String?
     /** Eine Zeile für die App-Einstellungen, z. B. „Aktiv: Gemini“. */
     fun kurzstand(state: AiProviderState): String
     @Composable fun Einstellungen(viewModel: ReceiptViewModel, onBack: () -> Unit)
@@ -28,5 +30,6 @@ internal object KiAnschluss {
 
     val vorhanden get() = modul != null
     fun lesen(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = modul?.lesen(context, state) ?: DisabledProvider(state.provider)
+    suspend fun formulieren(context: Context, auftrag: String): String? = modul?.formulieren(context, AiProviderSettings.loadState(context), auftrag)
     fun auswerten(context: Context): AiEvaluation = modul?.auswerten(context) ?: NoEvaluation
 }

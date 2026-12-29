@@ -43,4 +43,4 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 - „Mehr“: „Gehirn“ ersetzt „KI & Regeln“. Google Routes ist keine KI und steht in den Einstellungen unter „Allgemein“.
 
 ## Verbesserungen (nur Test-App)
-- `Verbesserungen`, `Verbesserungen-Detail`, `Verbesserungen-Tablet`: Vorschläge mit der Beobachtung dahinter, eigene Ideen, Bericht zum Teilen. Erreichbar unter „Mehr“, nur in der Test-App; wird später entfernt.
+- `Verbesserungen`, `Verbesserungen-Detail`, `Verbesserungen-Tablet`: Vorschläge mit der Beobachtung dahinter, eigene Ideen, Bericht zum Teilen (enthält die mit „In den Bericht“ gewählten Vorschläge und alle Ideen). Erreichbar unter „Mehr“, nur in der Test-App; wird später entfernt.

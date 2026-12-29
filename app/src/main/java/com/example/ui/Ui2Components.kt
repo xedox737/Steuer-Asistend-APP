@@ -437,6 +437,7 @@ internal fun Ui2Destination(
 /** Hinweis, wenn eine Liste leer ist, mit der naheliegenden nächsten Aktion. */
 @Composable
 internal fun Ui2EmptyState(icon: ImageVector, title: String, text: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    VerbesserungenAnschluss.modul?.OhneTreffer(title)
     Column(modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val tone = Ui2Tone.Success.colors

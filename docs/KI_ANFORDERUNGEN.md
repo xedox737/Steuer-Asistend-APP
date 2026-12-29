@@ -71,18 +71,18 @@ Aufbau (Vorschlag):
 ## Verbesserungsvorschläge beim Testen (Wunsch vom 29.12.2026)
 Die KI soll dem Nutzer, solange er die App testet, aus Erfahrung Verbesserungen vorschlagen. Nur für ihn; später wird die Funktion entfernt.
 
-Umsetzung (Vorschlag):
-- Eigenes Gradle-Modul, nur in der Test-App enthalten. Kunden bekommen es nie. Zum Entfernen genügen Ordner und Anschlusszeile.
-- Eigene Datei statt Tabellen in der App-Datenbank, damit beim Entfernen nichts zurückbleibt. Nicht Teil von Sicherung und Gehirn.
-- Aufgezeichnet wird das Verhalten: Seitenwechsel, Abbrüche, nachträgliche Korrekturen, Suche ohne Treffer, Fehler, Dauer. Keine Namen, Beträge, Texte oder Bilder.
-- Regeln zählen Auffälligkeiten; das geht ohne KI. Eine aktive KI formuliert daraus Vorschläge. Jeder Vorschlag nennt seine Beobachtung, kein Vorschlag ohne Beleg.
-- Eigene Ideen lassen sich mit der aktuellen Seite notieren.
-- Die App ändert sich nicht selbst. Der Nutzer teilt einen Textbericht und entscheidet, was gebaut wird.
+Umgesetzt in Schritt 14i:
+- Eigener Ordner `verbesserungen/`, nur mit `-Pimmopilot.testApp=true` und nur in Debug-Builds enthalten. Kunden bekommen es nie. Entfernen: `verbesserungen/README.md`.
+- Eigene Dateien statt Tabellen in der App-Datenbank. Nicht Teil von Sicherung und Gehirn.
+- Aufgezeichnet werden Seitenwechsel, abgebrochene Belegerfassung, nachträgliche Korrekturen, falsch gelesene Angaben, Suche ohne Treffer, Fehler, Abstürze und Dauer. Nur Zeitpunkt, feste Kennung und Zahl, keine Namen, Beträge, Texte oder Bilder.
+- Feste Regeln zählen Auffälligkeiten; das geht ohne KI. Jeder Vorschlag nennt seine Beobachtung. Eine aktive KI arbeitet einen Vorschlag auf Antippen aus.
+- Eigene Ideen lassen sich mit der zuletzt besuchten Seite notieren.
+- Die App ändert sich nicht selbst. Der Nutzer wählt aus, teilt einen Textbericht und entscheidet, was gebaut wird.
 
 ## Reihenfolge
 Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und 5 sind durch das neue Ziel dazugekommen (Vorschlag).
 1. ✓ Gehirn (Schritt 14h): Speicher, Übernahme der vorhandenen Regeln, Liste, Lernen aus Korrekturen, Vorwissen „Belege und Kategorien“. Nützt sofort, auch ohne KI.
-2. Verbesserungsvorschläge für die Test-App. Früh, damit möglichst viel Testzeit einfließt.
+2. ✓ Verbesserungsvorschläge für die Test-App (Schritt 14i). Früh, damit möglichst viel Testzeit einfließt.
 3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c).
 4. Belege: B1, B2, B4, danach B3.
 5. Werkzeuge für den Assistenten: lesen, dann vorschlagen.

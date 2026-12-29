@@ -10,6 +10,9 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Test-App: baut das Modul „Verbesserungen“ ein (siehe verbesserungen/README.md). Nur Debug, nie für Kunden.
+val testApp = providers.gradleProperty("immopilot.testApp").orNull == "true"
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -18,7 +21,7 @@ android {
     applicationId = "com.aistudio.steuerassistent.vnhqkp"
     minSdk = 24
     targetSdk = 36
-        versionCode = 1411
+        versionCode = 1412
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -52,8 +55,17 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+      buildConfigField("boolean", "TEST_APP", "false")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      buildConfigField("boolean", "TEST_APP", "$testApp")
+    }
+  }
+  sourceSets {
+    // Ohne die Test-App gehört das Modul nur zu den Tests, damit es immer mitgeprüft wird.
+    getByName(if (testApp) "debug" else "test").kotlin.directories.add("../verbesserungen/src")
+    getByName("test").kotlin.directories.add("../verbesserungen/test")
   }
   compileOptions {
     isCoreLibraryDesugaringEnabled = true

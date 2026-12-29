@@ -52,6 +52,7 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         "afa" -> AfaPortfolioScreen(viewModel, onBack = back)
         "monitor" -> RenovationPortfolioScreen(viewModel, back)
         "rules" -> pageStates.SaveableStateProvider(page) { GehirnModul.Seite(viewModel, back) }
+        "improvements" -> pageStates.SaveableStateProvider(page) { VerbesserungenAnschluss.modul?.Seite(viewModel, back) }
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"
             "about" -> "Zurück zu Über ImmoPilot"
@@ -123,6 +124,10 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
             MoreRow("Über ImmoPilot", "Version und wichtige Hinweise", Icons.Outlined.Info, Ui2Tone.Neutral) { open("about") }
             Ui2RowDivider()
             MoreRow("Einstellungen", "Gehirn, KI, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
+            VerbesserungenAnschluss.modul?.menue?.run {
+                Ui2RowDivider()
+                MoreRow(titel, untertitel, icon, tone) { open("improvements") }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

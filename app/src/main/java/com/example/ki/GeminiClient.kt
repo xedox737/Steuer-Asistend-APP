@@ -199,6 +199,18 @@ object GeminiClient {
         }
     }
 
+    /** Kurze Antwort als Text, ohne Bilder und ohne Daten aus dem Bestand. */
+    suspend fun answerText(apiKey: CharArray, task: String): String? {
+        val key = apiKey.concatToString().trim()
+        if (key.isEmpty()) throw GeminiAnalysisException.KeyMissing()
+        try {
+            return generateContentWithRetry(key, GeminiRequest(listOf(Content(listOf(Part(text = task)))), GenerationConfig(temperature = 0.3)))
+                .candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+        } catch (e: HttpException) {
+            throw GeminiHttpErrorClassifier.classify(e.code(), e.response()?.errorBody()?.string(), key)
+        }
+    }
+
     private data class EncodedReceiptImage(
         val base64: String,
         val byteCount: Int
