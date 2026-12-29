@@ -1,0 +1,238 @@
+package com.example.app.assistent
+
+import com.example.app.Aktion
+import com.example.app.Gefahrenstufe
+import com.example.app.belege.BelegPruefung
+import com.example.app.belege.BelegText
+import com.example.app.gehirn.GehirnEintrag
+import com.example.app.gehirn.Notiz
+import com.example.app.gehirn.Vorwissen
+import com.example.app.gehirn.Wiederkehrend
+import com.example.app.gehirn.WiederkehrendStand
+import com.example.app.uebersicht.Zahlung
+import com.example.app.uebersicht.Zahlungsart
+import com.example.data.BankTransaction
+import com.example.data.Receipt
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class OffeneMiete(val name: String, val propertyId: String, val unitId: String, val monat: YearMonth, val fehlt: Double, val soll: Double, val ist: Double)
+data class Termin(val titel: String, val datum: LocalDate?, val propertyId: String)
+data class Dokument(val titel: String, val propertyId: String, val datum: String)
+
+/** Lesender Zugang zum Bestand, ein fester Stand je Frage. Der Assistent kennt weder Datenbank noch Oberfläche und kann hierüber nichts ändern. */
+interface AssistentDaten {
+    val heute: LocalDate
+    suspend fun woerterbuch(): Woerterbuch
+    /** Dieselben Zahlungen wie auf der Startseite. */
+    suspend fun zahlungen(): List<Zahlung>
+    suspend fun offeneMieten(monate: List<YearMonth>): List<OffeneMiete>
+    suspend fun wiederkehrend(): List<Wiederkehrend>
+    suspend fun aufgaben(): List<Termin>
+    suspend fun belege(): List<Receipt>
+    suspend fun buchungen(): List<BankTransaction>
+    /** Buchungen, zu denen noch ein Beleg oder eine Zuordnung fehlt. */
+    suspend fun offeneBuchungen(): Int
+    suspend fun dokumente(): List<Dokument>
+    suspend fun notizen(): List<Notiz>
+    suspend fun gelerntes(): List<GehirnEintrag>
+}
+
+enum class Bereich { MIETEN, BELEGE, BANK, IMMOBILIEN, DOKUMENTE, GEDAECHTNIS }
+sealed interface Ziel {
+    data class Beleg(val id: Int) : Ziel
+    data class Buchung(val id: String) : Ziel
+    data class Seite(val bereich: Bereich) : Ziel
+}
+enum class Zeilenart { BELEG, BUCHUNG, MIETE, REGELMAESSIG, AUFGABE, DOKUMENT, NOTIZ, GELERNTES, VORWISSEN, IMMOBILIE, HINWEIS }
+data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String = "", val betrag: Double? = null, val ziel: Ziel? = null)
+
+/** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
+data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "")
+
+/** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn später eine KI die Frage versteht. */
+class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
+    /** [propertyId] ist die im Assistenten gewählte Immobilie. Nennt die Frage selbst eine, gilt die. */
+    data class Eingabe(val text: String, val propertyId: String = "")
+
+    override val stufe = Gefahrenstufe.LESEN
+
+    override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
+        val frage = FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch())
+        return beantworten(if (eingabe.propertyId.isEmpty() || frage.immobilien.isNotEmpty() || frage.einheiten.isNotEmpty()) frage else frage.copy(immobilien = setOf(eingabe.propertyId)))
+    }
+
+    suspend fun beantworten(frage: Frage): Antwort = when (frage.thema) {
+        Thema.AUSGABEN, Thema.EINNAHMEN, Thema.KREDITRATEN -> summe(frage)
+        Thema.CASHFLOW -> cashflow(frage)
+        Thema.OFFENE_MIETEN -> mieten(frage)
+        Thema.FEHLENDE_RECHNUNGEN -> fehlende(frage)
+        Thema.ANSTEHENDES -> anstehendes(frage)
+        Thema.ZU_PRUEFEN -> belege(frage, "Belege zum Prüfen", "Alle Belege sind geprüft.", BelegPruefung::istZuPruefen)
+        Thema.OHNE_ZUORDNUNG -> belege(frage, "Belege ohne Immobilie oder Kategorie", "Alle Belege haben Immobilie und Kategorie.") { it.propertyId.isBlank() || it.hauptkategorie.isBlank() }
+        Thema.SUCHE -> suche(frage)
+    }
+
+    private suspend fun ort(frage: Frage): String {
+        val buch = daten.woerterbuch()
+        return (buch.immobilien.filter { it.id in frage.immobilien }.map { it.name.ifBlank { it.adresse } } +
+            buch.einheiten.filter { it.unitId in frage.einheiten }.map { it.name }.distinct()).joinToString(", ")
+    }
+    private suspend fun verstanden(titel: String, frage: Frage, zeit: String = frage.zeitraum?.text.orEmpty()): String {
+        // Viele Unterkategorien stehen nur gezählt da, sonst wird die Zeile länger als die Antwort.
+        val kategorien = if (frage.kategorien.size > 3) "${frage.kategorien.size} Kategorien" else frage.kategorien.joinToString(", ")
+        return (listOf(titel, zeit, ort(frage), kategorien) + frage.haendler.take(3) + frage.suchwoerter.map { "„$it“" }).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+    private fun Frage.passtOrt(propertyId: String, unitId: String) = (immobilien.isEmpty() || propertyId in immobilien) && (einheiten.isEmpty() || unitId in einheiten)
+    private fun Frage.passt(posten: Zahlung) = (zeitraum == null || posten.datum in zeitraum) && passtOrt(posten.propertyId, posten.unitId) &&
+        (kategorien.isEmpty() || posten.kategorie in kategorien) && (haendler.isEmpty() || haendler.any { BelegText.nameOhneRechtsform(it) == BelegText.nameOhneRechtsform(posten.name) }) &&
+        enthaelt(suchwoerter, posten.name, posten.text, posten.kategorie)
+
+    private suspend fun zeile(posten: Zahlung): Zeile {
+        val haus = daten.woerterbuch().immobilien.firstOrNull { it.id == posten.propertyId }?.name.orEmpty()
+        return Zeile(if (posten.belegId != null) Zeilenart.BELEG else Zeilenart.BUCHUNG, posten.name.ifBlank { posten.kategorie }.ifBlank { "Ohne Namen" },
+            listOf(tag(posten.datum), posten.kategorie, haus).filter { it.isNotBlank() }.joinToString(" · "), posten.betrag,
+            posten.belegId?.let(Ziel::Beleg) ?: posten.buchungId?.let(Ziel::Buchung))
+    }
+
+    /** Vergangene und laufende Monate des Zeitraums; ohne Zeitraum ab der ersten Zahlung. */
+    private fun monatszahl(frage: Frage, posten: List<Zahlung>): Int {
+        val jetzt = YearMonth.from(daten.heute)
+        val zeit = frage.zeitraum ?: posten.minOfOrNull { YearMonth.from(it.datum) }?.let { Zeitraum(it, jetzt, "") } ?: return 1
+        return zeit.monate().count { it <= jetzt }.coerceAtLeast(1)
+    }
+
+    private suspend fun summe(frage: Frage): Antwort {
+        val (art, titel) = when (frage.thema) {
+            Thema.EINNAHMEN -> Zahlungsart.EINNAHME to "Einnahmen"
+            Thema.KREDITRATEN -> Zahlungsart.KREDITRATE to "Kreditraten"
+            else -> Zahlungsart.AUSGABE to "Ausgaben"
+        }
+        val alle = daten.zahlungen()
+        val treffer = alle.filter { it.art == art && frage.passt(it) }.sortedByDescending { it.datum }
+        val ohneOrt = if (frage.immobilien.isEmpty()) emptyList() else alle.filter { it.art == art && it.propertyId.isBlank() && frage.copy(immobilien = emptySet(), einheiten = emptySet()).passt(it) }
+        val hinweise = if (ohneOrt.isEmpty()) emptyList() else listOf(Zeile(Zeilenart.HINWEIS, if (ohneOrt.size == 1) "1 Zahlung ohne Immobilie" else "${ohneOrt.size} Zahlungen ohne Immobilie",
+            (if (ohneOrt.size == 1) "${ohneOrt[0].name}, " else "Zusammen ") + euro(ohneOrt.sumOf { it.betrag }) + ", nicht mitgezählt", ziel = ohneOrt.singleOrNull()?.let { zeile(it).ziel } ?: Ziel.Seite(Bereich.BELEGE)))
+        val kopf = verstanden(titel + if (frage.proMonat) " pro Monat" else "", frage)
+        if (treffer.isEmpty()) return Antwort(kopf, "Dazu habe ich nichts gefunden.", hinweise = hinweise)
+        val summe = treffer.sumOf { it.betrag }
+        val raten = if (art == Zahlungsart.AUSGABE && frage.kategorien.isEmpty() && frage.haendler.isEmpty() && frage.suchwoerter.isEmpty())
+            alle.filter { it.art == Zahlungsart.KREDITRATE && frage.passt(it) }.sumOf { it.betrag } else 0.0
+        val anzahl = if (treffer.size == 1) "Eine Zahlung" else "${treffer.size} Zahlungen"
+        val monate = monatszahl(frage, treffer)
+        return Antwort(kopf, if (frage.proMonat) "Durchschnitt aus $monate ${if (monate == 1) "Monat" else "Monaten"}, zusammen ${euro(summe)}:" else "$anzahl:",
+            if (frage.proMonat) summe / monate else summe, treffer.map { zeile(it) }, hinweise,
+            "Von der App gerechnet." + (if (raten >= .005) " Kreditraten von ${euro(raten)} sind nicht enthalten." else "") +
+                if (frage.einheiten.isNotEmpty() && art == Zahlungsart.AUSGABE) " Kosten des ganzen Hauses sind nicht enthalten." else "")
+    }
+
+    private suspend fun cashflow(frage: Frage): Antwort {
+        val treffer = daten.zahlungen().filter { frage.passt(it) }
+        val kopf = verstanden(if (frage.proMonat) "Cashflow pro Monat" else "Cashflow", frage)
+        if (treffer.isEmpty()) return Antwort(kopf, "Dazu habe ich nichts gefunden.")
+        fun von(art: Zahlungsart) = treffer.filter { it.art == art }.sumOf { it.betrag }
+        val rest = von(Zahlungsart.EINNAHME) - von(Zahlungsart.AUSGABE) - von(Zahlungsart.KREDITRATE)
+        val monate = monatszahl(frage, treffer)
+        return Antwort(kopf, if (frage.proMonat) "Durchschnitt aus $monate ${if (monate == 1) "Monat" else "Monaten"}, zusammen ${euro(rest)}." else "Einnahmen abzüglich Ausgaben und Kreditraten.",
+            if (frage.proMonat) rest / monate else rest,
+            listOf("Einnahmen" to von(Zahlungsart.EINNAHME), "Ausgaben" to von(Zahlungsart.AUSGABE), "Kreditraten" to von(Zahlungsart.KREDITRATE)).map { Zeile(Zeilenart.HINWEIS, it.first, betrag = it.second) },
+            fuss = "Von der App gerechnet." + if (frage.proMonat) " Die Zeilen zeigen den ganzen Zeitraum." else "")
+    }
+
+    private suspend fun mieten(frage: Frage): Antwort {
+        val jetzt = YearMonth.from(daten.heute)
+        val monate = frage.zeitraum?.monate()?.filter { it <= jetzt }?.takeLast(24) ?: listOf(jetzt)
+        val offen = daten.offeneMieten(monate).filter { frage.passtOrt(it.propertyId, it.unitId) }.sortedWith(compareByDescending<OffeneMiete> { it.monat }.thenByDescending { it.fehlt })
+        val kopf = verstanden("Offene Mieten", frage, frage.zeitraum?.text ?: FrageVerstehen.monatstext(jetzt))
+        return if (offen.isEmpty()) Antwort(kopf, if (monate.isEmpty()) "Dieser Zeitraum liegt in der Zukunft." else "Es ist nichts offen.")
+        else Antwort(kopf, if (offen.size == 1) "Eine Miete ist noch offen:" else "${offen.size} Mieten sind noch offen:", offen.sumOf { it.fehlt },
+            offen.map { Zeile(Zeilenart.MIETE, it.name, (if (monate.size > 1) FrageVerstehen.monatstext(it.monat) + " · " else "") + "${euro(it.ist)} von ${euro(it.soll)} erhalten", it.fehlt, Ziel.Seite(Bereich.MIETEN)) })
+    }
+
+    private fun zeile(eintrag: Wiederkehrend, zeit: String) = Zeile(Zeilenart.REGELMAESSIG, eintrag.name, "${eintrag.rhythmus.text}, $zeit ${tag(eintrag.naechste)}", eintrag.ueblich,
+        eintrag.letzte.belegId?.let(Ziel::Beleg))
+
+    private suspend fun fehlende(frage: Frage): Antwort {
+        val fehlt = daten.wiederkehrend().filter { it.fehlt && frage.passtOrt(it.propertyId, "") }
+        val offen = daten.offeneBuchungen()
+        return Antwort(verstanden("Fehlende Rechnungen", frage.copy(zeitraum = null)), when {
+            fehlt.isEmpty() && offen == 0 -> "Mir fällt nichts auf, was fehlt."
+            fehlt.isEmpty() -> "Von den regelmäßigen Rechnungen fehlt keine."
+            fehlt.size == 1 -> "Diese regelmäßige Rechnung fehlt vermutlich:"
+            else -> "Diese ${fehlt.size} regelmäßigen Rechnungen fehlen vermutlich:"
+        }, zeilen = fehlt.map { zeile(it, "erwartet um den") },
+            hinweise = if (offen == 0) emptyList() else listOf(Zeile(Zeilenart.HINWEIS, if (offen == 1) "1 Bankbuchung ohne Beleg" else "$offen Bankbuchungen ohne Beleg", "Noch ohne Beleg oder Zuordnung", ziel = Ziel.Seite(Bereich.BANK))),
+            fuss = if (fehlt.isEmpty()) "" else "Vermutung aus früheren Zahlungen. Antippen öffnet den letzten Beleg.")
+    }
+
+    private suspend fun anstehendes(frage: Frage): Antwort {
+        val bis = frage.zeitraum?.bis?.atEndOfMonth() ?: daten.heute.plusDays(60)
+        val zeilen = daten.aufgaben().filter { frage.passtOrt(it.propertyId, "") && (it.datum == null || it.datum <= bis) }.map { aufgabe ->
+            aufgabe.datum to Zeile(Zeilenart.AUFGABE, aufgabe.titel, when {
+                aufgabe.datum == null -> "Aufgabe ohne Termin"
+                aufgabe.datum < daten.heute -> "Aufgabe, überfällig seit ${tag(aufgabe.datum)}"
+                else -> "Aufgabe bis ${tag(aufgabe.datum)}"
+            }, ziel = Ziel.Seite(Bereich.IMMOBILIEN))
+        } + daten.wiederkehrend().filter { it.erinnern && it.stand != WiederkehrendStand.BEENDET && it.naechste <= bis && frage.passtOrt(it.propertyId, "") }
+            .map { it.naechste to zeile(it, if (it.fehlt) "erwartet um den" else "etwa am") }
+        return Antwort(verstanden("Was ansteht", frage, frage.zeitraum?.text ?: "bis ${tag(bis)}"), if (zeilen.isEmpty()) "Es steht nichts an." else "Das steht an:",
+            zeilen = zeilen.sortedBy { it.first ?: LocalDate.MAX }.map { it.second })
+    }
+
+    private suspend fun belegzeile(beleg: Receipt): Zeile = Zeile(Zeilenart.BELEG, beleg.aussteller.ifBlank { "Ohne Aussteller" },
+        listOf(datum(beleg.datum)?.let(::tag).orEmpty(), beleg.unterkategorie.ifBlank { beleg.hauptkategorie }.ifBlank { "Ohne Kategorie" },
+            daten.woerterbuch().immobilien.firstOrNull { it.id == beleg.propertyId }?.name ?: "Ohne Immobilie").filter { it.isNotBlank() }.joinToString(" · "), beleg.bruttobetrag, Ziel.Beleg(beleg.id))
+
+    private suspend fun belege(frage: Frage, titel: String, leer: String, passt: (Receipt) -> Boolean): Antwort {
+        val treffer = daten.belege().filter { beleg -> passt(beleg) && frage.passtOrt(beleg.propertyId, beleg.unitId) && (frage.zeitraum == null || datum(beleg.datum)?.let { it in frage.zeitraum } == true) }.sortedByDescending { it.datum }
+        return Antwort(verstanden(titel, frage), if (treffer.isEmpty()) if (frage.zeitraum == null && frage.immobilien.isEmpty()) leer else "Dazu habe ich nichts gefunden." else if (treffer.size == 1) "Ein Beleg:" else "${treffer.size} Belege:",
+            zeilen = treffer.map { belegzeile(it) })
+    }
+
+    private suspend fun suche(frage: Frage): Antwort {
+        val kopf = verstanden("Suche", frage)
+        if (frage.suchwoerter.isEmpty() && frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty())
+            return Antwort("", "Das habe ich nicht verstanden. Frag zum Beispiel nach Ausgaben, Einnahmen, offenen Mieten oder nenne einen Händler.")
+        val buch = daten.woerterbuch()
+        fun name(id: String) = buch.immobilien.firstOrNull { it.id == id }?.name.orEmpty()
+        val verbunden = daten.zahlungen().mapNotNull { if (it.belegId != null) it.buchungId else null }.toSet()
+        suspend fun treffer(passt: (List<String>) -> Boolean): List<Zeile> {
+            val nurText = frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty()
+            val notizen = if (frage.zeitraum != null || frage.suchwoerter.isEmpty()) emptyList() else daten.notizen().filter { (frage.immobilien.isEmpty() || it.propertyId in frage.immobilien) && passt(listOf(it.text, it.haendler)) }
+                .map { Zeile(Zeilenart.NOTIZ, it.text, listOf("Deine Notiz", it.haendler, name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.GEDAECHTNIS)) }
+            val mieter = if (nurText) buch.einheiten.filter { it.mieter.isNotBlank() && passt(listOf(it.mieter)) }.map { Zeile(Zeilenart.IMMOBILIE, it.mieter, listOf("Mieter", name(it.propertyId), it.name).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.IMMOBILIEN)) } else emptyList()
+            val gelernt = if (nurText) daten.gelerntes().filterNot { it.abgelehnt }.filter { passt(listOf(it.aussteller)) }
+                .map { Zeile(Zeilenart.GELERNTES, it.aussteller, "${if (it.eigene) "Feste Regel" else "Gelernt"}: ${it.unterkategorie.ifBlank { it.hauptkategorie }}", ziel = Ziel.Seite(Bereich.GEDAECHTNIS)) } else emptyList()
+            val wissen = if (nurText) Vorwissen.belege.filter { it.hinweis.isNotBlank() && passt(listOf(it.titel, it.beispiele.joinToString(" "))) }.map { Zeile(Zeilenart.VORWISSEN, it.titel, "${it.hinweis} (${it.quelle})") } else emptyList()
+            val belege = daten.belege().filter { b -> frage.passtOrt(b.propertyId, b.unitId) && (frage.zeitraum == null || datum(b.datum)?.let { it in frage.zeitraum } == true) &&
+                passt(listOf(b.aussteller, b.beschreibung, b.unterkategorie, b.hauptkategorie, b.displayId.orEmpty())) }.sortedByDescending { it.datum }.map { belegzeile(it) }
+            // Buchungen mit Beleg stehen schon als Beleg da.
+            val buchungen = daten.buchungen().filter { b -> b.transactionId !in verbunden && frage.passtOrt(b.propertyId, b.unitId) && (frage.zeitraum == null || datum(b.bookingDate)?.let { it in frage.zeitraum } == true) &&
+                passt(listOf(b.counterparty, b.purpose, b.category, b.subcategory)) }.sortedByDescending { it.bookingDate }
+                .map { b -> Zeile(Zeilenart.BUCHUNG, b.counterparty.ifBlank { b.purpose }.ifBlank { "Buchung" }, listOfNotNull(datum(b.bookingDate)?.let(::tag), if (b.isIncome) "Eingang" else "Ausgang").joinToString(" · "), b.absoluteAmount, Ziel.Buchung(b.transactionId)) }
+            val dokumente = daten.dokumente().filter { d -> frage.einheiten.isEmpty() && (frage.immobilien.isEmpty() || d.propertyId in frage.immobilien) && (frage.zeitraum == null || datum(d.datum)?.let { it in frage.zeitraum } == true) && passt(listOf(d.titel)) }
+                .map { Zeile(Zeilenart.DOKUMENT, it.titel, listOf("Dokument", datum(it.datum)?.let(::tag).orEmpty(), name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.DOKUMENTE)) }
+            return notizen + mieter + gelernt + wissen + belege + buchungen + dokumente
+        }
+        val genau = treffer { texte -> enthaelt(frage.suchwoerter, *texte.toTypedArray()) }
+        if (genau.isNotEmpty() || frage.suchwoerter.size < 2) return Antwort(kopf, if (genau.isEmpty()) "Dazu habe ich nichts gefunden." else if (genau.size == 1) "Ein Treffer:" else "${genau.size} Treffer:", zeilen = genau)
+        val teilweise = treffer { texte -> frage.suchwoerter.any { enthaelt(listOf(it), *texte.toTypedArray()) } }
+        return Antwort(kopf, if (teilweise.isEmpty()) "Dazu habe ich nichts gefunden." else "Nichts mit allen Wörtern. ${if (teilweise.size == 1) "Ein Treffer passt" else "${teilweise.size} Treffer passen"} teilweise:", zeilen = teilweise)
+    }
+
+    private fun enthaelt(woerter: List<String>, vararg texte: String): Boolean {
+        if (woerter.isEmpty()) return true
+        val norm = BelegText.norm(texte.joinToString(" "))
+        return woerter.all { FrageVerstehen.stamm(it) in norm }
+    }
+
+    private companion object {
+        val format: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        fun tag(datum: LocalDate): String = format.format(datum)
+        fun datum(text: String) = runCatching { LocalDate.parse(text) }.getOrNull()
+        fun euro(betrag: Double): String = NumberFormat.getCurrencyInstance(Locale.GERMANY).format(betrag)
+    }
+}

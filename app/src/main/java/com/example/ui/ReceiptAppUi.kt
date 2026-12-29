@@ -245,7 +245,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
         modifier = Modifier.weight(1f)
             .then(if (useRail) Modifier.consumeWindowInsets(navigationRailConsumedInsets) else Modifier),
         topBar = {
-            AppHeader(tablet = useRail)
+            AppHeader(tablet = useRail) { AssistentModul.Knopf(viewModel, tablet = useRail) }
         },
         bottomBar = {
             if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
@@ -287,7 +287,8 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
                 AppScreen.RECEIPT_DETAIL -> {
                     val receiptId = selectedReceiptDetailId
                     if (receiptId != null) {
-                        BelegeModul.Details(viewModel, receiptId, viewModel::closeReceiptDetail)
+                        // Der Assistent kann von einem Beleg direkt zum nächsten führen; Eingaben gehören nur zu ihrem Beleg.
+                        androidx.compose.runtime.key(receiptId) { BelegeModul.Details(viewModel, receiptId, viewModel::closeReceiptDetail) }
                     } else {
                         LaunchedEffect(Unit) { viewModel.closeReceiptDetail() }
                     }
@@ -299,6 +300,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             }
         }
     }
+    AssistentModul.Bereich(viewModel, configuration.screenWidthDp, useRail)
     }
 }
 

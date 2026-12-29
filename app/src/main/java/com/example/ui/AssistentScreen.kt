@@ -1,0 +1,197 @@
+package com.example.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.app.assistent.Antwort
+import com.example.app.assistent.Bereich
+import com.example.app.assistent.Zeile
+import com.example.app.assistent.Zeilenart
+import com.example.app.assistent.Ziel
+
+/** Alles, was die App vom Assistenten zeigt. Er antwortet ohne KI und ändert nichts. */
+internal object AssistentModul {
+    /** Violetter Knopf im Kopfbereich jeder Seite. */
+    @Composable
+    fun Knopf(viewModel: ReceiptViewModel, tablet: Boolean) {
+        val open = viewModel.assistent.stand.collectAsStateWithLifecycle().value.offen
+        val colors = Ui2Tone.Ai.colors
+        Surface({ viewModel.assistent.oeffnen(!open) }, Modifier.padding(end = (if (tablet) Ui2.screenPaddingTablet else Ui2.screenPadding) - 4.dp).size(48.dp).testTag("assistant_button"),
+            shape = RoundedCornerShape(14.dp), color = colors.content, contentColor = colors.container) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, if (open) "Assistent schließen" else "Assistent öffnen", Modifier.size(24.dp)) }
+        }
+    }
+
+    /** Auf breiten Fenstern eine Leiste neben der Seite, sonst ein Blatt darüber. Die Seite dahinter bleibt, wie sie ist. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun Bereich(viewModel: ReceiptViewModel, screenWidthDp: Int, rail: Boolean) {
+        val state by viewModel.assistent.stand.collectAsStateWithLifecycle()
+        if (!state.offen) return
+        val close = { viewModel.assistent.oeffnen(false) }
+        if (rail && assistantBeside(screenWidthDp)) Row(Modifier.width((screenWidthDp * .31f).coerceIn(340f, 460f).dp).fillMaxHeight()) {
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Surface(Modifier.weight(1f).fillMaxHeight(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+                AssistantContent(viewModel, state, close, onLeave = {}, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(top = 12.dp))
+            }
+        } else ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = 640.dp,
+            containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+            AssistantContent(viewModel, state, close, onLeave = close, Modifier.fillMaxHeight(.94f).imePadding())
+        }
+    }
+}
+
+/** Darunter bliebe der Seite neben der Leiste zu wenig Platz. */
+internal fun assistantBeside(screenWidthDp: Int) = screenWidthDp >= 840
+
+private const val SHOWN = 20
+
+@Composable
+private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand, onClose: () -> Unit, onLeave: () -> Unit, modifier: Modifier) {
+    val talk = viewModel.assistent
+    val properties by viewModel.properties.collectAsStateWithLifecycle()
+    val ai by viewModel.aiProviderState.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val ask = { text: String -> if (text.isNotBlank()) { focus.clearFocus(); input = ""; talk.fragen(text) } }
+    val open = { target: Ziel -> onLeave(); openTarget(viewModel, target) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(state.frage, state.antwort) { scroll.scrollTo(0) }
+
+    Column(modifier.testTag("assistant").padding(horizontal = Ui2.screenPadding).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Ui2IconTile(Icons.Outlined.AutoAwesome, Ui2Tone.Ai.colors)
+            Column(Modifier.weight(1f)) {
+                Text("Assistent", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Fragen und finden", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (state.frage != null) IconButton(talk::zumAnfang, Modifier.testTag("assistant_start")) { Icon(Icons.AutoMirrored.Outlined.List, "Neue Frage und letzte Fragen") }
+            IconButton(onClose, Modifier.testTag("assistant_close")) { Icon(Icons.Outlined.Close, "Assistent schließen") }
+        }
+        Column(Modifier.weight(1f).verticalScroll(scroll).testTag("assistant_scroll"), Arrangement.spacedBy(10.dp)) {
+            if (properties.size > 1) {
+                val names = listOf("" to "Alle Immobilien") + properties.map { it.propertyId to it.name.ifBlank { it.adresse } }
+                Ui2PropertyPicker(names.firstOrNull { it.first == state.propertyId }?.second ?: "Alle Immobilien", "Dafür gelten die Antworten", names, state.propertyId, "assistant_property", talk::immobilie)
+            }
+            val question = state.frage
+            if (question == null) {
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
+                val year = remember { java.time.LocalDate.now().year }
+                listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
+                    Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
+                Suggestion(Icons.Outlined.Psychology, "Im Gedächtnis nachsehen") { open(Ziel.Seite(com.example.app.assistent.Bereich.GEDAECHTNIS)) }
+                if (state.zuletzt.isNotEmpty()) {
+                    Text("Zuletzt gefragt", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    state.zuletzt.forEachIndexed { index, text -> Suggestion(Icons.Outlined.Search, text, "assistant_recent_$index") { ask(text) } }
+                }
+                if (KiAnschluss.vorhanden && !ai.ready) Ui2Card {
+                    Ui2ListRow("KI einrichten", Modifier.testTag("assistant_ai_setup"), "Öffnet die KI-Einstellungen", Icons.Outlined.Tune, Ui2Tone.Info, onClick = { onLeave(); viewModel.openSettingsPage("ki") })
+                }
+            } else {
+                Surface(Modifier.align(Alignment.End).padding(start = 40.dp).testTag("assistant_question"), shape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp), color = MaterialTheme.colorScheme.primary) {
+                    Text(question, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                val answer = state.antwort
+                if (answer == null) Bubble { Text("Ich sehe nach …", style = MaterialTheme.typography.bodyMedium) } else AnswerCards(answer, open)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f).testTag("assistant_input"), placeholder = { Text("Frage oder Suchwort …") }, shape = CircleShape, maxLines = 3,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { ask(input) }))
+            FilledIconButton({ ask(input) }, Modifier.size(52.dp).testTag("assistant_send"), enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Fragen") }
+        }
+    }
+}
+
+private fun openTarget(viewModel: ReceiptViewModel, target: Ziel) = when (target) {
+    is Ziel.Beleg -> viewModel.openReceiptDetail(target.id)
+    is Ziel.Buchung -> viewModel.openBankTransactionDetails(target.id)
+    is Ziel.Seite -> when (target.bereich) {
+        Bereich.MIETEN -> viewModel.setScreen(AppScreen.RENT_OVERVIEW)
+        Bereich.BELEGE -> viewModel.setScreen(AppScreen.RECEIPTS_LIST)
+        Bereich.BANK -> viewModel.setScreen(BankModul.bereich)
+        Bereich.IMMOBILIEN -> viewModel.setScreen(AppScreen.PROPERTIES)
+        Bereich.DOKUMENTE -> viewModel.setScreen(AppScreen.DOCUMENTS)
+        Bereich.GEDAECHTNIS -> viewModel.openSettingsPage("gehirn")
+    }
+}
+
+@Composable
+private fun Bubble(content: @Composable ColumnScope.() -> Unit) = Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp),
+    color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+private fun Suggestion(icon: ImageVector, text: String, tag: String = "assistant_suggestion_$text", onClick: () -> Unit) = Surface(onClick, Modifier.fillMaxWidth().testTag(tag), shape = Ui2.controlShape,
+    color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, border = BorderStroke(1.dp, Ui2Tone.Ai.colors.content.copy(alpha = .3f))) {
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Ui2Tone.Ai.colors.content)
+        Text(text, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun AnswerCards(answer: Antwort, open: (Ziel) -> Unit) {
+    var all by rememberSaveable(answer) { mutableStateOf(false) }
+    Bubble {
+        Column(Modifier.testTag("assistant_answer").semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp)) {
+            if (answer.verstanden.isNotBlank()) Text(answer.verstanden, Modifier.testTag("assistant_understood"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            answer.zahl?.let { Text(LedgerPresentation.money(it), Modifier.testTag("assistant_sum"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }
+            Text(answer.text, style = MaterialTheme.typography.bodyMedium)
+        }
+        (if (all) answer.zeilen else answer.zeilen.take(SHOWN)).forEachIndexed { index, row ->
+            if (index > 0) Ui2RowDivider()
+            AnswerRow(row, "assistant_row_$index", open)
+        }
+        if (!all && answer.zeilen.size > SHOWN) TextButton({ all = true }, Modifier.testTag("assistant_all")) { Text("Alle ${answer.zeilen.size} anzeigen") }
+        if (answer.fuss.isNotEmpty()) Text(answer.fuss, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    answer.hinweise.forEachIndexed { index, row -> Ui2Card { AnswerRow(row, "assistant_hint_$index", open, Ui2Tone.Warning) } }
+}
+
+@Composable
+private fun AnswerRow(row: Zeile, tag: String, open: (Ziel) -> Unit, tone: Ui2Tone = Ui2Tone.Neutral) {
+    val target = row.ziel
+    Ui2ListRow(row.titel, Modifier.testTag(tag), row.untertitel, if (row.art == Zeilenart.HINWEIS && target == null) null else icon(row.art), tone, onClick = target?.let { { open(it) } },
+        trailing = row.betrag?.let { { Text(LedgerPresentation.money(it), style = MaterialTheme.typography.titleSmall) } })
+}
+
+private fun icon(kind: Zeilenart): ImageVector = when (kind) {
+    Zeilenart.BELEG -> Icons.Outlined.Description
+    Zeilenart.BUCHUNG -> Icons.Outlined.AccountBalance
+    Zeilenart.MIETE -> Icons.Outlined.Payments
+    Zeilenart.REGELMAESSIG -> Icons.Outlined.EventRepeat
+    Zeilenart.AUFGABE -> Icons.Outlined.Checklist
+    Zeilenart.DOKUMENT -> Icons.Outlined.Folder
+    Zeilenart.NOTIZ -> Icons.Outlined.EditNote
+    Zeilenart.GELERNTES -> Icons.Outlined.Psychology
+    Zeilenart.VORWISSEN -> Icons.Outlined.MenuBook
+    Zeilenart.IMMOBILIE -> Icons.Outlined.HomeWork
+    Zeilenart.HINWEIS -> Icons.Outlined.Warning
+}

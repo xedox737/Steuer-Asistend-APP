@@ -295,6 +295,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     fun openUtilityStatement() { _utilityStatementRequested.value = true; setScreen(AppScreen.PROPERTIES) }
     fun utilityStatementShown() { _utilityStatementRequested.value = false }
 
+    private val _settingsPageRequested = MutableStateFlow<String?>(null)
+    /** Die Einstellungen sollen direkt diese Unterseite öffnen, z. B. „ki“ oder „gehirn“. */
+    internal val settingsPageRequested = _settingsPageRequested.asStateFlow()
+    internal fun openSettingsPage(page: String) { _settingsPageRequested.value = page; setScreen(AppScreen.MORE) }
+    internal fun settingsPageShown() { _settingsPageRequested.value = null }
+
     private val _rentYieldReport = MutableStateFlow<com.example.api.RentYieldOptimizationReport?>(null)
     val rentYieldReport = _rentYieldReport.asStateFlow()
     private val _isOptimizingRentYield = MutableStateFlow(false)
@@ -648,11 +654,25 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         combine(receipts, bankTransactions, bankReceiptLinks) { belege, buchungen, links -> Triple(belege, buchungen, links) },
         bankRentAssignments, bankLoanAssignments, properties, ohneErinnerung
     ) { (belege, buchungen, links), mieten, raten, immobilien, ruhend ->
+        wiederkehrendes(belege, buchungen, links, mieten, raten, immobilien, ruhend)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private suspend fun wiederkehrendes(belege: List<Receipt>, buchungen: List<com.example.data.BankTransaction>, links: List<com.example.data.BankReceiptLink>,
+        mieten: List<com.example.data.BankRentAssignment>, raten: List<com.example.data.BankLoanAssignment>, immobilien: List<PropertyMetadata>, ruhend: Set<String>
+    ): List<com.example.app.gehirn.Wiederkehrend> {
         val nachId = belege.associate { it.id to it.internalId }
-        com.example.app.gehirn.WiederkehrendErkennen().ausfuehren(com.example.app.gehirn.WiederkehrendErkennen.Eingabe(belege, buchungen,
+        return com.example.app.gehirn.WiederkehrendErkennen().ausfuehren(com.example.app.gehirn.WiederkehrendErkennen.Eingabe(belege, buchungen,
             links.map { it.transactionId to it.receiptInternalId.ifBlank { nachId[it.receiptId].orEmpty() } }, (mieten.map { it.transactionId } + raten.map { it.transactionId }).toSet(),
             immobilien.filter { it.status == com.example.app.immobilien.IMMOBILIE_ARCHIVIERT }.map { it.propertyId }.toSet(), ruhend, java.time.LocalDate.now()))
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+
+    internal val assistent by lazy {
+        AssistentGespraech(viewModelScope) {
+            assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
+                wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
+            }
+        }
+    }
 
     fun wiederkehrendErinnern(schluessel: String, erinnern: Boolean) = gehirnAendern {
         com.example.app.gehirn.WiederkehrendErinnern(gehirn).ausfuehren(com.example.app.gehirn.WiederkehrendErinnern.Eingabe(schluessel, erinnern))

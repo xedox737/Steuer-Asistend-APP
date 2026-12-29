@@ -40,6 +40,8 @@ import kotlin.math.roundToInt
 internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, onOpenBackup: () -> Unit) {
     val state by viewModel.aiProviderState.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf("overview") }
+    val requested by viewModel.settingsPageRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) { requested?.let { page = it; viewModel.settingsPageShown() } }
     val learned by viewModel.learnedRules.collectAsStateWithLifecycle()
     val display by viewModel.darstellung.collectAsStateWithLifecycle()
     val back = {

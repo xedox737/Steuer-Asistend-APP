@@ -57,7 +57,11 @@ Die App bleibt nach jedem Schritt benutzbar. Design-Vorlagen: `docs/design/` (si
 
 ## Phase 4 – KI-Assistent (erst nach Phase 3 im Detail planen)
 Anforderungsliste: `docs/KI_ANFORDERUNGEN.md` (gilt auch für Schritt 14c).
-- [ ] 15. Nur lesen und antworten
+- [ ] 15. Nur lesen und antworten (vom Nutzer am 29.12.2026 in vier Teile geteilt)
+  - [x] 15a Assistent ohne KI: Knopf im Kopfbereich, Suche, häufige Fragen, Antworten mit Weg zum Beleg
+  - [ ] 15b Freie Fragen: Die lokale KI versteht die Frage, die App sucht und rechnet
+  - [ ] 15c Cloud-KI auf Wunsch: Gemini und ChatGPT, Platzhalter für Namen und Nummern, genauer Text vor dem Senden sichtbar
+  - [ ] 15d Claude und Grok als weitere Anbieter
 - [ ] 16. Vorschläge, die der Nutzer bestätigt, mit Protokoll und Rückgängig
 - [ ] 17. Ausgewählte Routineaufgaben selbstständig. Löschen, Senden und Steuerfreigaben immer nur mit Bestätigung.
 
@@ -156,3 +160,4 @@ Vor 1.0.0:
 - 29.12.2026, Hinweise aus dem Vorwissen am Beleg (Wunsch des Nutzers): Karte „Gut zu wissen“ in „Beleg prüfen“ und in den Belegdetails, mit Quelle und Stand. Sie richtet sich nach der Kategorie des Belegs. Bei Instandhaltung nutzt sie den vorhandenen Dreijahres-Zeitraum (`RenovationReviewCalculator.inPeriod`); ohne Kaufdatum bleibt der allgemeine Satz. 28 der 39 Einträge haben einen belegten Hinweis, sonst erscheint keine Karte. Ändert weder Beleg noch Steuerentscheidung, keine Schemaänderung. Nebenbei behoben: Nach dem Verlassen von „Beleg prüfen“ öffnete auch ein bestätigter Beleg die Prüfseite, weil der Seitenzustand des vorigen Belegs erhalten blieb.
 - 29.12.2026, Wiederkehrendes erkennen (Wunsch des Nutzers): Aus Belegen und Bankbuchungen erkennt die App monatliche bis jährliche Ausgaben, ohne KI. Fehlt eine, steht sie auf der Startseite unter „Zu erledigen“; weicht ein Betrag mindestens 15 % und 5 € vom Üblichen ab, steht es am Beleg. Seite „Regelmäßige Ausgaben“ im Gedächtnis, Erinnerung je Händler und Immobilie abschaltbar (in der Sicherung enthalten). Bankzahlungen gelten erst als fehlend, wenn der Import über den Termin hinausreicht. Mieten, Darlehensraten, private und nicht zugeordnete Buchungen unbekannter Empfänger bleiben außen vor. Die ältere, nie angeschlossene Erkennung `BankRecurringPayments.kt` blieb unverändert, weil andere Bankregeln ihre Hilfsfunktionen nutzen. Keine Schemaänderung.
 - 29.12.2026, eigene Notizen im Gedächtnis (Wunsch des Nutzers): freier Text, wahlweise mit Händler und Immobilie. Notizen mit Händler erscheinen an seinen Belegen, die Suche im Gedächtnis findet sie. Ungespeichertes geht nur nach Rückfrage verloren. Notizen sind in der Sicherung enthalten und gehen nicht an eine KI. „Alles Gelernte vergessen“ lässt sie stehen, das Zurücksetzen der App löscht sie. Keine Schemaänderung.
+- 29.12.2026, 15a: Assistent ohne KI. Violetter Knopf auf jeder Seite, auf dem Handy ein Blatt über der Seite, ab 840 dp Breite eine Leiste daneben. Er beantwortet Fragen nach Ausgaben, Einnahmen, Cashflow, Kreditraten, offenen Mieten, fehlenden Rechnungen, Anstehendem und unfertigen Belegen; alles andere durchsucht er. Die Zahlungen sind dieselben wie auf der Startseite. Wörter, die er nicht zuordnen kann, schränken die Summe ein und stehen über der Antwort, damit nie still zu viel zusammengezählt wird. Er ändert nichts, sendet nichts und speichert keine Fragen (die letzten fünf stehen nur im Arbeitsspeicher). Keine Schemaänderung.

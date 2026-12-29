@@ -27,6 +27,12 @@ class ModulGrenzenTest {
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api)\b|\bKiAnschluss\b|\bAiProvider""") { it in brain })
     }
 
+    /** Verstehen darf später eine KI, rechnen und nachsehen nie. */
+    @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
+        assertEquals(2, sources.keys.count { it.startsWith("app/assistent/") })
+        assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it.startsWith("app/assistent/") })
+    }
+
     @Test fun aiReachesTheBrainOnlyThroughTheApp() = assertEquals(emptyList<String>(), offenders("""\bgehirn\b|GehirnEintrag|GehirnPrefs""") { it.startsWith("ki/") })
 
     @Test fun onlyTheConnectionPointKnowsTheTestModule() = assertEquals(listOf("ui/VerbesserungenAnschluss.kt"), offenders("""com\.example\.verbesserungen\b""") { true })

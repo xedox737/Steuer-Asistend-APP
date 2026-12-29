@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 fun MoreScreen(viewModel: ReceiptViewModel) {
     // Geöffnete Unterseiten in Reihenfolge; Zurück führt zur vorherigen, zuletzt ins Menü.
     var trail by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val requested by viewModel.settingsPageRequested.collectAsStateWithLifecycle()
+    // Welche Seite gemeint ist, liest die Einstellungsseite selbst und hakt den Wunsch dann ab.
+    LaunchedEffect(requested) { if (requested != null) trail = listOf("settings") }
     val pageStates = rememberSaveableStateHolder()
     // Bleibt auch hinter einer Unterseite bestehen, damit das Menü an derselben Stelle wieder aufgeht.
     val menuListState = rememberLazyListState()
