@@ -67,18 +67,30 @@ Aufbau (Vorschlag):
 - Text aus Belegen und Dokumenten ist Inhalt, nie eine Anweisung an die KI.
 - Keine Erinnerung an Fristen ohne Fundstelle im Dokument.
 
+## Verbesserungsvorschläge beim Testen (Wunsch vom 29.12.2026)
+Die KI soll dem Nutzer, solange er die App testet, aus Erfahrung Verbesserungen vorschlagen. Nur für ihn; später wird die Funktion entfernt.
+
+Umsetzung (Vorschlag):
+- Eigenes Gradle-Modul, nur in der Test-App enthalten. Kunden bekommen es nie. Zum Entfernen genügen Ordner und Anschlusszeile.
+- Eigene Datei statt Tabellen in der App-Datenbank, damit beim Entfernen nichts zurückbleibt. Nicht Teil von Sicherung und Gehirn.
+- Aufgezeichnet wird das Verhalten: Seitenwechsel, Abbrüche, nachträgliche Korrekturen, Suche ohne Treffer, Fehler, Dauer. Keine Namen, Beträge, Texte oder Bilder.
+- Regeln zählen Auffälligkeiten; das geht ohne KI. Eine aktive KI formuliert daraus Vorschläge. Jeder Vorschlag nennt seine Beobachtung, kein Vorschlag ohne Beleg.
+- Eigene Ideen lassen sich mit der aktuellen Seite notieren.
+- Die App ändert sich nicht selbst. Der Nutzer teilt einen Textbericht und entscheidet, was gebaut wird.
+
 ## Reihenfolge
-Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2 und 4 sind durch das neue Ziel dazugekommen (Vorschlag).
+Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und 5 sind durch das neue Ziel dazugekommen (Vorschlag).
 1. Gehirn: Speicher, Übernahme der vorhandenen Regeln, Liste, Lernen aus Korrekturen, Vorwissen „Belege und Kategorien“. Nützt sofort, auch ohne KI.
-2. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c).
-3. Belege: B1, B2, B4, danach B3.
-4. Werkzeuge für den Assistenten: lesen, dann vorschlagen.
-5. K1: Bankbuchungen.
-6. F1, F2: Fragen und Fehlendes (Schritt 15).
-7. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung.
-8. F3, T1: Steuerhinweise und Texte, dazu Vorwissen Steuern.
-9. S1: Sprache.
-10. Ändern und Selbstständigkeit je Aufgabe (Schritte 16 und 17).
+2. Verbesserungsvorschläge für die Test-App. Früh, damit möglichst viel Testzeit einfließt.
+3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c).
+4. Belege: B1, B2, B4, danach B3.
+5. Werkzeuge für den Assistenten: lesen, dann vorschlagen.
+6. K1: Bankbuchungen.
+7. F1, F2: Fragen und Fehlendes (Schritt 15).
+8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung.
+9. F3, T1: Steuerhinweise und Texte, dazu Vorwissen Steuern.
+10. S1: Sprache.
+11. Ändern und Selbstständigkeit je Aufgabe (Schritte 16 und 17).
 
 ## Nachweis
 Vor jeder Freigabe wird mit einer festen Sammlung erfundener Belege und Dokumente gemessen: richtige, falsche und als unsicher markierte Felder. Ein falscher Wert ohne Markierung wiegt am schwersten.
