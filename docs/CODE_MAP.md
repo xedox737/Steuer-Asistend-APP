@@ -87,6 +87,7 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 ## KI und Anbieter
 
 - `api/AiProvider.kt`: gemeinsame Schnittstelle (`AiProvider` liest Belege und Dokumente, `AiEvaluation` wertet aus), Auswahl nur über `AiProviders`
+- `app/gehirn/`: was die App gelernt hat (`Gehirn.kt`: lernen, bestätigen, feste Regel, vergessen) und mitgeliefertes Wissen (`Vorwissen.kt`, muss zu `BelegKategorien` passen); Speicher `data/GehirnPrefsSpeicher.kt`, Seite `ui/GehirnScreen.kt`
 - `app/belege/BelegErkennen.kt`: Beleg ohne KI lesen und zuordnen (Zeilen aus `BelegText`, Werte aus `BelegAngabenLesen`, Kategorievorschlag aus `BelegKategorien`); Texterkennung in `data/ReceiptTextReader.kt`
 - `api/AiProviderSettings.kt`
 - `api/GeminiClient.kt`
@@ -118,6 +119,6 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 
 Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`; „App zurücksetzen“ `AppResetPage.kt` mit `app/einstellungen/AppZuruecksetzen.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`, Sondertilgung in `app/darlehen/Sondertilgung.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt` (weitere Angaben: Formular `PropertyDetailsEditScreen.kt`, Felder und Prüfung `app/objekt/Objektangaben.kt`), Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Nebenkostenabrechnung `UtilityStatementScreen.kt` (Berechnung, Verbrauch und Anschreiben in `app/nebenkosten/Nebenkostenabrechnung.kt`, gespeicherte Abrechnungen in `app/nebenkosten/Abrechnungsablage.kt`), Wiederherstellungsstatus `RestoreStatusScreen.kt`.
 
-Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog` (gelernte Händler-Regeln: `LearnedKnowledgeScreen.kt`), Drive-Dialoge `DriveRestore*Dialog`.
+Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog` (gelernte Händler-Regeln: `GehirnScreen.kt`), Drive-Dialoge `DriveRestore*Dialog`.
 
 `ReceiptViewModel.kt` (ab `class ReceiptViewModel`) bündelt Zustand und Aktionen aller Bereiche; gezielt nach dem Funktionsnamen suchen.

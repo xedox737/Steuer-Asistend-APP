@@ -9,6 +9,7 @@ import com.example.app.belege.BelegText.norm
 internal object BelegKategorien {
     private const val BETRIEB = "Betriebs- / Nebenkosten"
     private const val KAUF = "Anschaffungskosten"
+    private const val FINANZ = "Finanzierung, Kredite & Versicherungen"
     private const val AUSGABEN = "Sonstige Ausgaben"
     private const val RENOVIERUNG = "Renovierungs- / Reparaturkosten & Investitionen"
 
@@ -19,6 +20,7 @@ internal object BelegKategorien {
         "grundsteuer|grundbesitzabgabe" to (BETRIEB to "Grundsteuer"),
         "schornsteinfeger|kehrarbeit|feuerstaettenschau" to (BETRIEB to "Schornsteinreinigung"),
         "abfallgebuehr|muellgebuehr|restmuell|muellabfuhr" to (BETRIEB to "Müllbeseitigung"),
+        "strassenreinigung" to (BETRIEB to "Straßenreinigung"),
         "gebaeudeversicherung" to (BETRIEB to "Gebäudeversicherung"),
         "haftpflichtversicherung" to (BETRIEB to "Sach- und Haftpflichtversicherung"),
         "allgemeinstrom" to (BETRIEB to "Allgemeinstrom"),
@@ -35,6 +37,9 @@ internal object BelegKategorien {
         "grunderwerbsteuer" to (KAUF to "Grunderwerbsteuer"),
         "\\bnotar\\b|notariat|notarin" to (KAUF to "Notarkosten"),
         "maklerprovision|maklercourtage" to (KAUF to "Maklerprovision"),
+        "grundbuchgebuehr" to (KAUF to "Grundbuchgebühren"),
+        "vorfaelligkeitsentschaedigung" to (FINANZ to "Vorfälligkeitsentschädigung"),
+        "erbbauzins|erbpachtzins" to (FINANZ to "Erbpachtzins"),
         "steuerberatung|steuerberater" to (AUSGABEN to "Steuerberatungskosten"),
         "rechtsanwalt|rechtsanwaelt|anwaltskanzlei" to (AUSGABEN to "Anwaltskosten"),
         "sperrmuell" to (AUSGABEN to "Sperrmüllentsorgung"),

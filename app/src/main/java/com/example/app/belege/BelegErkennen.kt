@@ -12,8 +12,12 @@ import com.example.data.BankTransactionClassification
 import com.example.data.Receipt
 import java.time.LocalDate
 
-/** Gelernte Zuordnung eines Ausstellers. */
-data class BelegRegel(val aussteller: String, val hauptkategorie: String, val unterkategorie: String, val kontoNr: String)
+/**
+ * Was die App über einen Aussteller weiß. [eigene] hat der Nutzer festgelegt, sie gilt ohne Rückfrage.
+ * Gelerntes ohne [sicher] wird markiert, [gesperrt] heißt: keine Kategorie aus früheren Belegen vorschlagen.
+ */
+data class BelegRegel(val aussteller: String, val hauptkategorie: String, val unterkategorie: String, val kontoNr: String,
+    val eigene: Boolean = false, val sicher: Boolean = true, val gesperrt: Boolean = false, val propertyId: String = "")
 data class BelegEinheit(val unitId: String, val name: String, val label: String, val mieter: String)
 data class BelegObjekt(val propertyId: String, val name: String, val adresse: String, val ort: String, val einheiten: List<BelegEinheit>)
 
@@ -123,11 +127,15 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         }
     }
 
+    private fun regel(e: Eingabe, aussteller: String): BelegRegel? =
+        e.regeln.filter { gleicherAussteller(it.aussteller, aussteller) }.let { regeln -> regeln.firstOrNull { it.eigene } ?: regeln.firstOrNull() }
+
     private fun kategorie(e: Eingabe, aussteller: String): Gelesen<BelegRegel> {
         val frueher = e.belege.filter { gleicherAussteller(it.aussteller, aussteller) && it.hauptkategorie.isNotBlank() }.sortedBy { it.id }
             .map { BelegRegel(aussteller, it.hauptkategorie, it.unterkategorie, it.kontoNr) }.distinctBy { it.hauptkategorie to it.unterkategorie }
-        val regel = e.regeln.firstOrNull { gleicherAussteller(it.aussteller, aussteller) && it.hauptkategorie.isNotBlank() }
-        if (regel != null || frueher.isNotEmpty()) {
+        val regel = regel(e, aussteller)?.takeIf { it.hauptkategorie.isNotBlank() }
+        if (regel?.eigene == true) return Gelesen(regel.mitKonto(), null)
+        if (regel?.gesperrt != true && (regel != null || frueher.isNotEmpty())) {
             val wahl = regel ?: frueher.last()
             // Im Baumarkt sagt der letzte Einkauf wenig über den nächsten: Hier zählt der Artikel, und es bleibt ein Vorschlag.
             if (BelegKategorien.istBaumarkt(aussteller)) {
@@ -136,7 +144,12 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
                     return Gelesen(BelegRegel(aussteller, artikel.first, artikel.second, "").mitKonto(), "Vorschlag aus dem Belegtext, bitte prüfen")
                 if (artikel == null) return Gelesen(wahl.mitKonto(), "Kategorie wie beim letzten Einkauf, bitte prüfen")
             }
-            return Gelesen(wahl.mitKonto(), if (frueher.size > 1) "Bei diesem Aussteller gab es verschiedene Kategorien" else null)
+            return Gelesen(wahl.mitKonto(), when {
+                frueher.size > 1 -> "Bei diesem Aussteller gab es verschiedene Kategorien"
+                regel == null -> "Kategorie wie bei früheren Belegen, bitte prüfen"
+                !regel.sicher -> "Kategorie erst einmal so gewählt, bitte prüfen"
+                else -> null
+            })
         }
         val (haupt, unter) = BelegKategorien.vorschlag(e.zeilen, aussteller) ?: return Gelesen(null, "Kategorie bitte wählen")
         return Gelesen(BelegRegel(aussteller, haupt, unter, "").mitKonto(),
@@ -155,6 +168,9 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         if (treffer.size > 1) return Gelesen(null, "Mehrere Objekte passen zur Anschrift")
         buchung?.propertyId?.takeIf(String::isNotBlank)?.let { id -> e.objekte.firstOrNull { it.propertyId == id } }
             ?.let { return Gelesen(BelegObjektTreffer(it, text), "Objekt aus der Bankbuchung übernommen") }
+        regel(e, aussteller)?.takeIf { it.propertyId.isNotBlank() }?.let { regel ->
+            e.objekte.firstOrNull { it.propertyId == regel.propertyId }?.let { return Gelesen(BelegObjektTreffer(it, text), if (regel.eigene) null else "Objekt wie im Gehirn hinterlegt") }
+        }
         val frueher = e.belege.filter { gleicherAussteller(it.aussteller, aussteller) }.map { it.propertyId }
         if (frueher.size > 1 && frueher.distinct().size == 1 && e.objekte.size > 1) e.objekte.firstOrNull { it.propertyId == frueher.first() }
             ?.let { return Gelesen(BelegObjektTreffer(it, text), "Objekt wie bei früheren Belegen vorgeschlagen") }

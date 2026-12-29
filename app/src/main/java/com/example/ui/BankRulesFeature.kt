@@ -52,10 +52,10 @@ internal class BankRuleNames(private val accounts: List<BankAccount>, private va
     }.orEmpty()
 }
 
-/** „Gelernte Regeln“ nach Vorlage. Regeln verbessern nur Vorschläge, sie buchen nie von selbst. */
+/** „Bankregeln“ nach Vorlage. Regeln verbessern nur Vorschläge, sie buchen nie von selbst. */
 @Composable
 internal fun BankRulesPage(viewModel: ReceiptViewModel, rules: List<BankLearningRule>, accounts: List<BankAccount>, properties: List<PropertyMetadata>,
-    onLearnedKnowledge: (() -> Unit)? = null, onBack: () -> Unit) {
+    onBack: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onBack)
     val names = remember(accounts, properties) { BankRuleNames(accounts, properties, viewModel::getWohneinheitenForProperty) }
     var tab by rememberSaveable { mutableStateOf(BankRuleTab.PROPOSED) }
@@ -64,7 +64,7 @@ internal fun BankRulesPage(viewModel: ReceiptViewModel, rules: List<BankLearning
     var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     val shown = rules.filter(tab::matches)
-    Ui2Page("Gelernte Regeln", "Buchungsvorschläge aus deinen Umsätzen", onBack, "bank_rules") { twoColumns ->
+    Ui2Page("Bankregeln", "Buchungsvorschläge aus deinen Umsätzen", onBack, "bank_rules") { twoColumns ->
         val list: @Composable ColumnScope.() -> Unit = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BankRuleTab.entries.forEach { item ->
@@ -85,7 +85,6 @@ internal fun BankRulesPage(viewModel: ReceiptViewModel, rules: List<BankLearning
                 }
             }
             Ui2SecondaryButton("Neue Bankregel", { creating = true }, Modifier.fillMaxWidth().testTag("bank_rule_new"), icon = Icons.Default.Add)
-            onLearnedKnowledge?.let { Ui2Card { Ui2ListRow("Gelerntes KI-Wissen", subtitle = "Händler-Zuordnungen verwalten", icon = Icons.Outlined.AutoAwesome, tone = Ui2Tone.Ai, onClick = it) } }
         }
         if (twoColumns) Ui2Columns(list, actions) else { list(); actions() }
     }

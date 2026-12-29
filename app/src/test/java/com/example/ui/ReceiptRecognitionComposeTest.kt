@@ -75,11 +75,11 @@ class ReceiptRecognitionComposeTest {
         ui.waitUntilAndroidState(15_000) { vm.bankReceiptLinks.value.size == 1 && vm.learnedRules.value.any { it.aussteller == "Dachbau Muster" } }
         assertEquals("t1", vm.bankReceiptLinks.value.single().transactionId)
         assertEquals("haus-a", runBlocking { db.receiptDao().getAllReceiptsList() }.single().propertyId)
-        // Derselbe Beleg noch einmal: Kategorie ist gelernt, der doppelte Beleg fällt auf.
+        // Derselbe Beleg noch einmal: Die einmal gewählte Kategorie ist ein markierter Vorschlag, der doppelte Beleg fällt auf.
         ui.runOnIdle { vm.setScreen(AppScreen.ADD_RECEIPT) }; waitFor("scan_manual_button")
         ui.runOnIdle { draft.files = listOf(SelectedFile(Uri.parse("file:///erfunden.jpg"), "Rechnung.jpg", false, listOf(Bitmap.createBitmap(300, 420, Bitmap.Config.ARGB_8888)))) }
         waitFor("read_receipt_button"); read(); ui.onNodeWithTag("receipt_read_duplicate").assertExists()
-        ui.runOnIdle { assertEquals("Hausverwaltungskosten", draft.subcategory); assertEquals(setOf(com.example.app.belege.BelegAngabe.DATUM), draft.hints.keys) }
+        ui.runOnIdle { assertEquals("Hausverwaltungskosten", draft.subcategory); assertEquals(setOf(com.example.app.belege.BelegAngabe.DATUM, com.example.app.belege.BelegAngabe.KATEGORIE), draft.hints.keys) }
     }
 
     @Test fun nothingReadableIsSaidClearly() {

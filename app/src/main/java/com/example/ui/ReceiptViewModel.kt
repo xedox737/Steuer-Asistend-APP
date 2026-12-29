@@ -100,14 +100,7 @@ data class WohneinheitStatus(
     val unitId: String = ""
 )
 
-data class LearnedVendorRule(
-    val aussteller: String,
-    val hauptkategorie: String,
-    val unterkategorie: String,
-    val kontoNr: String,
-    val wohneinheit: String = "",
-    val count: Int = 1
-)
+typealias LearnedVendorRule = com.example.app.gehirn.GehirnEintrag
 
 class ReceiptViewModel(application: Application) : AndroidViewModel(application) {
     private val driveSession = java.util.concurrent.atomic.AtomicLong()
@@ -269,6 +262,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         _aiProviderState.value = AiProviderSettings.clearGeminiKey(getApplication())
     }
     private val learnedRulesPrefs = com.example.data.PersistentPreferenceInventory.open(application, "ki_learned_rules_prefs")
+    private val gehirn = com.example.data.GehirnPrefsSpeicher(learnedRulesPrefs)
 
     // KI Adaptive Learning Rules State
     private val _learnedRules = MutableStateFlow<List<LearnedVendorRule>>(emptyList())
@@ -775,79 +769,40 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         loadLearnedRules()
     }
 
-    // --- KI ADAPTIVE LEARNING SYSTEM ---
+    // --- Gehirn: Regeln in app/gehirn ---
     fun loadLearnedRules() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val rulesList = mutableListOf<LearnedVendorRule>()
-            val allPrefs = learnedRulesPrefs.all
-            for ((key, value) in allPrefs) {
-                if (key.startsWith("rule_") && value is String) {
-                    runCatching { com.example.data.LearnedVendorRuleCodec.decode(value) }
-                        .onSuccess { rulesList.add(it) }
-                        .onFailure { _driveSyncStatus.value = it.message }
-
-                }
-            }
-            _learnedRules.value = rulesList.sortedByDescending { it.count }
-        }
+        viewModelScope.launch(Dispatchers.IO) { _learnedRules.value = gehirn.alle { _driveSyncStatus.value = it } }
     }
 
-    fun learnVendorRule(
-        aussteller: String,
-        hauptkategorie: String,
-        unterkategorie: String,
-        kontoNr: String,
-        wohneinheit: String = ""
-    ) {
-        val cleanAussteller = aussteller.trim()
-        // Ohne Kategorie gibt es nichts zu lernen; eine vorhandene Regel bliebe sonst leer zurück.
-        if (cleanAussteller.isEmpty() || hauptkategorie.isBlank() || cleanAussteller.lowercase().contains("unbekannt")) return
-
+    private fun gehirnAendern(aktion: suspend () -> Unit) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val normalizedKey = "rule_" + cleanAussteller.lowercase().replace(Regex("[^a-z0-9]"), "_")
-            val existingString = learnedRulesPrefs.getString(normalizedKey, null)
-            val previous = existingString?.let { raw ->
-                runCatching { com.example.data.LearnedVendorRuleCodec.decode(raw) }.getOrElse {
-                    _driveSyncStatus.value = it.message; return@launch
-                }
-            }
-            if (previous != null && !previous.aussteller.equals(cleanAussteller, true)) {
-                _driveSyncStatus.value = "Der Händlername kollidiert mit einer vorhandenen Regel. Die bestehende Regel bleibt erhalten."
-                return@launch
-            }
-            val serialized = com.example.data.LearnedVendorRuleCodec.encode(LearnedVendorRule(cleanAussteller,
-                hauptkategorie, unterkategorie, kontoNr, wohneinheit, (previous?.count ?: 0) + 1))
-            learnedRulesPrefs.edit().putString(normalizedKey, serialized).apply()
-
-            loadLearnedRules()
+            try { aktion() } catch (e: IllegalStateException) { _driveSyncStatus.value = e.message }
+            _learnedRules.value = gehirn.alle()
         }
     }
 
-    fun deleteLearnedRule(aussteller: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val normalizedKey = "rule_" + aussteller.trim().lowercase().replace(Regex("[^a-z0-9]"), "_")
-            learnedRulesPrefs.edit().remove(normalizedKey).apply()
-            loadLearnedRules()
-        }
+    fun learnVendorRule(aussteller: String, hauptkategorie: String, unterkategorie: String, kontoNr: String, wohneinheit: String = "", zaehlen: Boolean = true) =
+        gehirnAendern { com.example.app.gehirn.GehirnLernen(gehirn).ausfuehren(
+            com.example.app.gehirn.GehirnLernen.Eingabe(aussteller, hauptkategorie, unterkategorie, kontoNr, wohneinheit, zaehlen)) }
+
+    fun gehirnEntscheiden(aussteller: String, stimmt: Boolean) =
+        gehirnAendern { com.example.app.gehirn.GehirnEntscheiden(gehirn).ausfuehren(com.example.app.gehirn.GehirnEntscheiden.Eingabe(aussteller, stimmt)) }
+
+    /** [onResult] erhält eine Fehlermeldung oder null bei Erfolg. */
+    fun gehirnSpeichern(eintrag: com.example.app.gehirn.GehirnEintrag, neu: Boolean, onResult: (String?) -> Unit) = gehirnAendern {
+        val fehler = com.example.app.gehirn.GehirnSpeichern(gehirn).ausfuehren(com.example.app.gehirn.GehirnSpeichern.Eingabe(eintrag, neu))
+        _learnedRules.value = gehirn.alle()
+        kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(fehler) }
     }
 
-    fun clearAllLearnedRules() {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val editor = learnedRulesPrefs.edit()
-            learnedRulesPrefs.all.keys.forEach { k ->
-                if (k.startsWith("rule_")) editor.remove(k)
-            }
-            editor.apply()
-            loadLearnedRules()
-        }
-    }
+    fun gehirnVergessen(aussteller: Set<String>) = gehirnAendern { com.example.app.gehirn.GehirnVergessen(gehirn).ausfuehren(aussteller) }
 
     fun getUserLearnedRulesPromptContext(): String {
         val explicitRules = _learnedRules.value
         val sb = StringBuilder()
 
         if (explicitRules.isNotEmpty()) {
-            explicitRules.take(20).forEach { r ->
+            explicitRules.filterNot { it.abgelehnt }.sortedByDescending { it.eigene }.take(20).forEach { r ->
                 sb.append("- Händler \"${r.aussteller}\": Hauptkategorie \"${r.hauptkategorie}\", Unterkategorie \"${r.unterkategorie}\", Konto \"${r.kontoNr}\"")
                 if (r.wohneinheit.isNotEmpty() && r.wohneinheit != "Gesamtobjekt / Allgemein") {
                     sb.append(", Wohneinheit \"${r.wohneinheit}\"")
@@ -2695,12 +2650,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
                 com.example.data.BankRuleState.REJECTED -> {
-                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → KI & Regeln geprüft werden.")
+                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → Gehirn → Bankregeln geprüft werden.")
                     return@launch
                 }
             }
             dao.upsertRule(rule)
-            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → KI & Regeln ausdrücklich aktiviert werden.")
+            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → Gehirn → Bankregeln ausdrücklich aktiviert werden.")
         }
     }
 
@@ -4273,7 +4228,7 @@ data class AiSearchUiState(
                     if (invoice == null && lines.isEmpty()) ScanUiState.Error("Auf dem Beleg wurde kein Text erkannt. Fotografiere ihn noch einmal bei gutem Licht oder gib die Daten von Hand ein.")
                     else ScanUiState.Success(ExtractedReceipt(), suggestion = belegErkennen.ausfuehren(com.example.app.belege.BelegErkennen.Eingabe(
                         zeilen = lines, heute = java.time.LocalDate.now(),
-                        regeln = _learnedRules.value.map { com.example.app.belege.BelegRegel(it.aussteller, it.hauptkategorie, it.unterkategorie, it.kontoNr) },
+                        regeln = _learnedRules.value.map { it.alsBelegRegel() },
                         belege = repository.getAllReceiptsList(),
                         objekte = properties.value.filter { it.status != "Archiviert" }.map { property ->
                             com.example.app.belege.BelegObjekt(property.propertyId, property.name, property.adresse, property.wohnort,
@@ -4771,14 +4726,10 @@ data class AiSearchUiState(
                 normalizedReceipt
             )
 
-            // Learn rule automatically on user corrections
-            learnVendorRule(
-                receiptToSave.aussteller,
-                receiptToSave.hauptkategorie,
-                receiptToSave.unterkategorie,
-                receiptToSave.kontoNr,
-                receiptToSave.wohneinheit
-            )
+            // Nur eine geänderte Zuordnung ist eine Korrektur; Betrag oder Freigabe sagen nichts über den Aussteller.
+            learnVendorRule(receiptToSave.aussteller, receiptToSave.hauptkategorie, receiptToSave.unterkategorie, receiptToSave.kontoNr, receiptToSave.wohneinheit,
+                zaehlen = persistedReceipt == null || persistedReceipt.aussteller.trim() != receiptToSave.aussteller.trim() ||
+                    persistedReceipt.hauptkategorie != receiptToSave.hauptkategorie || persistedReceipt.unterkategorie != receiptToSave.unterkategorie)
 
             repository.insert(receiptToSave)
 

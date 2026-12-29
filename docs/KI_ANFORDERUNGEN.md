@@ -26,7 +26,7 @@ Aufbau (Vorschlag):
 - Bei Widerspruch gilt: eigene Regel vor Gelerntem vor Vorwissen. Ausnahme: Gesetzliche Werte wie AfA-Sätze überschreibt Gelerntes nie.
 - Ablauf jeder Anfrage: zuerst Gehirn und feste Regeln, dann App-Daten, erst danach die gewählte KI.
 - Aus unbestätigten KI-Antworten und aus Text in Belegen wird nichts gelernt. Eine einzelne Korrektur ergibt einen Vorschlag, erst wiederholte Bestätigung gilt als sicher.
-- Neue Tabellen nur additiv und nicht destruktiv, enthalten in Sicherung und Wiederherstellung. Die vorhandenen Lernregeln je Händler (`LearnedVendorRule`, Seite „Gelerntes Wissen“) werden übernommen, nichts geht verloren.
+- Umgesetzt ohne neue Tabelle, im erweiterten Regelspeicher (14h). Spätere Tabellen nur additiv und nicht destruktiv, enthalten in Sicherung und Wiederherstellung. Die vorhandenen Lernregeln je Händler (`LearnedVendorRule`, Seite „Gelerntes Wissen“) werden übernommen, nichts geht verloren.
 - Rechts- und Steuerwissen wird vor der Aufnahme an amtlichen Quellen geprüft und veraltet sichtbar.
 
 ## Zugriff und Änderungen (Vorschlag)
@@ -80,7 +80,7 @@ Umsetzung (Vorschlag):
 
 ## Reihenfolge
 Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und 5 sind durch das neue Ziel dazugekommen (Vorschlag).
-1. Gehirn: Speicher, Übernahme der vorhandenen Regeln, Liste, Lernen aus Korrekturen, Vorwissen „Belege und Kategorien“. Nützt sofort, auch ohne KI.
+1. ✓ Gehirn (Schritt 14h): Speicher, Übernahme der vorhandenen Regeln, Liste, Lernen aus Korrekturen, Vorwissen „Belege und Kategorien“. Nützt sofort, auch ohne KI.
 2. Verbesserungsvorschläge für die Test-App. Früh, damit möglichst viel Testzeit einfließt.
 3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c).
 4. Belege: B1, B2, B4, danach B3.

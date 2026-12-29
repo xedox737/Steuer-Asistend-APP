@@ -211,6 +211,25 @@ class BelegErkennenTest {
         with(lies("BAUMARKT PROBE\nKabel 4,99", gelernt)) { assertEquals("Elektrik & Beleuchtung", unterkategorie); assertFalse(BelegAngabe.KATEGORIE in pruefen) }
     }
 
+    @Test fun brainIsAskedFirstAndOwnRulesWin() {
+        val betrieb = "Betriebs- / Nebenkosten"
+        val gelernt = BelegRegel("Dachbau Muster", betrieb, "Hausverwaltungskosten", "4970")
+        assertFalse(BelegAngabe.KATEGORIE in lies(handwerker, listOf(gelernt)).pruefen)
+        with(lies(handwerker, listOf(gelernt.copy(sicher = false)))) { assertEquals("Hausverwaltungskosten", unterkategorie); assertTrue(BelegAngabe.KATEGORIE in pruefen) }
+        // Abgelehnt: weder die Regel noch frühere Belege zählen, nur noch der Belegtext.
+        val frueher = listOf(beleg(1, "Dachbau Muster", betrieb, "Hausverwaltungskosten"))
+        with(lies(handwerker, listOf(gelernt.copy(gesperrt = true)), frueher)) { assertEquals("Dach & Fassade", unterkategorie); assertTrue(BelegAngabe.KATEGORIE in pruefen) }
+        with(lies(handwerker, belege = frueher)) { assertEquals("Hausverwaltungskosten", unterkategorie); assertTrue(BelegAngabe.KATEGORIE in pruefen) }
+        // Die feste Regel gilt ohne Rückfrage, auch im Baumarkt und bei anderer Schreibweise des Namens.
+        val regel = BelegRegel("Baumarkt Probe GmbH", betrieb, "Gartenpflege", "4970", eigene = true, propertyId = "b")
+        with(lies("BAUMARKT PROBE\nKabel 4,99", listOf(BelegRegel("Baumarkt Probe", betrieb, "Grundsteuer", ""), regel))) {
+            assertEquals(listOf("Gartenpflege", "b"), listOf(unterkategorie, propertyId)); assertFalse(BelegAngabe.KATEGORIE in pruefen); assertFalse(BelegAngabe.OBJEKT in pruefen)
+        }
+        // Die Anschrift auf dem Beleg geht der Immobilie der Regel vor; eine unbekannte Immobilie wird nicht geraten.
+        assertEquals("a", lies("BAUMARKT PROBE\nMusterstr. 12\nKabel 4,99", listOf(regel)).propertyId)
+        assertEquals("", lies("BAUMARKT PROBE\nKabel 4,99", listOf(regel.copy(propertyId = "weg"))).propertyId)
+    }
+
     @Test fun paymentMethodFollowsTheReceipt() {
         assertEquals("Überweisung", lies("Probe GmbH\nRechnung Nr. 17\nZahlbar bis 02.12.2026\nBankverbindung: Probebank").zahlungsart)
         assertEquals("Bar", lies("Probe GmbH\nRechnung Nr. 17\nIBAN $iban\nBetrag bar erhalten").zahlungsart)
