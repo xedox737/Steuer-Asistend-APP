@@ -55,6 +55,8 @@ import com.example.app.gehirn.Wissen
 import com.example.data.BankLearningRule
 import com.example.data.BankRuleSource
 import com.example.data.BankRuleState
+import com.example.data.Receipt
+import com.example.data.RenovationReviewCalculator
 import com.example.util.DateFormatUtils
 
 private const val NEW_RULE = "\u0000neu"
@@ -74,6 +76,20 @@ internal object GehirnModul {
     fun kurzstand(entries: List<GehirnEintrag>): String {
         val open = entries.count { it.stand == GehirnStand.PRUEFEN }
         return if (entries.isEmpty()) menue.untertitel else "${entries.size} ${if (entries.size == 1) "Eintrag" else "Einträge"}" + if (open > 0) " · $open zum Prüfen" else ""
+    }
+
+    /** Was das Vorwissen zur Kategorie des Belegs sagt; ohne passenden Eintrag bleibt der Platz leer. */
+    @Composable
+    fun Belegwissen(viewModel: ReceiptViewModel, receipt: Receipt) {
+        val summaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
+        val hint = Vorwissen.zumBeleg(receipt.hauptkategorie, receipt.unterkategorie,
+            summaries[receipt.propertyId]?.basis?.let { RenovationReviewCalculator.inPeriod(receipt, it) }) ?: return
+        Ui2Card(Modifier.testTag("receipt_knowledge")) {
+            Ui2ListRow("Gut zu wissen", subtitle = "Aus dem Vorwissen im ${menue.titel}", icon = menue.icon, tone = menue.tone)
+            Text(hint.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text("${hint.quelle} · Stand ${DateFormatUtils.safeFormat(Vorwissen.STAND)} · Kein Ersatz für eine Steuer- oder Rechtsberatung",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 
     @Composable

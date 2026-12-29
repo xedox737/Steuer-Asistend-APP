@@ -144,7 +144,7 @@ private fun ReceiptDetails(viewModel: ReceiptViewModel, receiptId: Int, onBack: 
     if (reviewing && !editing) ReceiptReviewPage(
         current, propertyName, BelegPruefung.hinweise(current, propertyName != null, LocalDate.now()), bitmap,
         loading || status?.state == DocumentState.DOWNLOADING, status?.message ?: "Keine Vorschau verfügbar", savingReview, reviewError,
-        ReceiptReviewActions(closeReview, { fullScreen = true }, { reviewError = null; editing = true },
+        knowledge = { GehirnModul.Belegwissen(viewModel, current) }, actions = ReceiptReviewActions(closeReview, { fullScreen = true }, { reviewError = null; editing = true },
             { reviewing = false; leaveAfterReview = false }) {
             savingReview = true
             reviewError = null
@@ -210,6 +210,7 @@ private fun ReceiptDetails(viewModel: ReceiptViewModel, receiptId: Int, onBack: 
         bankWarnings = exclusions.map { it.message },
         notice = { ReceiptDuplicateIdHint(current, viewModel) },
         documentCheck = { ReceiptPreviewSection(current, viewModel) },
+        knowledge = { GehirnModul.Belegwissen(viewModel, current) },
         additionalData = { ReceiptMoreData(current, datevStand, datevRows) }
     ) }
         // Verbinden und Lösen melden hier Erfolg oder Ablehnung.

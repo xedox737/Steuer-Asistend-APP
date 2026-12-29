@@ -72,4 +72,16 @@ class GehirnTest {
         }
         assertEquals((BelegKategorien.stichworte + BelegKategorien.gewerke).map { it.second }.toSet(), Vorwissen.belege.map { it.hauptkategorie to it.unterkategorie }.toSet())
     }
+
+    @Test fun knowledgeForAReceiptFollowsItsCategoryAndThePurchaseDate() {
+        val betrieb = "Betriebs- / Nebenkosten"; val renovierung = "Renovierungs- / Reparaturkosten & Investitionen"
+        with(Vorwissen.zumBeleg(betrieb, "Grundsteuer", true)!!) {
+            assertEquals("Kann auf Mieter umgelegt werden, wenn es im Mietvertrag vereinbart ist.", text); assertEquals("§ 2 Nr. 1 BetrKV", quelle)
+        }
+        fun sanitaer(nachKauf: Boolean?) = Vorwissen.zumBeleg(renovierung, "Sanitär", nachKauf)!!.text
+        assertTrue(sanitaer(true).endsWith("kann für die 15-%-Grenze zählen.")); assertTrue(sanitaer(false).contains("nicht in den drei Jahren"))
+        assertEquals(Vorwissen.belege.single { it.id == "sanitaer" }.hinweis, sanitaer(null))
+        assertNull("Ohne belegten Hinweis bleibt der Platz leer", Vorwissen.zumBeleg(betrieb, "Winterdienst", null))
+        assertNull(Vorwissen.zumBeleg("Mieteinnahmen", "Grundsteuer", null)); assertNull(Vorwissen.zumBeleg(betrieb, "", null))
+    }
 }

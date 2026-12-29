@@ -5,12 +5,15 @@ package com.example.app.gehirn
  * [hinweis] steht nur dort, wo [quelle] ihn trägt; sonst sind beide leer.
  */
 data class Wissen(val id: String, val titel: String, val beispiele: List<String>, val hauptkategorie: String, val unterkategorie: String,
-    val hinweis: String = "", val quelle: String = "")
+    val hinweis: String = "", val quelle: String = "",
+    /** Zählt innerhalb von drei Jahren nach dem Kauf möglicherweise für die 15-%-Grenze. */
+    val sanierung: Boolean = false)
 
 object Vorwissen {
     /** Tag, an dem die Quellen zuletzt im amtlichen Gesetzestext nachgelesen wurden. */
     const val STAND = "2026-12-29"
 
+    private const val INSTANDHALTUNG = "Instandhaltung zählt nicht zu den Betriebskosten für Mieter."
     private const val BETRIEB = "Betriebs- / Nebenkosten"
     private const val KAUF = "Anschaffungskosten"
     private const val FINANZ = "Finanzierung, Kredite & Versicherungen"
@@ -23,8 +26,8 @@ object Vorwissen {
     private fun kauf(id: String, unter: String, vararg beispiele: String) = Wissen(id, unter, beispiele.toList(), KAUF, unter,
         "Zählt beim Kauf zu den Anschaffungskosten und wirkt sich über die Abschreibung aus.", "§ 255 Abs. 1 HGB, § 9 Abs. 1 Nr. 7 EStG")
     private fun gebaeude(id: String, unter: String, vararg beispiele: String) = Wissen(id, unter, beispiele.toList(), RENOVIERUNG, unter,
-        "Instandhaltung zählt nicht zu den Betriebskosten für Mieter. In den ersten drei Jahren nach dem Kauf zählt sie für die 15-%-Grenze.",
-        "§ 1 Abs. 2 Nr. 2 BetrKV, § 6 Abs. 1 Nr. 1a EStG")
+        "$INSTANDHALTUNG In den ersten drei Jahren nach dem Kauf zählt sie für die 15-%-Grenze.",
+        "§ 1 Abs. 2 Nr. 2 BetrKV, § 6 Abs. 1 Nr. 1a EStG", sanierung = true)
     private fun sonst(id: String, haupt: String, unter: String, vararg beispiele: String) = Wissen(id, unter, beispiele.toList(), haupt, unter)
 
     val belege: List<Wissen> = listOf(
@@ -70,4 +73,18 @@ object Vorwissen {
         sonst("sperrmuell", AUSGABEN, "Sperrmüllentsorgung", "Sperrmüll"),
         sonst("tanken", AUSGABEN, "Fahrtkosten", "Zapfsäule", "Super E10")
     )
+    /**
+     * Was das Vorwissen zu einem Beleg dieser Kategorie sagt, oder null. [nachKauf]: Liegt der Beleg in den drei Jahren
+     * nach dem Kauf der Immobilie? null, wenn das nicht feststeht; dann bleibt es beim allgemeinen Satz.
+     */
+    fun zumBeleg(hauptkategorie: String, unterkategorie: String, nachKauf: Boolean?): Beleghinweis? {
+        val wissen = belege.firstOrNull { it.hinweis.isNotBlank() && it.hauptkategorie == hauptkategorie && it.unterkategorie == unterkategorie } ?: return null
+        return Beleghinweis(when {
+            !wissen.sanierung || nachKauf == null -> wissen.hinweis
+            nachKauf -> "$INSTANDHALTUNG Dieser Beleg liegt in den ersten drei Jahren nach dem Kauf und kann für die 15-%-Grenze zählen."
+            else -> "$INSTANDHALTUNG Dieser Beleg liegt nicht in den drei Jahren nach dem Kauf, für die die 15-%-Grenze gilt."
+        }, wissen.quelle)
+    }
 }
+
+data class Beleghinweis(val text: String, val quelle: String)

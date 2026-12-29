@@ -269,6 +269,8 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             // Ordinary local navigation and ViewModel-owned saves keep their lifecycle.
             androidx.compose.runtime.key(primaryNavigationReset.generation) {
             val screenState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            // Jeder Beleg beginnt frisch: Sonst öffnet ein bestätigter Beleg die Prüfseite des zuvor geöffneten.
+            LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.RECEIPT_DETAIL) screenState.removeState(AppScreen.RECEIPT_DETAIL.name) }
             screenState.SaveableStateProvider(currentScreen.name) {
             when (currentScreen) {
                 AppScreen.DASHBOARD -> DashboardScreen(viewModel)

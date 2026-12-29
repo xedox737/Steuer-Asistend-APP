@@ -102,6 +102,25 @@ class ReceiptsComposeTest {
         back(); assertEquals(AppScreen.DASHBOARD, vm.currentScreen.value)
     }
 
+    @Test fun knowledgeAppearsOnReviewAndDetailsAndKnowsThePurchaseDate() {
+        seed()
+        ui.onNodeWithTag("receipt_item_801").performClick(); waitFor("receipt_review")
+        ui.onNodeWithTag("receipt_knowledge").performScrollTo(); ui.onNodeWithText("Reparaturen und Verwaltung gehören nicht dazu.", substring = true).assertExists(); capture("handy-pruefen-wissen")
+        back()
+        runBlocking { db.receiptDao().insertReceipt(stored(802).copy(hauptkategorie = "Renovierungs- / Reparaturkosten & Investitionen", unterkategorie = "Sanitär")) }
+        ui.waitUntilAndroidState(15_000) { vm.receipts.value.any { it.id == 802 && it.unterkategorie == "Sanitär" } }
+        // Ein bestätigter Beleg öffnet die Details, auch wenn zuvor die Prüfseite eines anderen offen war.
+        ui.onNodeWithTag("receipt_item_802").performClick(); waitFor("receipt_detail_screen"); waitFor("receipt_knowledge")
+        ui.onNodeWithText("In den ersten drei Jahren nach dem Kauf zählt sie für die 15-%-Grenze.", substring = true).assertExists()
+        ui.runOnIdle { vm.updatePropertyMetadata(vm.properties.value.single { it.propertyId == "haus-a" }.copy(notariellesKaufdatum = "2025-03-01")) }
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Dieser Beleg liegt in den ersten drei Jahren", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithTag("receipt_knowledge").performScrollTo(); capture("handy-details-wissen")
+        // Ohne belegten Hinweis zur Kategorie verschwindet die Karte.
+        runBlocking { db.receiptDao().insertReceipt(stored(802).copy(hauptkategorie = "Betriebs- / Nebenkosten", unterkategorie = "Winterdienst")) }
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("receipt_knowledge").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithTag("receipt_detail_screen").assertExists()
+    }
+
     @Test fun reviewLeadsToEditorAndDetailsAndBackStepByStep() {
         seed()
         ui.onNodeWithTag("receipt_item_801").performClick(); waitFor("receipt_review")

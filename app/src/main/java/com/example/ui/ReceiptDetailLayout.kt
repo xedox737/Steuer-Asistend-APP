@@ -82,6 +82,7 @@ internal fun ReceiptDetailLayout(
     bankWarnings: List<String> = emptyList(),
     notice: @Composable () -> Unit = {},
     documentCheck: @Composable () -> Unit = {},
+    knowledge: @Composable () -> Unit = {},
     additionalData: @Composable () -> Unit
 ) {
     var additionalExpanded by remember(receipt.id) { mutableStateOf(false) }
@@ -125,6 +126,7 @@ internal fun ReceiptDetailLayout(
             }
             val facts: @Composable ColumnScope.() -> Unit = {
                 ReceiptFacts(receipt, propertyName, OffenerSchritt.KATEGORIE in openSteps, edit)
+                knowledge()
                 ReceiptBankCard(receipt.id, entries, bankWarnings, OffenerSchritt.BANKBUCHUNG !in openSteps, bankPicker, onUnlink)
                 receipt.getPositionenList().let { if (it.isNotEmpty()) ReceiptItemsCard(it) }
                 Ui2Card {
