@@ -63,4 +63,9 @@ class KiAnbieterTest {
         val context = RuntimeEnvironment.getApplication()
         ReceiptAnalysisProvider.entries.forEach { assertEquals(it, KiAnbieter.reading(context, AiProviderState(provider = it)).kind) }
     }
+
+    @Test fun openAiGetsOnlyTheShownText() {
+        val body = OpenAiClient.textBody("", "Genau dieser Text")
+        assertEquals("Genau dieser Text", body.getString("input")); assertFalse("Nicht bei OpenAI speichern", body.getBoolean("store")); assertEquals(setOf("model", "input", "store"), body.keys().asSequence().toSet())
+    }
 }

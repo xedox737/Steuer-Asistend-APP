@@ -52,7 +52,7 @@ data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String =
 
 /** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
 data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "",
-    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Eine KI hat geholfen, die Frage zu verstehen. */ val mitKi: Boolean = false)
+    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Name der KI, die geholfen hat, die Frage zu verstehen. */ val mitKi: String = "")
 
 /** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn eine KI beim Verstehen hilft. */
 class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
@@ -71,11 +71,13 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? =
         if (bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()) FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch()) else null
 
+    suspend fun vorschau(eingabe: Eingabe, verdeckt: Set<String> = emptySet()): Vorschau? = FrageDeuten.vorschau(eingabe.text, daten.heute, daten.woerterbuch(), verdeckt)
+
     /** Beantwortet die Frage so, wie die KI sie verstanden hat. Null, wenn ihre Antwort nicht weiterhilft. */
-    suspend fun mitDeutung(eingabe: Eingabe, kiAntwort: String): Antwort? {
+    suspend fun mitDeutung(eingabe: Eingabe, kiAntwort: String, name: String): Antwort? {
         val deutung = FrageDeuten.uebernehmen(kiAntwort, eingabe.text, daten.heute, daten.woerterbuch()) ?: return null
         val antwort = beantworten(deutung.frage.inAuswahl(eingabe))
-        return antwort.copy(mitKi = true, hinweise = antwort.hinweise + if (deutung.gedeutet.isEmpty()) emptyList() else
+        return antwort.copy(mitKi = name, hinweise = antwort.hinweise + if (deutung.gedeutet.isEmpty()) emptyList() else
             listOf(Zeile(Zeilenart.HINWEIS, "So hat die KI die Frage verstanden", deutung.gedeutet.joinToString(", "))))
     }
 

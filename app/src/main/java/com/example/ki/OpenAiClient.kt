@@ -231,12 +231,15 @@ object OpenAiClient {
         catch (e: IOException) { throw OpenAiAnalysisException("OpenAI ist momentan nicht erreichbar.", "NETWORK_ERROR") }
     }
 
+    /** Genau dieser Text, ohne Zusätze. OpenAI soll Anfrage und Antwort nicht in seinem Antwortspeicher ablegen. */
+    internal fun textBody(model: String, task: String): JSONObject =
+        JSONObject().put("model", model.trim().ifBlank { AiProviderState.DEFAULT_OPENAI_MODEL }).put("input", task).put("store", false)
+
     /** Kurze Antwort als Text, ohne Bilder und ohne Daten aus dem Bestand. */
     suspend fun answerText(apiKey: CharArray, model: String, task: String): String = withContext(Dispatchers.IO) {
         val key = apiKey.concatToString().trim()
         if (!AiProviderSettings.isPlausibleOpenAiKey(key)) throw OpenAiAnalysisException("Der gespeicherte OpenAI-API-Schlüssel ist ungültig.", "KEY_INVALID")
-        val body = JSONObject().put("model", model.trim().ifBlank { AiProviderState.DEFAULT_OPENAI_MODEL }).put("input", task)
-        val request = Request.Builder().url(ENDPOINT).header("Authorization", "Bearer $key").post(body.toString().toRequestBody(jsonMediaType)).build()
+        val request = Request.Builder().url(ENDPOINT).header("Authorization", "Bearer $key").post(textBody(model, task).toString().toRequestBody(jsonMediaType)).build()
         try {
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw mapHttpError(response.code)

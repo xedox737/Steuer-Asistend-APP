@@ -32,10 +32,21 @@ internal object KiAnschluss {
     val vorhanden get() = modul != null
     fun lesen(context: Context, state: AiProviderState = AiProviderSettings.loadState(context)): AiProvider = modul?.lesen(context, state) ?: DisabledProvider(state.provider)
     suspend fun formulieren(context: Context, auftrag: String): String? = modul?.formulieren(context, AiProviderSettings.loadState(context), auftrag)
-    /** Hilft beim Verstehen einer Frage an den Assistenten. Bisher nur mit der lokalen KI: Fragen können Namen enthalten und verlassen das Gerät nicht. */
+    /** Hilft beim Verstehen einer Frage an den Assistenten. Ohne Nachfrage nur mit der lokalen KI: Fragen können Namen enthalten. */
     fun hilftBeiFragen(state: AiProviderState) = modul != null && state.aiEnabled && state.provider == ReceiptAnalysisProvider.LOKAL && state.localReady
     suspend fun frageDeuten(context: Context, auftrag: String): String? = AiProviderSettings.loadState(context).let { state ->
         if (hilftBeiFragen(state)) modul?.formulieren(context, state, auftrag) else null
+    }
+    /** Die Cloud-KI, die bei Fragen helfen könnte. Sie bekommt nur, was der Nutzer in der Vorschau gesehen und selbst abgeschickt hat. */
+    fun cloudFuerFragen(state: AiProviderState): ReceiptAnalysisProvider? = state.provider.takeIf { modul != null && state.ready && it != ReceiptAnalysisProvider.LOKAL }
+    /** Sendet [auftrag] unverändert, aber nur an die KI, die in der Vorschau stand. */
+    suspend fun frageSenden(context: Context, anbieter: ReceiptAnalysisProvider, auftrag: String): String? = AiProviderSettings.loadState(context).let { state ->
+        if (cloudFuerFragen(state) == anbieter) modul?.formulieren(context, state, auftrag) else null
+    }
+    fun fuerFragen(context: Context, state: () -> AiProviderState) = object : AssistentKi {
+        override fun helfer() = state().let { if (hilftBeiFragen(it)) ReceiptAnalysisProvider.LOKAL else cloudFuerFragen(it) }
+        override suspend fun fragen(anbieter: ReceiptAnalysisProvider, auftrag: String) =
+            if (anbieter == ReceiptAnalysisProvider.LOKAL) frageDeuten(context, auftrag) else frageSenden(context, anbieter, auftrag)
     }
     fun auswerten(context: Context): AiEvaluation = modul?.auswerten(context) ?: NoEvaluation
 }

@@ -19,11 +19,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.ensureActive
 
-enum class ReceiptAnalysisProvider {
-    GEMINI,
-    OPENAI,
+enum class ReceiptAnalysisProvider(val titel: String) {
+    GEMINI("Gemini"),
+    OPENAI("OpenAI"),
     /** Rechnet auf dem Gerät, siehe [LokaleKiAnschluss]. */
-    LOKAL
+    LOKAL("Lokale KI")
 }
 
 data class AiProviderState(

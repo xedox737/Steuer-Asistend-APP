@@ -87,7 +87,7 @@ Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und
 4. Belege: B1, B2, B4, danach B3.
 5. Werkzeuge für den Assistenten: lesen, dann vorschlagen.
 6. K1: Bankbuchungen.
-7. F1, F2: Fragen und Fehlendes (Schritt 15). Eingebaut ohne KI (15a) und mit lokaler KI (15b); Cloud folgt mit 15c.
+7. F1, F2: Fragen und Fehlendes (Schritt 15). Eingebaut ohne KI (15a) mit lokaler KI (15b) und mit Gemini oder OpenAI nach Vorschau (15c).
 8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung.
 9. F3, T1: Steuerhinweise und Texte, dazu Vorwissen Steuern.
 10. S1: Sprache.

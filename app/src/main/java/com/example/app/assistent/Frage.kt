@@ -23,8 +23,10 @@ data class Frage(val thema: Thema, val zeitraum: Zeitraum? = null, val immobilie
 
 /** Namen aus dem Bestand, an denen eine Frage erkannt wird. */
 data class Woerterbuch(val immobilien: List<Immobilie>, val einheiten: List<Einheit>, /** Hauptkategorie → Unterkategorien. */ val kategorien: Map<String, List<String>>,
-    /** Weitere Kategorien aus Buchungen. */ val weitereKategorien: Set<String>, val haendler: Set<String>, /** Wer nur Geld überweist, meist Mieter. */ val zahler: Set<String> = emptySet()) {
-    data class Immobilie(val id: String, val name: String, val adresse: String = "")
+    /** Weitere Kategorien aus Buchungen. */ val weitereKategorien: Set<String>, val haendler: Set<String>, /** Wer nur Geld überweist, meist Mieter. */ val zahler: Set<String> = emptySet(),
+    /** Weitere Firmen und Personen aus dem Bestand. Sie helfen nicht beim Verstehen, dürfen aber nicht an eine Cloud-KI gehen. */
+    val namen: Set<String> = emptySet(), val personen: Set<String> = emptySet()) {
+    data class Immobilie(val id: String, val name: String, val adresse: String = "", val ort: String = "")
     data class Einheit(val propertyId: String, val unitId: String, val name: String, val mieter: String = "")
 }
 
@@ -106,6 +108,9 @@ object FrageVerstehen {
         return Frage(thema, zeitraum, immobilien, einheiten, kategorien, haendler, offen,
             proMonat = imMonat && thema != Thema.KREDITRATEN && zeitraum?.let { it.von != it.bis } == true)
     }
+
+    internal fun istFuellwort(wort: String) = wort in fuellwoerter
+    internal fun istKategorie(wort: String, buch: Woerterbuch) = kategorien(wort, buch).isNotEmpty()
 
     private fun woerter(text: String) = text.split(' ').filter { it.length > 1 && it !in fuellwoerter }.distinct()
 

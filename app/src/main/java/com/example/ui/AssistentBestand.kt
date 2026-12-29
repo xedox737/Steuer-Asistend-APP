@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.content.Context
+import com.example.api.AiAnalysisException
+import com.example.api.ReceiptAnalysisProvider
 import com.example.app.assistent.*
 import com.example.app.gehirn.Notiz
 import com.example.app.gehirn.Wiederkehrend
@@ -38,10 +40,13 @@ internal suspend fun assistentBestand(
     val zahlungen = DashboardPresentation.payments(belege, mieten, links, buchungen, raten)
     val regelmaessig = wiederkehrend(belege, buchungen, links, mieten, raten)
     val haendler = (zahlungen.filter { it.art == Zahlungsart.AUSGABE }.map { it.name } + belege.filterNot(LedgerPresentation::isIncome).map { it.aussteller }).filterTo(mutableSetOf()) { it.isNotBlank() }
-    val buch = Woerterbuch(immobilien.map { Woerterbuch.Immobilie(it.propertyId, it.name.ifBlank { it.adresse }, it.adresse) },
+    val buch = Woerterbuch(immobilien.map { Woerterbuch.Immobilie(it.propertyId, it.name.ifBlank { it.adresse }, it.adresse, it.wohnort) },
         einheiten.flatMap { (haus, liste) -> liste.map { Woerterbuch.Einheit(haus.propertyId, PropertyUnitScopedData.stableUnitId(haus.propertyId, it), it.name, it.mieter) } },
         ReceiptCategories.subCategoriesMap, zahlungen.mapTo(mutableSetOf()) { it.kategorie }.filterTo(mutableSetOf()) { it.isNotBlank() }, haendler,
-        (zahlungen.filter { it.art == Zahlungsart.EINNAHME }.map { it.name }).filterTo(mutableSetOf()) { it.isNotBlank() && it !in haendler })
+        (zahlungen.filter { it.art == Zahlungsart.EINNAHME }.map { it.name }).filterTo(mutableSetOf()) { it.isNotBlank() && it !in haendler },
+        (buchungen.map { it.counterparty } + gelerntes.map { it.aussteller } + immobilien.flatMap { listOf(it.hausmeister, it.verwaltung) }).filterTo(mutableSetOf()) { it.isNotBlank() },
+        // Auch frühere Mieter dürfen nicht an eine Cloud-KI gehen.
+        (belege.map { it.mieter } + einheiten.flatMap { (haus, liste) -> liste.flatMap { TenantHistoryStore.load(context, haus.propertyId, PropertyUnitScopedData.stableUnitId(haus.propertyId, it), it.name).map { zeit -> zeit.tenantName } } }).filterTo(mutableSetOf()) { it.isNotBlank() })
 
     object : AssistentDaten {
         override val heute: LocalDate = LocalDate.now()
@@ -67,55 +72,106 @@ internal suspend fun assistentBestand(
 
 /** [antwort] ist null, solange gesucht wird. [zuletzt] steht nur im Arbeitsspeicher und wird nirgends gespeichert. */
 internal data class AssistentStand(val offen: Boolean = false, val propertyId: String = "", val frage: String? = null, val antwort: Antwort? = null, val zuletzt: List<String> = emptyList(),
-    /** Die Antwort ohne KI, solange die KI noch überlegt. */ val vorlaeufig: Antwort? = null)
+    /** Die Antwort ohne KI, solange die KI noch überlegt. */ val vorlaeufig: Antwort? = null, /** Welche KI gerade überlegt. */ val wartetAuf: ReceiptAnalysisProvider? = null,
+    /** Diese Cloud-KI könnte helfen, wenn der Nutzer es will. */ val angebot: ReceiptAnalysisProvider? = null,
+    /** Was an [angebot] gesendet würde. Gesendet wird erst mit [AssistentGespraech.senden]. */ val vorschau: Vorschau? = null)
+
+/** Verbindung zur KI. Ohne eine bleibt es bei den festen Regeln. */
+internal interface AssistentKi {
+    /** Die KI, die bei Fragen helfen darf: die lokale sofort, eine Cloud-KI erst nach der Vorschau. */
+    fun helfer(): ReceiptAnalysisProvider?
+    suspend fun fragen(anbieter: ReceiptAnalysisProvider, auftrag: String): String?
+}
 
 /** Das laufende Gespräch. Es übersteht Drehen und Seitenwechsel, aber nicht das Beenden der App. */
-internal class AssistentGespraech(private val scope: CoroutineScope, private val bestand: suspend () -> AssistentDaten,
-    /** Fragt die KI oder liefert null, wenn keine helfen darf. */ private val ki: suspend (auftrag: String) -> String? = { null }, private val kiHilft: () -> Boolean = { false }) {
+internal class AssistentGespraech(private val scope: CoroutineScope, private val ki: AssistentKi? = null, private val bestand: suspend () -> AssistentDaten) {
     private val _stand = MutableStateFlow(AssistentStand())
     val stand = _stand.asStateFlow()
     private var suche: Job? = null
     /** Dieselbe Frage für eine andere Immobilie braucht die KI nicht noch einmal. */
-    private var gemerkt: Pair<String, String>? = null
+    private data class Gemerkt(val frage: String, val anbieter: ReceiptAnalysisProvider, val antwort: String)
+    @Volatile private var gemerkt: Gemerkt? = null
+    private var fuerVorschau: AssistentFragen? = null
+    private class Ergebnis(val antwort: Antwort, val angebot: ReceiptAnalysisProvider? = null)
 
-    fun oeffnen(offen: Boolean) = _stand.update { it.copy(offen = offen) }
-    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null, vorlaeufig = null) } }
+    /** Beim Schließen verfällt eine offene Vorschau; gesendet ist dann nichts. */
+    fun oeffnen(offen: Boolean) = _stand.update { it.copy(offen = offen, vorschau = null) }
+    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null, vorlaeufig = null, wartetAuf = null, angebot = null, vorschau = null) } }
     /** Eine schon beantwortete Frage gilt sofort für die neue Auswahl. */
     fun immobilie(id: String) { _stand.update { it.copy(propertyId = id) }; _stand.value.frage?.let(::fragen) }
 
     fun fragen(text: String) {
         val frage = text.trim().ifEmpty { return }
+        _stand.update { it.copy(frage = frage, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
+        starten(null) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId)) }
+    }
+
+    private fun starten(vorlaeufig: Antwort?, wartetAuf: ReceiptAnalysisProvider? = null, arbeit: suspend () -> Ergebnis) {
         suche?.cancel()
-        _stand.update { it.copy(frage = frage, antwort = null, vorlaeufig = null, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
+        _stand.update { it.copy(antwort = null, vorlaeufig = vorlaeufig, wartetAuf = wartetAuf, angebot = null, vorschau = null) }
         suche = scope.launch {
-            val antwort = try {
-                withContext(Dispatchers.Default) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId)) }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            val ergebnis = try { withContext(Dispatchers.Default) { arbeit() } } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 com.example.util.DiagnosticLog.e("Assistent", "Frage konnte nicht beantwortet werden")
-                Antwort("", "Das hat nicht geklappt. Bitte versuche es noch einmal.")
+                Ergebnis(Antwort("", "Das hat nicht geklappt. Bitte versuche es noch einmal."))
             }
-            _stand.update { it.copy(antwort = antwort, vorlaeufig = null) }
+            _stand.update { it.copy(antwort = ergebnis.antwort, vorlaeufig = null, wartetAuf = null, angebot = ergebnis.angebot) }
         }
     }
 
     /** Nicht länger auf die KI warten. */
-    fun ohneKi() { val antwort = _stand.value.vorlaeufig ?: return; suche?.cancel(); _stand.update { it.copy(antwort = antwort, vorlaeufig = null) } }
+    fun ohneKi() { val antwort = _stand.value.vorlaeufig ?: return; suche?.cancel(); _stand.update { it.copy(antwort = antwort, vorlaeufig = null, wartetAuf = null) } }
 
-    /** Zuerst die festen Regeln; die KI nur, wenn sie nichts finden. Hilft auch sie nicht, bleibt die erste Antwort. */
-    private suspend fun beantworten(eingabe: AssistentFragen.Eingabe): Antwort {
+    /** Zuerst die festen Regeln; eine KI nur, wenn sie nichts finden. Hilft auch sie nicht, bleibt die erste Antwort. */
+    private suspend fun beantworten(eingabe: AssistentFragen.Eingabe): Ergebnis {
         val fragen = AssistentFragen(bestand())
         val ohneKi = fragen.ausfuehren(eingabe)
-        val auftrag = (if (kiHilft()) fragen.auftrag(eingabe, ohneKi) else null) ?: return ohneKi
+        val anbieter = ki?.helfer() ?: return Ergebnis(ohneKi)
+        val auftrag = fragen.auftrag(eingabe, ohneKi) ?: return Ergebnis(ohneKi)
+        gemerkt?.takeIf { it.frage == eingabe.text && it.anbieter == anbieter }?.let { return Ergebnis(fragen.mitDeutung(eingabe, it.antwort, anbieter.titel) ?: ohneKi) }
+        if (anbieter != ReceiptAnalysisProvider.LOKAL) return Ergebnis(ohneKi, anbieter)
+        _stand.update { if (it.frage == eingabe.text) it.copy(vorlaeufig = ohneKi, wartetAuf = anbieter) else it }
+        return mitKi(fragen, eingabe, ohneKi, anbieter, auftrag)
+    }
+
+    private suspend fun mitKi(fragen: AssistentFragen, eingabe: AssistentFragen.Eingabe, ohneKi: Antwort, anbieter: ReceiptAnalysisProvider, auftrag: String): Ergebnis {
+        fun hinweis(titel: String, text: String) = Ergebnis(ohneKi.copy(hinweise = ohneKi.hinweise.filterNot { it.titel == OHNE_KI } + Zeile(Zeilenart.HINWEIS, titel, text)),
+            // Nach einem Fehler lässt sich eine Cloud-KI noch einmal fragen.
+            anbieter.takeIf { titel == OHNE_KI && it != ReceiptAnalysisProvider.LOKAL })
         return try {
-            val deutung = gemerkt?.takeIf { it.first == auftrag }?.second ?: run {
-                _stand.update { if (it.frage == eingabe.text) it.copy(vorlaeufig = ohneKi) else it }
-                ki(auftrag)?.also { gemerkt = auftrag to it }
-            }
-            deutung?.let { fragen.mitDeutung(eingabe, it) } ?: ohneKi
+            val antwort = ki?.fragen(anbieter, auftrag) ?: return hinweis(OHNE_KI, "${anbieter.titel} hat nicht geantwortet.")
+            gemerkt = Gemerkt(eingabe.text, anbieter, antwort)
+            fragen.mitDeutung(eingabe, antwort, anbieter.titel)?.let { Ergebnis(it) } ?: hinweis("Auch ${if (anbieter == ReceiptAnalysisProvider.LOKAL) "die lokale KI" else anbieter.titel} konnte nicht helfen", "Frag anders oder nenne einen Händler oder eine Kategorie.")
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             com.example.util.DiagnosticLog.e("Assistent", "Die KI konnte die Frage nicht deuten")
-            ohneKi.copy(hinweise = ohneKi.hinweise + com.example.app.assistent.Zeile(com.example.app.assistent.Zeilenart.HINWEIS, "Ohne KI beantwortet",
-                (e as? com.example.api.AiAnalysisException)?.message ?: "Die lokale KI konnte gerade nicht helfen."))
+            hinweis(OHNE_KI, (e as? AiAnalysisException)?.message ?: if (e is java.io.IOException) "Keine Verbindung zu ${anbieter.titel}." else "${anbieter.titel} konnte gerade nicht helfen.")
         }
     }
+
+    /** Zeigt, was gesendet würde. [verdeckt] sind Wörter, die der Nutzer zusätzlich ersetzt haben möchte. */
+    fun vorschauen(verdeckt: Set<String> = emptySet()) {
+        val stand = _stand.value; val frage = stand.frage ?: return
+        if (stand.angebot == null) return
+        suche?.cancel()
+        suche = scope.launch {
+            val vorschau = try {
+                withContext(Dispatchers.Default) {
+                    val fragen = fuerVorschau.takeIf { stand.vorschau != null } ?: AssistentFragen(bestand()).also { fuerVorschau = it }
+                    fragen.vorschau(AssistentFragen.Eingabe(frage, stand.propertyId), verdeckt)
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { com.example.util.DiagnosticLog.e("Assistent", "Vorschau konnte nicht erstellt werden"); null }
+            _stand.update { if (it.frage == frage && it.offen) it.copy(vorschau = vorschau) else it }
+        }
+    }
+    fun nichtSenden() { suche?.cancel(); _stand.update { it.copy(vorschau = null) } }
+
+    /** Schickt genau den Text der Vorschau ab. */
+    fun senden() {
+        val stand = _stand.value; val frage = stand.frage ?: return
+        val anbieter = stand.angebot ?: return; val vorschau = stand.vorschau ?: return; val ohneKi = stand.antwort ?: return
+        starten(ohneKi, anbieter) {
+            mitKi(AssistentFragen(bestand()), AssistentFragen.Eingabe(frage, stand.propertyId), ohneKi, anbieter, vorschau.auftrag)
+        }
+    }
+
+    private companion object { const val OHNE_KI = "Ohne KI beantwortet" }
 }

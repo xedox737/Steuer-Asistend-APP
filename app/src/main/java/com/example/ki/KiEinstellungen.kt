@@ -45,12 +45,6 @@ internal fun kiKurzstand(state: AiProviderState) = when {
     else -> "Aktiv: ${state.provider.titel}"
 }
 
-private val ReceiptAnalysisProvider.titel get() = when (this) {
-    ReceiptAnalysisProvider.OPENAI -> "OpenAI"
-    ReceiptAnalysisProvider.GEMINI -> "Gemini"
-    ReceiptAnalysisProvider.LOKAL -> "Lokale KI"
-}
-
 /** „KI-Einstellungen“ nach Vorlage: alles zur KI an einem Ort. Gezeigt wird nur, was es schon gibt. */
 @Composable
 internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
@@ -133,7 +127,7 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
             }
         }
     }, right = {
-        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet." +
+        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet. Fragen aus dem Assistenten siehst du vorher genau so, wie sie gesendet werden; bekannte Namen, Adressen und Kontonummern sind durch Platzhalter ersetzt." +
             if (state.localReady) " Die lokale KI sendet nichts, sie rechnet nur auf diesem Gerät." else "")
     })
 

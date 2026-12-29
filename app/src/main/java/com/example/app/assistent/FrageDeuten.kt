@@ -6,6 +6,9 @@ import java.time.LocalDate
 /** Eine Frage, bei der eine KI geholfen hat. [gedeutet] zeigt, was sie aus einzelnen Wörtern gemacht hat. */
 data class Deutung(val frage: Frage, val gedeutet: List<String>)
 
+/** [auftrag] geht unverändert an die Cloud-KI, [frage] ist der Teil daraus, der von dieser Frage abhängt. [woerter] lassen sich noch verdecken (true: ist verdeckt). */
+data class Vorschau(val auftrag: String, val frage: String, val ersetzt: Boolean, val woerter: Map<String, Boolean>)
+
 /**
  * Lässt eine KI die Wörter einordnen, die die festen Regeln nicht kennen, und das Thema nennen. Zeitraum, Immobilie, Suche und Summe
  * bleiben bei der App. Von der Antwort zählt nur, was es wirklich gibt: bekannte Themen und vorhandene Kategorien.
@@ -32,14 +35,29 @@ object FrageDeuten {
         return (FrageVerstehen.laufendeKosten.flatMap { buch.kategorien[it].orEmpty() } + buch.weitereKategorien).filter { it.isNotBlank() && '"' !in it && !it.startsWith("Sonstig") }.distinctBy(BelegText::norm).sorted().takeWhile { platz -= it.length + 2; platz >= 0 }
     }
 
-    /** Der Auftrag an die KI oder null, wenn sie nichts beitragen kann. Er enthält die Frage und Kategorienamen, sonst nichts aus dem Bestand. */
+    /**
+     * Der Auftrag an die KI auf dem Gerät oder null, wenn eine KI nichts beitragen kann. Er enthält die Frage und Kategorienamen, sonst nichts
+     * aus dem Bestand. Für eine Cloud-KI gilt nur [vorschau].
+     */
     fun auftrag(text: String, heute: LocalDate, buch: Woerterbuch): String? {
         val woerter = offen(text, heute, buch).ifEmpty { return null }
+        return if (text.length > LAENGSTE_FRAGE) null else auftrag(text, woerter, kategorien(buch))
+    }
+
+    /** Was an eine Cloud-KI ginge: Bekannte Namen und Nummern sind ersetzt, ebenso die in [verdeckt] genannten Wörter. Eigene Kategorienamen bleiben hier. */
+    fun vorschau(text: String, heute: LocalDate, buch: Woerterbuch, verdeckt: Set<String> = emptySet()): Vorschau? {
+        val woerter = offen(text, heute, buch).ifEmpty { return null }
         if (text.length > LAENGSTE_FRAGE) return null
-        return """
+        val von = Platzhalter.ersetzen(text, buch); val alles = Platzhalter.ersetzen(text, buch, verdeckt.mapTo(mutableSetOf(), BelegText::norm))
+        val bleiben = woerter.filter { BelegText.norm(it) !in alles.verdeckt }
+        return Vorschau(auftrag(alles.text, bleiben, kategorien(buch.copy(weitereKategorien = emptySet()))), alles.text.replace('\n', ' '), alles.verdeckt.isNotEmpty(),
+            woerter.filter { BelegText.norm(it) !in von.verdeckt }.associateWith { it !in bleiben })
+    }
+
+    private fun auftrag(text: String, woerter: List<String>, kategorien: List<String>) = """
 Du hilfst der App eines Vermieters, eine Frage zu verstehen. Beantworte die Frage nicht. Antworte nur mit JSON in einer Zeile.
 
-Kategorien: ${kategorien(buch).joinToString("; ")}
+Kategorien: ${kategorien.joinToString("; ")}
 
 "woerter": Gib für jedes unbekannte Wort genau eines an:
 - eine Kategorie, genau so geschrieben wie in der Liste, wenn das Wort dazu gehört
@@ -63,9 +81,8 @@ Unbekannte Wörter: Gärtner, Meier
 {"woerter":{"Gärtner":"Gartenpflege","Meier":"NAME"},"thema":"AUSGABEN"}
 
 Frage: ${text.replace('\n', ' ')}
-Unbekannte Wörter: ${woerter.joinToString(", ")}
+Unbekannte Wörter: ${woerter.joinToString(", ").ifEmpty { "keine" }}
 """.trim()
-    }
 
     /** Null, wenn die KI nichts Brauchbares beigetragen hat. Dann bleibt es bei der Antwort ohne sie. */
     fun uebernehmen(antwort: String, text: String, heute: LocalDate, buch: Woerterbuch): Deutung? {

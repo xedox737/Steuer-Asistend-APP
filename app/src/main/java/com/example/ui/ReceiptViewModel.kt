@@ -667,11 +667,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal val assistent by lazy {
-        AssistentGespraech(viewModelScope, ki = { KiAnschluss.frageDeuten(getApplication(), it) }, kiHilft = { KiAnschluss.hilftBeiFragen(aiProviderState.value) }, bestand = {
+        AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value }) {
             assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
                 wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
             }
-        })
+        }
     }
 
     fun wiederkehrendErinnern(schluessel: String, erinnern: Boolean) = gehirnAendern {

@@ -117,7 +117,7 @@ class AssistentTest {
     }
 
     private fun Daten.auftrag(text: String) = runBlocking { AssistentFragen(this@auftrag).let { val eingabe = AssistentFragen.Eingabe(text); it.auftrag(eingabe, it.ausfuehren(eingabe)) } }
-    private fun Daten.gedeutet(text: String, ki: String, haus: String = "") = runBlocking { AssistentFragen(this@gedeutet).mitDeutung(AssistentFragen.Eingabe(text, haus), ki) }
+    private fun Daten.gedeutet(text: String, ki: String, haus: String = "") = runBlocking { AssistentFragen(this@gedeutet).mitDeutung(AssistentFragen.Eingabe(text, haus), ki, "Lokale KI") }
     private val reparaturen get() = Daten(listOf(zahlung("2026-03-12", 689.50, Zahlungsart.AUSGABE, "Sanitär", "Muster GmbH", id = 1), zahlung("2026-06-04", 350.0, Zahlungsart.AUSGABE, "Bad", "Bad Muster"),
         zahlung("2025-06-04", 99.0, Zahlungsart.AUSGABE, "Sanitär", "Muster GmbH"), zahlung("2026-01-05", 700.0, Zahlungsart.EINNAHME, "Miete", "Erika Beispiel")),
         mieten = listOf(OffeneMiete("Haus A · WE01", "a", "a1", YearMonth.of(2026, 11), 100.0, 600.0, 500.0)))
@@ -134,7 +134,7 @@ class AssistentTest {
     @Test fun `lässt die KI Wörter einordnen und rechnet selbst`() {
         val daten = reparaturen
         daten.gedeutet("Was habe ich dieses Jahr dem Klempner gegeben?", """```json {"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN"}```""")!!.let {
-            assertEquals(689.50, it.zahl!!, .001); assertTrue(it.mitKi); assertEquals("Ausgaben · 2026 · Sanitär", it.verstanden); assertEquals("„Klempner“ als Sanitär", it.hinweise.single().untertitel)
+            assertEquals(689.50, it.zahl!!, .001); assertEquals("Lokale KI", it.mitKi); assertEquals("Ausgaben · 2026 · Sanitär", it.verstanden); assertEquals("„Klempner“ als Sanitär", it.hinweise.single().untertitel)
         }
         assertEquals("Das Jahr liest die App", 99.0, daten.gedeutet("Was hat der Klempner 2025 gekostet?", """{"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN","jahr":"2026","summe":"5000"}""")!!.zahl!!, .001)
         assertEquals("klein geschrieben", 689.50, daten.gedeutet("was hat der klempner gekostet", """{"woerter":{"klempner":"Sanitär"},"thema":"AUSGABEN"}""")!!.zahl!!, .001)
@@ -159,5 +159,39 @@ class AssistentTest {
         val frage = "Was habe ich dem Klempner gegeben?"
         listOf("", "Du hast 500 Euro bezahlt.", "{", "[]", """{"woerter":{"Klempner":"NAME"},"thema":"QUATSCH"}""", """{"woerter":{"Klempner":"Sanitär"},"thema":"UNKLAR"}""").forEach { assertNull(it, reparaturen.gedeutet(frage, it)) }
         assertEquals("Ein klares Thema bleibt", Thema.OFFENE_MIETEN, FrageDeuten.uebernehmen("""{"woerter":{"Quatsch":"Bad"},"thema":"AUSGABEN"}""", "Offene Mieten Quatsch", heute, buch)?.frage?.thema ?: Thema.OFFENE_MIETEN)
+    }
+
+    private val bekannt = buch.copy(immobilien = listOf(Woerterbuch.Immobilie("a", "Haus A", "Musterweg 1", "Musterstadt"), Woerterbuch.Immobilie("b", "Haus Mai", "Beispielstraße 2")),
+        namen = setOf("Bau Nordlicht GmbH", "Sparkasse Musterstadt"), personen = setOf("Li Probe"))
+    private fun verdeckt(text: String, vararg weitere: String) = Platzhalter.ersetzen(text, bekannt, weitere.toSet()).text
+
+    @Test fun `ersetzt bekannte Namen, Adressen und Nummern durch Platzhalter`() {
+        assertEquals("Was hat [Person 1] in [Immobilie 1] bezahlt?", verdeckt("Was hat Erika Beispiel in Haus A bezahlt?"))
+        assertEquals("nur der Nachname", "Hat [Person 1] überwiesen?", verdeckt("Hat Beispiel überwiesen?")); assertEquals("Was ist [Person 1] Kaution?", verdeckt("Was ist Erikas Kaution?"))
+        assertEquals("früherer Mieter", "Schuldet [Person 1] noch Geld?", verdeckt("Schuldet Li Probe noch Geld?")); assertEquals("Und [Person 1]?", verdeckt("Und LI?"))
+        assertEquals("Kosten [Adresse 1] in [Ort 1]", verdeckt("Kosten Musterweg 1 in Musterstadt")); assertEquals("Kosten im [Adresse 1]", verdeckt("Kosten im Musterweg 1a"))
+        assertEquals("fremde Adresse", "Dach [Adresse 1] und [Adresse 2]", verdeckt("Dach Lindenallee 12 und Am-Markt-Straße 3 b"))
+        assertEquals("Was kostet [Wohnung 1]?", verdeckt("Was kostet WE01?")); assertEquals("Was hat [Firma 1] gekostet?", verdeckt("Was hat Bau Nordlicht gekostet?")); assertEquals("Rechnung [Firma 1]", verdeckt("Rechnung Nordlicht"))
+        assertEquals("Geld von [Konto 1]", verdeckt("Geld von DE12 5001 0517 5407 3249 31")); assertEquals("Geld von [Konto 1]", verdeckt("Geld von de12500105175407324931"))
+        assertEquals("[E-Mail 1] oder [Nummer 1]", verdeckt("test.name@example.org oder 0170 1234567")); assertEquals("Vertrag [Nummer 1]", verdeckt("Vertrag VN-1234567".replace("-", "")))
+        assertEquals("gleicher Name, gleiche Nummer", "[Immobilie 1], [Immobilie 2], [Immobilie 1]", verdeckt("Haus A, Haus Mai, Haus A"))
+        assertEquals("Hat [Name 1] gezahlt?", verdeckt("Hat Schulze gezahlt?", "schulze"))
+        listOf("Was hat das Haus im Mai gekostet?", "Ausgaben 2025 für Versicherung", "Was kostet die Bank?", "Wer war der Hausmeister?").forEach { assertEquals("bleibt verständlich", it, verdeckt(it)) }
+    }
+
+    @Test fun `die Vorschau für die Cloud verrät nichts aus dem Bestand`() {
+        fun vorschau(text: String, vararg verdeckt: String) = FrageDeuten.vorschau(text, heute, bekannt.copy(weitereKategorien = setOf("Zimmer von Erika")), verdeckt.toSet())!!
+        vorschau("Was haben Erika Beispiel und Schulze dem Klempner in Haus A gegeben?").let {
+            assertEquals("Was haben [Person 1] und Schulze dem Klempner in [Immobilie 1] gegeben?", it.frage); assertTrue(it.frage in it.auftrag && it.ersetzt)
+            assertEquals(mapOf("Schulze" to false, "Klempner" to false), it.woerter); assertTrue(it.auftrag.endsWith("Unbekannte Wörter: Schulze, Klempner"))
+            listOf("Erika", "Haus A", "Zimmer", "Nordlicht", "Musterweg").forEach { name -> assertFalse(name, name in it.auftrag) }
+        }
+        vorschau("Was haben Erika Beispiel und Schulze dem Klempner gegeben?", "Schulze").let { assertFalse("Schulze" in it.auftrag); assertEquals(mapOf("Schulze" to true, "Klempner" to false), it.woerter); assertTrue(it.auftrag.endsWith("Unbekannte Wörter: Klempner")) }
+        vorschau("Was habe ich Schulze gegeben?", "Schulze").let { assertTrue(it.auftrag.endsWith("Unbekannte Wörter: keine")) }
+        assertNull("Eine klare Frage bleibt hier", FrageDeuten.vorschau("Ausgaben 2026", heute, bekannt))
+    }
+
+    @Test fun `verdeckte Wörter bleiben in der Suche`() {
+        assertNull("Schulze schränkt weiter ein", reparaturen.gedeutet("Was habe ich Schulze für den Klempner gegeben?", """{"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN"}""")!!.zahl)
     }
 }
