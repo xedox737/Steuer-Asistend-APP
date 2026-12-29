@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.api.AiProviderState
+import com.example.app.darstellung.Darstellung
 import com.example.app.darstellung.Farbschema
 import com.example.app.darstellung.Vorschaugroesse
 import com.example.data.PropertyMetadata
@@ -56,7 +57,10 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, 
     // Form input is deliberately not saveable and is disposed on navigation/reset.
     key(page) {
         when (page) {
-            "overview" -> SettingsOverview(state, GehirnModul.kurzstand(learned), display.farbschema, back) { page = it }
+            "overview" -> SettingsOverview(state, GehirnModul.kurzstand(learned), display, {
+                // Beim Wiedereinschalten soll nur der Knopf erscheinen, nicht gleich das alte Gespräch.
+                viewModel.assistent.oeffnen(false); viewModel.setDarstellung(display.copy(assistent = it))
+            }, back) { page = it }
             "gehirn" -> GehirnModul.Seite(viewModel, back)
             "ki" -> KiAnschluss.modul?.Einstellungen(viewModel, back) ?: LaunchedEffect(Unit) { page = "overview" }
             "routes" -> ProviderSettingsPage(viewModel, state, SettingsProvider.ROUTES, back, onEditKey = { page = "routes_key" },
@@ -79,7 +83,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, 
 }
 
 @Composable
-private fun SettingsOverview(state: AiProviderState, gehirn: String, colorScheme: Farbschema, onBack: () -> Unit, onPage: (String) -> Unit) =
+private fun SettingsOverview(state: AiProviderState, gehirn: String, display: Darstellung, onAssistant: (Boolean) -> Unit, onBack: () -> Unit, onPage: (String) -> Unit) =
     SettingsPage("App-Einstellungen", "Alles passend zu deiner Nutzung", onBack, "overview", left = {
         Ui2Section(GehirnModul.menue.titel + if (KiAnschluss.vorhanden) " & KI" else "") {
             SettingsRow(GehirnModul.menue.titel, gehirn, GehirnModul.menue.icon, GehirnModul.menue.tone, "gehirn") { onPage("gehirn") }
@@ -89,9 +93,11 @@ private fun SettingsOverview(state: AiProviderState, gehirn: String, colorScheme
             }
         }
         Ui2Section("Darstellung") {
-            SettingsRow("Hell oder dunkel", colorScheme.label, Icons.Outlined.DarkMode, Ui2Tone.Info, "colors") { onPage("colors") }
+            SettingsRow("Hell oder dunkel", display.farbschema.label, Icons.Outlined.DarkMode, Ui2Tone.Info, "colors") { onPage("colors") }
             Ui2RowDivider()
             SettingsRow("Bilder & Vorschauen", "Ansicht und Größe anpassen", Icons.Outlined.Image, Ui2Tone.Success, "display") { onPage("display") }
+            Ui2RowDivider()
+            DisplaySwitch("Assistent anzeigen", "Violetter Knopf oben rechts", Icons.Outlined.QuestionAnswer, display.assistent, "display_assistant", onAssistant)
         }
     }, right = {
         Ui2Section("Sicherheit") {

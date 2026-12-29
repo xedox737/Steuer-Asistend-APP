@@ -89,6 +89,23 @@ class AssistentComposeTest {
         open(); tap("assistant_suggestion_Im Gedächtnis nachsehen"); waitGone("assistant"); waitFor("gehirn")
     }
 
+    @Test fun canBeHiddenAndShownAgain() {
+        open(); ask("Raumschiff"); ui.runOnIdle { vm.openSettingsPage("ki") }; ui.onNodeWithTag("assistant_close").performClick(); waitGone("assistant"); waitFor("settings_ki")
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; waitFor("settings_overview")
+        ui.onNodeWithTag("settings_overview").performScrollToNode(hasTestTag("display_assistant")); ui.onNodeWithTag("display_assistant").assertIsOn().performClick(); waitGone("assistant_button"); capture("handy-ausgeschaltet")
+        ui.activityRule.scenario.recreate(); waitFor("settings_overview"); assertFalse(shown("assistant_button"))
+        assertFalse("Bleibt nach einem Neustart aus", com.example.app.darstellung.DarstellungStore(ui.activity).laden().assistent)
+        ui.runOnIdle { vm.setScreen(AppScreen.DASHBOARD) }; waitFor("dashboard"); assertFalse(shown("assistant_button"))
+        ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("settings_overview"); ui.onNodeWithTag("settings_overview").performScrollToNode(hasTestTag("display_assistant"))
+        ui.onNodeWithTag("display_assistant").assertIsOff().performClick(); waitFor("assistant_button"); assertFalse("Nur der Knopf kommt zurück", shown("assistant"))
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi") fun hidingClosesThePanel() {
+        ui.runOnIdle { vm.setScreen(AppScreen.MORE); }; ui.waitForIdle(); ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen")); ui.onNodeWithTag("more_item_App-Einstellungen").performClick(); waitFor("settings_overview")
+        open(); ui.onNodeWithTag("settings_overview").performScrollToNode(hasTestTag("display_assistant")); capture("tablet-schalter"); ui.onNodeWithTag("display_assistant").performClick()
+        waitGone("assistant"); assertFalse(shown("assistant_button")); assertFalse(vm.assistent.stand.value.offen)
+    }
+
     @Test fun setupIsMissingWithoutTheAiModule() {
         val module = KiAnschluss.modul
         try { KiAnschluss.modul = null; open(); assertFalse(shown("assistant_ai_setup")) } finally { KiAnschluss.modul = module }

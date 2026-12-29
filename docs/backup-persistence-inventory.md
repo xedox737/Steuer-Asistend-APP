@@ -37,7 +37,7 @@ neuen, nicht klassifizierten `getSharedPreferences`-Aufrufen fehl.
 | google_drive_prefs | Gewähltes Objekt, automatische Sicherung; Verbindung und Token | BACKUP: ausschließlich selected_property_id und auto_backup; Token SECRET; Anmeldung/Verbindungsstatus LOCAL_ONLY |
 | category_folder_mappings_prefs | Drive-Ordnerauflösung der aktuellen Verbindung | CACHE, auf Drive bereits in category-folder-mappings.json; beim Auflösen wieder gelesen |
 | app_installation_prefs | Kennung der lokalen Installation | LOCAL_ONLY |
-| display_prefs | Bilder und Vorschaugröße dieses Geräts | LOCAL_ONLY |
+| display_prefs | Bilder, Vorschaugröße, Farbschema und Knopf des Assistenten auf diesem Gerät | LOCAL_ONLY |
 | restore_journal_prefs | Zustand einer lokalen Wiederherstellungsoperation | LOCAL_ONLY |
 | duplicate_cleanup_journals | Fortsetzbare, explizit autorisierte Bereinigungsoperationen | LOCAL_ONLY, keine alten Löschoperationen auf Neuinstallation übertragen |
 | metadata_duplicate_cleanup_audit | Lokales technisches Bereinigungsjournal | LOCAL_ONLY |

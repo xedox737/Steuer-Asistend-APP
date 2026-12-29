@@ -39,6 +39,7 @@ internal object AssistentModul {
     /** Violetter Knopf im Kopfbereich jeder Seite. */
     @Composable
     fun Knopf(viewModel: ReceiptViewModel, tablet: Boolean) {
+        if (!LocalDarstellung.current.assistent) return
         val open = viewModel.assistent.stand.collectAsStateWithLifecycle().value.offen
         val colors = Ui2Tone.Ai.colors
         Surface({ viewModel.assistent.oeffnen(!open) }, Modifier.padding(end = (if (tablet) Ui2.screenPaddingTablet else Ui2.screenPadding) - 4.dp).size(48.dp).testTag("assistant_button"),
@@ -52,7 +53,7 @@ internal object AssistentModul {
     @Composable
     fun Bereich(viewModel: ReceiptViewModel, screenWidthDp: Int, rail: Boolean) {
         val state by viewModel.assistent.stand.collectAsStateWithLifecycle()
-        if (!state.offen) return
+        if (!state.offen || !LocalDarstellung.current.assistent) return
         val close = { viewModel.assistent.oeffnen(false) }
         if (rail && assistantBeside(screenWidthDp)) Row(Modifier.width((screenWidthDp * .31f).coerceIn(340f, 460f).dp).fillMaxHeight()) {
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
