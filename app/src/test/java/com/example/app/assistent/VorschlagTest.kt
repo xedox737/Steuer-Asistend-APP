@@ -80,7 +80,58 @@ class VorschlagTest {
         assertTrue("Löschen" in absage("Lösche den Beleg")); assertTrue("Welche Buchung" in absage("Ordne die Buchung Haus A zu")); assertTrue("mehrere Immobilien" in absage("Ordne ihn Haus A und Haus B zu"))
         assertTrue(Daten(listOf(beleg(3))).frage("Ordne ihn WE01 zu", 3).let { it.vorschlaege.isEmpty() && "mehreren Immobilien" in it.zeilen.single().untertitel })
         listOf("Welche Belege muss ich prüfen?", "Belege ohne Zuordnung", "Was habe ich 2026 für Gartenpflege ausgegeben?", "Welche Belege sind nicht bestätigt?", "Feuerlöscher", "Sanitär Beispiel").forEach { assertNull(it, AuftragVerstehen.verstehen(it, heute, buch)) }
-        assertNull("Aufträge gehen nicht an eine KI", runBlocking { AssistentFragen(daten).let { f -> AssistentFragen.Eingabe("Ordne den Beleg Raumschiff zu", belegId = 3).let { e -> f.auftrag(e, f.ausfuehren(e)) } } })
+        assertNull("Bei mehreren Kategorien entscheidet der Nutzer, nicht die KI", daten.kiAuftrag("Setze die Kategorie auf Reparaturen", 3))
+    }
+
+    private fun Daten.kiAuftrag(text: String, offen: Int? = 3) = runBlocking { AssistentFragen(this@kiAuftrag).let { f -> AssistentFragen.Eingabe(text, belegId = offen).let { e -> f.auftrag(e, f.ausfuehren(e)) } } }
+    private fun Daten.gedeutet(text: String, ki: String, offen: Int? = 3) = runBlocking { AssistentFragen(this@gedeutet).mitDeutung(AssistentFragen.Eingabe(text, belegId = offen), ki, "Lokale KI") }
+    private fun ki(tun: String, vararg woerter: Pair<String, String>) = """{"woerter":{${woerter.joinToString(",") { "\"${it.first}\":\"${it.second}\"" }}},"tun":"$tun"}"""
+
+    @Test fun `versteht freie Aufträge mit Hilfe der KI`() {
+        val daten = Daten(listOf(beleg(3, "Neuer Händler"), beleg(4, "Sanitär Beispiel GmbH")))
+        daten.kiAuftrag("Trag das beim Klempner in Haus A ein")!!.let { assertTrue(it, it.endsWith("Unbekannte Wörter: Klempner") && "UMBUCHUNG" in it); listOf("Neuer Händler", "Haus B", "WE02", "245").forEach { name -> assertFalse(name, name in it) } }
+        daten.gedeutet("Trag das beim Klempner in Haus A ein", ki("ZUORDNEN", "Klempner" to "Sanitär"))!!.let {
+            assertEquals(listOf("Immobilie: leer > Haus A", "Kategorie: leer > Sanitär"), it.vorschlaege.single().zeilen()); assertEquals("„Klempner“ als Sanitär", it.hinweise.single().untertitel); assertEquals("Lokale KI", it.mitKi) }
+        daten.gedeutet("Das war der Klempner für Haus B", ki("FERTIG", "Klempner" to "Sanitär"))!!.let {
+            assertEquals("Eine Kategorie heißt zuordnen, nicht bestätigen", listOf("Immobilie: leer > Haus B", "Kategorie: leer > Sanitär"), it.vorschlaege.single().zeilen()); assertEquals("Auftrag: zuordnen, „Klempner“ als Sanitär", it.hinweise.single().untertitel) }
+        assertEquals("Status: Zu prüfen > Geprüft", Daten(listOf(beleg(3, haus = "a", haupt = reparatur, unter = "Bad"))).gedeutet("Das stimmt so", ki("FERTIG"))!!.vorschlaege.single().zeilen().single())
+        assertTrue("Die Tätigkeit steht beim Wort", "Bankbuchungen" in daten.gedeutet("Das habe ich für mich selbst gekauft", ki("PRIVAT", "selbst" to "PRIVAT", "gekauft" to "PRIVAT"))!!.text)
+        assertEquals(listOf(4), daten.gedeutet("Ordne den Beleg von Sanitär Beispiel dem Fliesenleger zu", ki("ZUORDNEN", "Fliesenleger" to "Bad"), null)!!.vorschlaege.map { it.belegId })
+        assertTrue("Löschen" in daten.gedeutet("Schmeiß das bitte weg", ki("LOESCHEN", "Schmeiß" to "EGAL", "weg" to "EGAL"))!!.text)
+        assertTrue("Privat gibt es nur bei Buchungen", "Bankbuchungen" in daten.gedeutet("Das war mein Wocheneinkauf", ki("PRIVAT", "Wocheneinkauf" to "EGAL"))!!.text)
+    }
+
+    @Test fun `ohne KI gehen auch gewöhnliche Wendungen`() {
+        val daten = Daten(listOf(beleg(3, "Neuer Händler")))
+        listOf("Trag das in Haus A ein", "Schreib das auf Haus A", "Kannst du das für Haus A eintragen?").forEach { assertEquals(it, "Immobilie: leer > Haus A", daten.frage(it, 3).vorschlaege.single().zeilen().single()) }
+        assertEquals("Status: Zu prüfen > Geprüft", Daten(listOf(beleg(3, haus = "a", haupt = reparatur, unter = "Bad"))).frage("Hak das ab", 3).vorschlaege.single().zeilen().single())
+        listOf("Muss ich das in der Steuererklärung eintragen?", "Wie trage ich das ein?", "Soll ich das als privat markieren?").forEach { assertNull(it, AuftragVerstehen.verstehen(it, heute, buch)) }
+    }
+
+    @Test fun `die KI darf nichts Falsches unterschieben`() {
+        val daten = Daten(frueher + beleg(3, "Neuer Händler") + beleg(5, "Muster Versicherung AG"))
+        assertFalse("Verneintes geht nicht als Auftrag an die KI", "UMBUCHUNG" in daten.kiAuftrag("Das ist nicht privat gewesen").orEmpty()); assertNull(daten.gedeutet("Das gehört nicht zum Klempner", ki("ZUORDNEN", "Klempner" to "Sanitär"))?.takeIf { it.auftrag || it.vorschlaege.isNotEmpty() })
+        assertNull("Ein Name bleibt eine Rückfrage", daten.gedeutet("Ordne den Beleg Schulze zu", ki("ZUORDNEN", "Schulze" to "NAME")))
+        assertNull("Auch wenn die KI das einzige Ziel für unwichtig hält", daten.gedeutet("Ordne den Beleg Raumschiff zu", ki("ZUORDNEN", "Raumschiff" to "EGAL")))
+        assertNull("In einer Liste fällt nichts weg", daten.gedeutet("Ordne alle Belege von Schulze Haus A zu", ki("ZUORDNEN", "Schulze" to "EGAL"))); assertNull(daten.gedeutet("Ordne alle Belege vom Klempner Haus A zu", ki("ZUORDNEN", "Klempner" to "Sanitär")))
+        assertNull("Ein ausgelassenes Wort könnte das Ziel sein", daten.gedeutet("das war der klempner", ki("ZUORDNEN"))?.takeIf { it.auftrag })
+        assertNull("Erfundene Kategorie", daten.gedeutet("Ordne das dem Klempner zu", ki("ZUORDNEN", "Klempner" to "Raumfahrt")))
+        assertTrue("Zwei Kategorien klärt der Nutzer", "mehrere Kategorien" in daten.gedeutet("Das war der Klempner mit Fliesen", ki("ZUORDNEN", "Klempner" to "Sanitär", "Fliesen" to "Bad"))!!.text)
+        assertEquals("Die selbst genannte Kategorie gilt", listOf("Kategorie: leer > Gartenpflege"), daten.gedeutet("Der Beleg von Meier gehört zur Gartenpflege", ki("ZUORDNEN", "Meier" to "Sanitär"))!!.vorschlaege.single().zeilen())
+        assertEquals("Was die Regeln verstehen, gilt", listOf("Immobilie: leer > Haus A", "Kategorie: leer > Sanitär"), daten.gedeutet("Ordne das dem Klempner in Haus A zu", ki("LOESCHEN", "Klempner" to "Sanitär"))!!.vorschlaege.single().zeilen())
+        listOf("", "Erledigt!", "{", ki("QUATSCH"), ki("UNKLAR")).forEach { assertNull(it, daten.gedeutet("Das war für die Hütte", it)?.takeIf { antwort -> antwort.auftrag || antwort.vorschlaege.isNotEmpty() }) }
+        assertNull("Ohne offenen Beleg bleibt es eine Suche", AssistentFragen(daten).let { daten.kiAuftrag("Das war der Klempner", null)?.takeIf { text -> "UMBUCHUNG" in text } })
+    }
+
+    @Test fun `eine Suche neben dem offenen Beleg bleibt eine Suche`() {
+        val daten = Daten(listOf(beleg(3, "Neuer Händler"), beleg(4)))
+        assertFalse("UMBUCHUNG" in daten.kiAuftrag("Rechnung Klempner vom Mai").orEmpty())
+        assertNull("Die KI hält es für eine Frage", daten.gedeutet("Das Fahrrad im Keller", ki("FRAGE", "Fahrrad" to "NAME"))?.takeIf { it.auftrag })
+    }
+
+    @Test fun `die Vorschau eines Auftrags verdeckt Namen`() {
+        val vorschau = runBlocking { AssistentFragen(Daten(listOf(beleg(3)))).vorschau(AssistentFragen.Eingabe("Trag das von Schulze beim Klempner in Haus A ein", belegId = 3), setOf("Schulze")) }!!
+        assertEquals("Trag das von [Name 1] beim Klempner in [Immobilie 1] ein", vorschau.frage); assertTrue(vorschau.auftrag.endsWith("Unbekannte Wörter: Klempner")); assertFalse("Schulze" in vorschau.auftrag || "Haus A" in vorschau.auftrag)
     }
 
     @Test fun `bestätigt nichts Unvollständiges und nichts Freigegebenes`() {
