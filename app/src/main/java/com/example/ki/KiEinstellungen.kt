@@ -103,6 +103,7 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             "key" -> ProviderKeyEditor(viewModel, state, provider, back)
             "model" -> OpenAiModelEditor(viewModel, state, back)
             "selection" -> AnalysisProviderSelection(viewModel, state, adding, { adding = !adding }, { openProvider(it, "selection") }, { localReturn = "selection"; page = "local" }, back)
+            "protocol" -> SettingsPage("Protokoll", "Was du vom Assistenten übernommen hast", back, "protocol", left = { AssistentModul.Protokoll(viewModel) })
             "local" -> LokaleKiSeite(viewModel, state, back)
         }
     }
@@ -125,6 +126,9 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
                 Ui2RowDivider()
                 SettingsRow("Lokale KI", "Modell geladen · arbeitet ohne Internet", Icons.Outlined.PhoneAndroid, Ui2Tone.Success, "local") { onPage("local") }
             }
+        }
+        Ui2Section("Kontrolle") {
+            SettingsRow("Protokoll", "Übernommene Vorschläge ansehen und zurücknehmen", Icons.Outlined.History, Ui2Tone.Info, "protocol") { onPage("protocol") }
         }
     }, right = {
         SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet. Fragen aus dem Assistenten siehst du vorher genau so, wie sie gesendet werden; bekannte Namen, Adressen und Kontonummern sind durch Platzhalter ersetzt." +

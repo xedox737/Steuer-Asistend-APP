@@ -54,13 +54,15 @@ class GehirnLernen(private val speicher: GehirnSpeicher, private val heute: () -
         val wohneinheit: String = "", val zaehlen: Boolean = true)
 
     override suspend fun ausfuehren(eingabe: Eingabe) {
-        val name = eingabe.aussteller.trim()
-        // Ohne Kategorie gibt es nichts zu lernen; eine vorhandene Regel bliebe sonst leer zurück.
-        if (name.isEmpty() || eingabe.hauptkategorie.isBlank() || name.contains("unbekannt", ignoreCase = true)) return
-        speicher.aendern(name) { gelernt(it, eingabe.copy(aussteller = name), heute()) }
+        val neu = lernbar(eingabe) ?: return
+        speicher.aendern(neu.aussteller) { gelernt(it, neu, heute()) }
     }
 
     companion object {
+        /** Null, wenn es nichts zu lernen gibt. Ohne Kategorie bliebe eine vorhandene Regel sonst leer zurück. */
+        internal fun lernbar(eingabe: Eingabe): Eingabe? = eingabe.copy(aussteller = eingabe.aussteller.trim())
+            .takeIf { it.aussteller.isNotEmpty() && it.hauptkategorie.isNotBlank() && !it.aussteller.contains("unbekannt", ignoreCase = true) }
+
         internal fun gelernt(bisher: GehirnEintrag?, neu: Eingabe, heute: LocalDate): GehirnEintrag? {
             val gleich = bisher != null && bisher.hauptkategorie == neu.hauptkategorie && bisher.unterkategorie == neu.unterkategorie
             return when {

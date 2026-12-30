@@ -2,6 +2,7 @@ package com.example.app.assistent
 
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe
+import com.example.app.belege.BelegOffen
 import com.example.app.belege.BelegPruefung
 import com.example.app.belege.BelegText
 import com.example.app.gehirn.GehirnEintrag
@@ -39,6 +40,10 @@ interface AssistentDaten {
     suspend fun dokumente(): List<Dokument>
     suspend fun notizen(): List<Notiz>
     suspend fun gelerntes(): List<GehirnEintrag>
+    fun ohneImmobilie(beleg: Receipt): Boolean
+    /** Was sich aus Gedächtnis, früheren Belegen, Anschriften und verbundener Buchung über den Beleg ableiten lässt. */
+    suspend fun zuordnung(beleg: Receipt): Belegzuordnung
+    fun konto(hauptkategorie: String, unterkategorie: String): String
 }
 
 enum class Bereich { MIETEN, BELEGE, BANK, IMMOBILIEN, DOKUMENTE, GEDAECHTNIS }
@@ -52,16 +57,18 @@ data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String =
 
 /** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
 data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "",
-    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Name der KI, die geholfen hat, die Frage zu verstehen. */ val mitKi: String = "")
+    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Antwort auf einen Auftrag; geändert ist damit noch nichts. */ val auftrag: Boolean = false, val vorschlaege: List<Belegvorschlag> = emptyList(),
+    /** Ein passender Auftrag, den der Nutzer antippen kann. */ val weiter: String = "", /** Name der KI, die geholfen hat, die Frage zu verstehen. */ val mitKi: String = "")
 
 /** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn eine KI beim Verstehen hilft. */
 class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
     /** [propertyId] ist die im Assistenten gewählte Immobilie. Nennt die Frage selbst eine, gilt die. */
-    data class Eingabe(val text: String, val propertyId: String = "")
+    data class Eingabe(val text: String, val propertyId: String = "", /** Der Beleg, der gerade offen ist. */ val belegId: Int? = null)
 
     override val stufe = Gefahrenstufe.LESEN
 
     override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
+        AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch())?.let { return vorschlagen(it, eingabe) }
         return beantworten(FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch()).inAuswahl(eingabe))
     }
 
@@ -69,7 +76,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
 
     /** Was eine KI klären soll, wenn [bisher] nichts oder nur ungefähr Passendes gefunden hat. Sonst null: Dann reichen die festen Regeln. */
     suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? =
-        if (bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()) FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch()) else null
+        if (bisher.auftrag) null else if (bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()) FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch()) else null
 
     suspend fun vorschau(eingabe: Eingabe, verdeckt: Set<String> = emptySet()): Vorschau? = FrageDeuten.vorschau(eingabe.text, daten.heute, daten.woerterbuch(), verdeckt)
 
@@ -88,8 +95,49 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         Thema.FEHLENDE_RECHNUNGEN -> fehlende(frage)
         Thema.ANSTEHENDES -> anstehendes(frage)
         Thema.ZU_PRUEFEN -> belege(frage, "Belege zum Prüfen", "Alle Belege sind geprüft.", BelegPruefung::istZuPruefen)
-        Thema.OHNE_ZUORDNUNG -> belege(frage, "Belege ohne Immobilie oder Kategorie", "Alle Belege haben Immobilie und Kategorie.") { it.propertyId.isBlank() || it.hauptkategorie.isBlank() }
+        Thema.OHNE_ZUORDNUNG -> belege(frage, "Belege ohne Immobilie oder Kategorie", "Alle Belege haben Immobilie und Kategorie.", ::unvollstaendig).let { if (it.zeilen.isEmpty()) it else it.copy(weiter = BELEGE_ZUORDNEN) }
         Thema.SUCHE -> suche(frage)
+    }
+
+    private fun unvollstaendig(beleg: Receipt) = daten.ohneImmobilie(beleg) || BelegOffen.kategorieFehlt(beleg)
+
+    /** Sucht die gemeinten Belege und schlägt je Beleg etwas vor. Gespeichert wird hier nichts. */
+    private suspend fun vorschlagen(auftrag: Auftrag, eingabe: Eingabe): Antwort {
+        fun nein(text: String) = Antwort("", text, auftrag = true)
+        if (auftrag.absage.isNotEmpty()) return nein(auftrag.absage).copy(zeilen = listOfNotNull(auftrag.absageZiel?.let { Zeile(Zeilenart.BUCHUNG, "Bank öffnen", ziel = Ziel.Seite(it)) }))
+        val alle = daten.belege()
+        val offen = eingabe.belegId?.let { id -> alle.firstOrNull { it.id == id } }
+        val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offen == null)
+        if (liste && !auftrag.alle) return nein("Welchen Beleg meinst du? Öffne ihn oder nenne den Händler.")
+        // Bestätigen heißt: Betrag und Datum stimmen. Das geht nur, wenn der Nutzer die Belege selbst benannt hat.
+        if (liste && auftrag.ziel.fertig) return nein("Bestätigen geht nur Beleg für Beleg. Öffne einen Beleg oder nenne den Händler.")
+        val belege = when {
+            auftrag.haendler.isNotEmpty() -> alle.filter { b -> auftrag.haendler.any { BelegText.nameOhneRechtsform(it) == BelegText.nameOhneRechtsform(b.aussteller) } && (auftrag.zeitraum == null || datum(b.datum)?.let { it in auftrag.zeitraum } == true) }
+            liste -> alle.filter { b -> unvollstaendig(b) && (eingabe.propertyId.isEmpty() || b.propertyId == eingabe.propertyId || daten.ohneImmobilie(b)) && (auftrag.zeitraum == null || datum(b.datum)?.let { it in auftrag.zeitraum } == true) }
+            else -> listOfNotNull(offen)
+        }.sortedByDescending { it.datum }
+        if (belege.isEmpty()) return nein(if (liste) "Alle Belege haben Immobilie und Kategorie." else "Dazu habe ich keinen Beleg gefunden.")
+        val buch = daten.woerterbuch()
+        val vorschlaege = mutableListOf<Belegvorschlag>(); val ohne = mutableListOf<Zeile>()
+        for (beleg in belege) {
+            val gesperrt = BelegVorschlagen.gesperrt(beleg)
+            // „WE01“ gibt es oft in mehreren Häusern; dann gilt die im Haus des Belegs.
+            val wohnung = auftrag.ziel.unitId ?: buch.einheiten.filter { it.unitId in auftrag.einheiten && it.propertyId == beleg.propertyId }.singleOrNull()?.unitId
+            val vorschlag = if (gesperrt == null && (auftrag.einheiten.isEmpty() || wohnung != null)) BelegVorschlagen(daten).ausfuehren(BelegVorschlagen.Eingabe(beleg, auftrag.ziel.copy(unitId = wohnung))) else null
+            if (vorschlag != null && vorschlag.aenderungen.isNotEmpty()) vorschlaege += vorschlag
+            else ohne += belegzeile(beleg).let { zeile -> zeile.copy(untertitel = when {
+                gesperrt != null -> gesperrt
+                vorschlag == null -> "Die Wohnung gibt es in mehreren Immobilien. Nenne auch die Immobilie."
+                unvollstaendig(beleg) -> "Dazu weiß ich noch nichts. Antippen und selbst zuordnen."
+                auftrag.ziel.fertig && BelegPruefung.istZuPruefen(beleg) -> vorschlag.fehlt.joinToString(", ")
+                else -> "Hier ist nichts zu ändern."
+            }) }
+        }
+        return Antwort("", when (vorschlaege.size) {
+            0 -> "Dafür habe ich keinen Vorschlag."
+            1 -> "Das schlage ich vor. Geändert wird erst, wenn du es übernimmst."
+            else -> "Ich habe ${vorschlaege.size} Vorschläge. Geändert wird erst, was du übernimmst."
+        }, zeilen = ohne, auftrag = true, vorschlaege = vorschlaege)
     }
 
     private suspend fun ort(frage: Frage): String {
@@ -248,6 +296,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     }
 
     private companion object {
+        const val BELEGE_ZUORDNEN = "Vorschläge für Belege ohne Zuordnung"
         val format: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         fun tag(datum: LocalDate): String = format.format(datum)
         fun datum(text: String) = runCatching { LocalDate.parse(text) }.getOrNull()

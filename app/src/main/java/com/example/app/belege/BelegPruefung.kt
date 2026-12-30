@@ -16,6 +16,9 @@ internal object BelegPruefung {
 
     fun istZuPruefen(beleg: Receipt): Boolean = beleg.pruefstatus !in geprueft || beleg.exportStatus in vorlaeufig
 
+    /** Ändert nur den Prüfstand. */
+    fun bestaetigt(beleg: Receipt) = beleg.copy(pruefstatus = "GEPRUEFT", exportStatus = if (beleg.exportStatus in vorlaeufig) "EXPORTBEREIT" else beleg.exportStatus)
+
     fun hinweise(beleg: Receipt, objektBekannt: Boolean, heute: LocalDate): List<BelegHinweis> = buildList {
         if (beleg.aussteller.isBlank()) add(BelegHinweis(BelegAngabe.AUSSTELLER, "Aussteller fehlt", false))
         if (!beleg.bruttobetrag.isFinite() || Math.round(beleg.bruttobetrag * 100) == 0L)
@@ -46,10 +49,7 @@ internal class BelegBestaetigen(
         if (!BelegPruefung.istZuPruefen(beleg)) return Ergebnis.SCHON_BESTAETIGT
         if (BelegPruefung.hinweise(beleg, objektBekannt = true, heute = LocalDate.now()).any { it.verhindertBestaetigung })
             return Ergebnis.ANGABEN_FEHLEN
-        speichern(beleg.copy(
-            pruefstatus = "GEPRUEFT",
-            exportStatus = if (beleg.exportStatus in BelegPruefung.vorlaeufig) "EXPORTBEREIT" else beleg.exportStatus
-        ))
+        speichern(BelegPruefung.bestaetigt(beleg))
         return Ergebnis.BESTAETIGT
     }
 }

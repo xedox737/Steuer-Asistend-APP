@@ -1,0 +1,47 @@
+package com.example.app.assistent
+
+import com.example.app.belege.BelegText
+import java.time.LocalDate
+
+/** Ein Auftrag, etwas an Belegen zu ändern. Welche Belege gemeint sind, sagen [haendler], [alle] oder der gerade offene Beleg. */
+data class Auftrag(val ziel: Belegziel = Belegziel(), /** Gleich heißende Wohnungen gibt es in mehreren Häusern. */ val einheiten: Set<String> = emptySet(),
+    val haendler: Set<String> = emptySet(), val zeitraum: Zeitraum? = null, val alle: Boolean = false, /** Rückfrage oder Absage; dann gibt es keinen Vorschlag. */ val absage: String = "", val absageZiel: Bereich? = null)
+
+/** Erkennt Aufträge ohne KI. Ein unbekanntes Wort führt zur Rückfrage, nie zu einer Vermutung. */
+object AuftragVerstehen {
+    private val zuordnen = Regex("\\bordne\\b|\\b(zu|ein)(zu)?ordnen\\b|\\bzu(zu)?weisen\\b|\\bweise\\b.*\\bzu\\b|\\bgehoer(t|en) zu[mr]?\\b")
+    private val vorschlagen = Regex("\\bvorschla(g|ege)\\b|\\bschlage?\\b.*\\bvor\\b")
+    private val setzen = Regex("\\b(setze?|aender[en]|aendern|stelle?)\\b.*\\b(kategorie|immobilie|wohnung|status)\\b")
+    private val fertig = Regex("\\bmache?\\b.*\\bfertig\\b|\\bfertig (machen|stellen)\\b|\\bbestaetigen?\\b|\\babschliessen\\b|\\bschliesse?\\b.*\\bab\\b|\\bals geprueft\\b")
+    private val loeschen = Regex("^(bitte )?(loesche?|entferne?)\\b|\\bbelege?\\b.*\\bloeschen\\b")
+    private val bank = Regex("\\b(bank)?buchung(en)?\\b|\\bueberweisung(en)?\\b|\\bzahlung(en)?\\b|\\bumsaetze?\\b")
+    private val mehrere = Regex("\\bbelege[n]?\\b|\\brechnungen\\b|\\balle[ns]?\\b|\\bvorschlaege\\b")
+    private val woerter = ("ordne ordnen zuordnen zuzuordnen einordnen einzuordnen zuweisen zuzuweisen weise gehoert gehoeren vorschlag vorschlaege schlag schlage vor setz setze aender aendere aendern stell stelle " +
+        "mach mache machen fertig bestaetige bestaetigen abschliessen schliess schliesse ab geprueft pruefen kategorie unterkategorie status zuordnung ohne ihn ihm ihr sie danach dann passende passenden passend ein einen").split(' ').toSet()
+    private val wort = Regex("[\\p{L}\\p{N}]+")
+
+    /** Null: Das ist eine Frage, kein Auftrag. */
+    fun verstehen(text: String, heute: LocalDate, buch: Woerterbuch): Auftrag? {
+        val norm = BelegText.norm(text)
+        if (loeschen.containsMatchIn(norm)) return Auftrag(absage = "Löschen übernehme ich nicht. Das machst du am Beleg oder an der Buchung selbst.")
+        val erledigen = fertig.containsMatchIn(norm)
+        if (!erledigen && listOf(zuordnen, vorschlagen, setzen).none { it.containsMatchIn(norm) }) return null
+        if (bank.containsMatchIn(norm) && !Regex("\\bbelege?\\b|\\brechnung").containsMatchIn(norm))
+            return Auftrag(absage = "Bankbuchungen kann ich noch nicht zuordnen, nur Belege. Auf der Bankseite geht es von Hand.", absageZiel = Bereich.BANK)
+
+        // Tätigkeitswörter zuerst weg, sonst fände „stelle“ den Stellplatz.
+        val rest = wort.replace(text) { if (BelegText.norm(it.value) in woerter) " " else it.value }
+        val frage = FrageVerstehen.verstehen(rest, heute, buch, Thema.AUSGABEN)
+        val unbekannt = wort.findAll(rest).map { it.value }.filter { BelegText.norm(it) in frage.suchwoerter }.toList()
+        if (unbekannt.isNotEmpty()) return Auftrag(absage = "„${unbekannt.joinToString(" ")}“ kenne ich nicht. Nenne einen Händler, eine Immobilie, eine Wohnung oder eine Kategorie so, wie sie in der App steht.")
+        if (frage.immobilien.size > 1) return Auftrag(absage = "Du hast mehrere Immobilien genannt. Bitte nenne nur eine.")
+
+        val paare = buch.kategorien.flatMap { (haupt, unter) -> unter.map { haupt to it } + (haupt to "") }.filter { (haupt, unter) -> unter.ifEmpty { haupt } in frage.kategorien }
+        val genau = paare.filter { BelegText.enthaelt(norm, BelegText.norm(it.second.ifEmpty { it.first })) }
+        val kategorie = genau.maxByOrNull { it.second.length + it.first.length }?.takeIf { wahl -> genau.count { it.second == wahl.second } == 1 } ?: paare.singleOrNull()
+        if (kategorie == null && frage.kategorien.isNotEmpty()) return Auftrag(absage = paare.map { it.second.ifEmpty { it.first } }.distinct().let { namen ->
+            if (namen.isEmpty()) "Diese Kategorie gibt es für Belege nicht. Bitte nenne eine andere." else "Dazu passen mehrere Kategorien: ${namen.take(4).joinToString(", ")}${if (namen.size > 4) " und ${namen.size - 4} weitere" else ""}. Bitte nenne eine genau." })
+        return Auftrag(Belegziel(frage.immobilien.singleOrNull(), frage.einheiten.singleOrNull(), kategorie, erledigen), frage.einheiten, frage.haendler,
+            FrageVerstehen.verstehen(rest, heute, buch, Thema.OHNE_ZUORDNUNG).zeitraum, mehrere.containsMatchIn(norm))
+    }
+}

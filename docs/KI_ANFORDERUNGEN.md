@@ -85,7 +85,7 @@ Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und
 2. ✓ Verbesserungsvorschläge für die Test-App (Schritt 14i). Früh, damit möglichst viel Testzeit einfließt.
 3. Anbieter: Claude und Grok ergänzen, Platzhalter für Namen, Vorschau vor dem Senden, lokale KI als eigenes Modul (Schritt 14c, eingebaut).
 4. Belege: B1, B2, B4, danach B3.
-5. Werkzeuge für den Assistenten: lesen, dann vorschlagen.
+5. Werkzeuge für den Assistenten: lesen, dann vorschlagen. Vorschläge für Belege mit Protokoll und Rückgängig sind eingebaut (Schritt 16a).
 6. K1: Bankbuchungen.
 7. F1, F2: Fragen und Fehlendes (Schritt 15). Eingebaut ohne KI (15a) mit lokaler KI (15b) und mit Gemini oder OpenAI nach Vorschau (15c).
 8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung.

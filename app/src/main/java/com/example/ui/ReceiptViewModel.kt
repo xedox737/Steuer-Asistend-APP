@@ -673,8 +673,24 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             immobilien.filter { it.status == com.example.app.immobilien.IMMOBILIE_ARCHIVIERT }.map { it.propertyId }.toSet(), ruhend, java.time.LocalDate.now()))
     }
 
+    internal val assistentAenderungen by lazy {
+        AssistentAenderungen(viewModelScope, object : com.example.app.assistent.Belegablage {
+            override suspend fun beleg(id: Int, internalId: String) =
+                (if (internalId.isBlank()) repository.getReceiptById(id) else repository.getReceiptByInternalId(internalId))?.takeIf { it.deletionStatus != "DELETED" && it.deletionStatus != "DELETE_PENDING" }
+            override suspend fun speichern(beleg: Receipt) {
+                repository.insert(beleg)
+                // Die Änderung gilt, auch wenn das Hochladen scheitert.
+                com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
+                    if (FirestoreService.isCloudActive()) FirestoreService.saveReceipt(beleg)
+                    if (_isDriveConnected.value && _autoDriveBackup.value && !beleg.isArchivedToDrive) uploadReceiptToDriveInternal(beleg)
+                }
+            }
+        }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn) { _learnedRules.value = gehirn.alle() }
+    }
+
     internal val assistent by lazy {
-        AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value }) {
+        AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value },
+            { selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL } }, assistentAenderungen) {
             assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
                 wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
             }
@@ -5202,10 +5218,11 @@ data class AiSearchUiState(
 
             val editor = learnedRulesPrefs.edit()
             learnedRulesPrefs.all.keys
-                .filter { it.startsWith("rule_") }
+                .filter { it.startsWith("rule_") || it.startsWith(com.example.data.ProtokollPrefsSpeicher.PREFIX) }
                 .forEach(editor::remove)
             editor.apply()
             _learnedRules.value = emptyList()
+            assistentAenderungen.neuLaden()
             _bankStatementResult.value = null
             _isMatchingBankStatement.value = false
             _bankStatementResetVersion.value += 1

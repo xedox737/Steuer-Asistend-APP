@@ -39,7 +39,7 @@ import com.example.app.assistent.Zeile
 import com.example.app.assistent.Zeilenart
 import com.example.app.assistent.Ziel
 
-/** Alles, was die App vom Assistenten zeigt. Er antwortet ohne KI und ändert nichts. */
+/** Alles, was die App vom Assistenten zeigt. Er antwortet ohne KI und ändert nur, was der Nutzer als Vorschlag bestätigt. */
 internal object AssistentModul {
     /** Violetter Knopf im Kopfbereich jeder Seite. */
     @Composable
@@ -51,6 +51,13 @@ internal object AssistentModul {
             shape = RoundedCornerShape(14.dp), color = colors.content, contentColor = colors.container) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, if (open) "Assistent schließen" else "Assistent öffnen", Modifier.size(24.dp)) }
         }
+    }
+
+    /** Dieselbe Liste wie im Assistenten, für die KI-Einstellungen. */
+    @Composable
+    fun Protokoll(viewModel: ReceiptViewModel) {
+        val talk = viewModel.assistent
+        ChangeLog(talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty(), talk.stand.collectAsStateWithLifecycle().value, talk) { openTarget(viewModel, it) }
     }
 
     /** Auf breiten Fenstern eine Leiste neben der Seite, sonst ein Blatt darüber. Die Seite dahinter bleibt, wie sie ist. */
@@ -66,7 +73,10 @@ internal object AssistentModul {
                 AssistantContent(viewModel, state, close, onLeave = {}, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(top = 12.dp))
             }
         } else ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = 640.dp,
+            // Ab Android 16 finge das Blatt „Zurück“ sonst ab, bevor Menü, Protokoll oder Vorschau es sehen.
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
             containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+            BackHandler(onBack = close)
             AssistantContent(viewModel, state, close, onLeave = close, Modifier.fillMaxHeight(.94f).imePadding())
         }
     }
@@ -87,35 +97,43 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
     var input by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val ask = { text: String -> if (text.isNotBlank()) { focus.clearFocus(); input = ""; talk.fragen(text) } }
+    val history = talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val screen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val receiptId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     val open = { target: Ziel -> onLeave(); openTarget(viewModel, target) }
     val scroll = rememberScrollState()
     BackHandler(state.vorschau != null, talk::nichtSenden)
-    LaunchedEffect(state.frage, state.antwort, state.vorschau != null) { scroll.scrollTo(0) }
+    BackHandler(state.protokollOffen) { talk.protokoll(false) }
+    // Nach „Ändern“ soll die Karte stehen bleiben, wo sie ist.
+    LaunchedEffect(state.frage, state.antwort?.text, state.antwort != null, state.vorschau != null, state.protokollOffen) { scroll.scrollTo(0) }
 
     Column(modifier.testTag("assistant").padding(horizontal = Ui2.screenPadding).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Ui2IconTile(Icons.Outlined.AutoAwesome, Ui2Tone.Ai.colors)
             Column(Modifier.weight(1f)) {
                 Text("Assistent", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                if (helps || cloud != null) Ui2Badge(ai.provider.titel, Ui2Tone.Ai, Modifier.testTag("assistant_ai")) else Text("Fragen und finden", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (helps || cloud != null) Ui2Badge(ai.provider.titel, Ui2Tone.Ai, Modifier.testTag("assistant_ai")) else Text("Fragen, finden, zuordnen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (state.frage != null) IconButton(talk::zumAnfang, Modifier.testTag("assistant_start")) { Icon(Icons.AutoMirrored.Outlined.List, "Neue Frage und letzte Fragen") }
+            if (state.frage != null || state.protokollOffen) IconButton(talk::zumAnfang, Modifier.testTag("assistant_start")) { Icon(Icons.AutoMirrored.Outlined.List, "Neue Frage und letzte Fragen") }
             IconButton(onClose, Modifier.testTag("assistant_close")) { Icon(Icons.Outlined.Close, "Assistent schließen") }
         }
         Column(Modifier.weight(1f).verticalScroll(scroll).testTag("assistant_scroll"), Arrangement.spacedBy(10.dp)) {
-            if (properties.size > 1) {
+            if (properties.size > 1 && !state.protokollOffen) {
                 val names = listOf("" to "Alle Immobilien") + properties.map { it.propertyId to it.name.ifBlank { it.adresse } }
                 Ui2PropertyPicker(names.firstOrNull { it.first == state.propertyId }?.second ?: "Alle Immobilien", "Dafür gelten die Antworten", names, state.propertyId, "assistant_property", talk::immobilie)
             }
             val question = state.frage
-            if (question == null) {
-                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. " +
+            if (state.protokollOffen) ChangeLog(history, state, talk, open)
+            else if (question == null) {
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege ordne ich auf Wunsch zu; geändert wird erst, wenn du es übernimmst. " +
                     if (helps) "Verstehe ich eine Frage nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
                     else if (cloud != null) "Verstehe ich eine Frage nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
+                if (screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
                 Suggestion(Icons.Outlined.Psychology, "Im Gedächtnis nachsehen") { open(Ziel.Seite(com.example.app.assistent.Bereich.GEDAECHTNIS)) }
+                if (history.isNotEmpty()) Suggestion(Icons.Outlined.History, "Was du übernommen hast", "assistant_history") { talk.protokoll(true) }
                 if (state.zuletzt.isNotEmpty()) {
                     Text("Zuletzt gefragt", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.zuletzt.forEachIndexed { index, text -> Suggestion(Icons.Outlined.Search, text, "assistant_recent_$index") { ask(text) } }
@@ -141,6 +159,8 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
                     }
                 } else {
                     AnswerCards(answer, open)
+                    ProposalCards(viewModel, answer.vorschlaege, state, talk, open)
+                    if (answer.weiter.isNotEmpty()) Suggestion(Icons.Outlined.Sell, answer.weiter, "assistant_next") { ask(answer.weiter) }
                     if (cloud != null && state.angebot == cloud) Ui2Card {
                         Ui2ListRow("Mit ${cloud.titel} verstehen", Modifier.testTag("assistant_ask_cloud"), "Du siehst vorher, was gesendet wird", Icons.Outlined.AutoAwesome, Ui2Tone.Ai, onClick = { talk.vorschauen() })
                     }
@@ -151,7 +171,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             Ui2PrimaryButton("An ${cloud.titel} senden", talk::senden, Modifier.fillMaxWidth().testTag("assistant_send_cloud"), icon = Icons.AutoMirrored.Outlined.Send)
             Ui2SecondaryButton("Nicht senden", talk::nichtSenden, Modifier.fillMaxWidth().testTag("assistant_send_cancel"))
         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(input, { input = it }, Modifier.weight(1f).testTag("assistant_input"), placeholder = { Text("Frage oder Suchwort …") }, shape = CircleShape, maxLines = 3,
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f).testTag("assistant_input"), placeholder = { Text("Frage oder Auftrag …") }, shape = CircleShape, maxLines = 3,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { ask(input) }))
             FilledIconButton({ ask(input) }, Modifier.size(52.dp).testTag("assistant_send"), enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Outlined.Send, "Fragen") }
         }
@@ -195,7 +215,7 @@ private fun SendPreview(preview: Vorschau, name: String, talk: AssistentGespraec
     Ui2Notice("Prüfe den Text kurz: Einzelne Namen können übersehen werden.", Ui2Tone.Warning, Icons.Outlined.Warning, "assistant_preview_hint")
 }
 
-private fun openTarget(viewModel: ReceiptViewModel, target: Ziel) = when (target) {
+internal fun openTarget(viewModel: ReceiptViewModel, target: Ziel) = when (target) {
     is Ziel.Beleg -> viewModel.openReceiptDetail(target.id)
     is Ziel.Buchung -> viewModel.openBankTransactionDetails(target.id)
     is Ziel.Seite -> when (target.bereich) {
@@ -227,6 +247,7 @@ private fun Suggestion(icon: ImageVector, text: String, tag: String = "assistant
 private fun AnswerCards(answer: Antwort, open: (Ziel) -> Unit) {
     var all by rememberSaveable(answer) { mutableStateOf(false) }
     Bubble {
+        // Bei Vorschlägen stehen hier nur die Belege, zu denen keiner passt.
         Column(Modifier.testTag("assistant_answer").semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp)) {
             if (answer.verstanden.isNotBlank()) Text(answer.verstanden, Modifier.testTag("assistant_understood"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             answer.zahl?.let { Text(LedgerPresentation.money(it), Modifier.testTag("assistant_sum"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold) }

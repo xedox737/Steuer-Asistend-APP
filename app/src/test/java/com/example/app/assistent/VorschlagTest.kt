@@ -1,0 +1,123 @@
+package com.example.app.assistent
+
+import com.example.app.belege.*
+import com.example.app.gehirn.*
+import com.example.app.uebersicht.Zahlung
+import com.example.data.BankTransaction
+import com.example.data.Receipt
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Aufträge an den Assistenten: vorschlagen, übernehmen, zurücknehmen. */
+class VorschlagTest {
+    private val heute = LocalDate.of(2026, 11, 20)
+    private val reparatur = "Renovierungs- / Reparaturkosten & Investitionen"; private val betrieb = "Betriebs- / Nebenkosten"
+    private val buch = Woerterbuch(listOf(Woerterbuch.Immobilie("a", "Haus A", "Musterweg 1"), Woerterbuch.Immobilie("b", "Haus B", "Beispielstraße 2")),
+        listOf(Woerterbuch.Einheit("a", "a1", "WE01"), Woerterbuch.Einheit("b", "b1", "WE01"), Woerterbuch.Einheit("b", "b2", "WE02")),
+        mapOf(betrieb to listOf("Gebäudeversicherung", "Grundsteuer", "Gartenpflege"), reparatur to listOf("Sanitär", "Bad", "Stellplatz")),
+        emptySet(), setOf("Sanitär Beispiel GmbH", "Neuer Händler", "Muster Versicherung AG"))
+    private fun beleg(id: Int, name: String = "Sanitär Beispiel GmbH", haus: String = "", haupt: String = "", unter: String = "", datum: String = "2026-03-12", betrag: Double = 245.0) = Receipt(id = id, internalId = "r$id", aussteller = name, datum = datum,
+        uhrzeit = "", bruttobetrag = betrag, hauptkategorie = haupt, unterkategorie = unter, kontoNr = "", beschreibung = "", propertyId = haus, pruefstatus = "ZU_PRUEFEN", exportStatus = "ENTWURF")
+
+    private inner class Daten(val belege: List<Receipt>, val regeln: List<GehirnEintrag> = emptyList()) : AssistentDaten {
+        override val heute = this@VorschlagTest.heute
+        override suspend fun woerterbuch() = buch
+        override suspend fun zahlungen() = emptyList<Zahlung>()
+        override suspend fun offeneMieten(monate: List<YearMonth>) = emptyList<OffeneMiete>()
+        override suspend fun wiederkehrend() = emptyList<Wiederkehrend>()
+        override suspend fun aufgaben() = emptyList<Termin>()
+        override suspend fun belege() = belege
+        override suspend fun buchungen() = emptyList<BankTransaction>()
+        override suspend fun offeneBuchungen() = 0
+        override suspend fun dokumente() = emptyList<Dokument>()
+        override suspend fun notizen() = emptyList<Notiz>()
+        override suspend fun gelerntes() = regeln
+        override fun ohneImmobilie(beleg: Receipt) = beleg.propertyId.isBlank()
+        override fun konto(hauptkategorie: String, unterkategorie: String) = "K-$unterkategorie"
+        override suspend fun zuordnung(beleg: Receipt) = BelegErkennen { _, _ -> "" }.zuordnen(beleg, BelegErkennen.Eingabe(emptyList(), heute, regeln.map { it.alsBelegRegel() }, belege,
+            buch.immobilien.map { haus -> BelegObjekt(haus.id, haus.name, haus.adresse, "", buch.einheiten.filter { it.propertyId == haus.id }.map { BelegEinheit(it.unitId, it.name, "", "") }) }, emptyList()))
+    }
+    private fun Daten.frage(text: String, offen: Int? = null, haus: String = "") = runBlocking { AssistentFragen(this@frage).ausfuehren(AssistentFragen.Eingabe(text, haus, offen)) }
+    private fun Belegvorschlag.zeilen() = aenderungen.map { "${it.angabe.titel}: ${it.alt.ifEmpty { "leer" }} > ${it.neu}" }
+    private val frueher = listOf(beleg(1, haus = "a", haupt = reparatur, unter = "Sanitär"), beleg(2, haus = "a", haupt = reparatur, unter = "Sanitär"))
+
+    @Test fun `ordnet den offenen Beleg zu und macht ihn fertig`() {
+        val antwort = Daten(frueher + beleg(3)).frage("Ordne den Beleg der WE01 in Haus A zu und mach ihn fertig", 3)
+        val vorschlag = antwort.vorschlaege.single(); assertTrue(antwort.auftrag)
+        assertEquals(listOf("Immobilie: leer > Haus A", "Wohnung: leer > WE01", "Kategorie: leer > Sanitär", "Status: Zu prüfen > Geprüft"), vorschlag.zeilen())
+        assertEquals(listOf("Sanitär Beispiel GmbH war bei dir schon 2-mal „Sanitär“."), vorschlag.gruende); assertEquals("K-Sanitär", vorschlag.neu.kontoNr); assertEquals("EXPORTBEREIT", vorschlag.neu.exportStatus)
+    }
+
+    @Test fun `ändert Eingetragenes nur auf Wunsch`() {
+        val daten = Daten(frueher + beleg(3, haus = "b", haupt = betrieb, unter = "Gartenpflege"))
+        assertTrue(daten.frage("Diesen Beleg zuordnen", 3).vorschlaege.isEmpty())
+        assertEquals(listOf("Kategorie: Gartenpflege > Bad"), daten.frage("Setze die Kategorie auf Bad", 3).vorschlaege.single().zeilen())
+        assertEquals("gleich heißende Wohnung im Haus des Belegs", "b1", daten.frage("Ordne ihn WE01 zu", 3).vorschlaege.single().neu.unitId)
+        // Beim Umzug in ein anderes Haus bleibt keine fremde Wohnung stehen.
+        val mitWohnung = Daten(listOf(beleg(4, haus = "b", haupt = betrieb, unter = "Gartenpflege").copy(unitId = "b2", wohneinheit = "WE02")))
+        mitWohnung.frage("Ordne den Beleg Haus A zu", 4).vorschlaege.single().let { assertEquals("a", it.neu.propertyId); assertEquals("" to "", it.neu.unitId to it.neu.einheit); assertEquals(listOf("Immobilie: Haus B > Haus A", "Wohnung: WE02 > Ganzes Haus"), it.zeilen()) }
+    }
+
+    @Test fun `findet Belege über Händler und Liste`() {
+        val daten = Daten(frueher + beleg(3) + beleg(4, "Neuer Händler") + beleg(5, "Muster Versicherung AG", haus = "b", haupt = betrieb, unter = "Gebäudeversicherung"))
+        daten.frage("Vorschläge für Belege ohne Zuordnung").let { assertEquals(listOf("Auch die früheren Belege von Sanitär Beispiel GmbH gehören zu dieser Immobilie.", "Sanitär Beispiel GmbH war bei dir schon 2-mal „Sanitär“."), it.vorschlaege.single().gruende); assertEquals(listOf(3), it.vorschlaege.map { v -> v.belegId }); assertEquals(listOf("Neuer Händler"), it.zeilen.map { z -> z.titel }) }
+        assertEquals(listOf(5), daten.frage("Ordne den Beleg von Muster Versicherung Haus A zu").vorschlaege.map { it.belegId })
+        assertEquals("die Liste gilt auch neben einem offenen Beleg", listOf(3), daten.frage("Vorschläge für alle Belege", 5).vorschlaege.map { it.belegId })
+        assertEquals(AssistentFragen(daten).let { "Vorschläge für Belege ohne Zuordnung" }, daten.frage("Belege ohne Zuordnung").weiter)
+    }
+
+    @Test fun `fragt zurück statt zu raten`() {
+        val daten = Daten(frueher + beleg(3))
+        fun absage(text: String, offen: Int? = 3) = daten.frage(text, offen).also { assertTrue(text, it.auftrag && it.vorschlaege.isEmpty()) }.text
+        assertTrue("Raumschiff" in absage("Ordne den Beleg Raumschiff zu")); assertTrue("Welchen Beleg" in absage("Ordne den Beleg Haus A zu", null))
+        assertTrue("mehrere Kategorien" in absage("Setze die Kategorie auf Reparaturen")); assertTrue("Beleg für Beleg" in absage("Mach alle Belege fertig"))
+        assertTrue("Löschen" in absage("Lösche den Beleg")); assertTrue("Bankbuchungen" in absage("Ordne die Buchung Haus A zu")); assertTrue("mehrere Immobilien" in absage("Ordne ihn Haus A und Haus B zu"))
+        assertTrue(Daten(listOf(beleg(3))).frage("Ordne ihn WE01 zu", 3).let { it.vorschlaege.isEmpty() && "mehreren Immobilien" in it.zeilen.single().untertitel })
+        listOf("Welche Belege muss ich prüfen?", "Belege ohne Zuordnung", "Was habe ich 2026 für Gartenpflege ausgegeben?", "Welche Belege sind nicht bestätigt?", "Feuerlöscher", "Sanitär Beispiel").forEach { assertNull(it, AuftragVerstehen.verstehen(it, heute, buch)) }
+        assertNull("Aufträge gehen nicht an eine KI", runBlocking { AssistentFragen(daten).let { f -> AssistentFragen.Eingabe("Ordne den Beleg Raumschiff zu", belegId = 3).let { e -> f.auftrag(e, f.ausfuehren(e)) } } })
+    }
+
+    @Test fun `bestätigt nichts Unvollständiges und nichts Freigegebenes`() {
+        Daten(listOf(beleg(3, haus = "a", haupt = betrieb, unter = "Grundsteuer", betrag = 0.0))).frage("Mach ihn fertig", 3).let { assertTrue(it.vorschlaege.isEmpty()); assertTrue("Betrag fehlt" in it.zeilen.single().untertitel) }
+        listOf(beleg(3).copy(freigabestatus = "FREIGEGEBEN"), beleg(3).copy(exportStatus = "EXPORTIERT")).forEach { fest ->
+            Daten(frueher + fest).frage("Diesen Beleg zuordnen", 3).let { assertTrue(it.vorschlaege.isEmpty()); assertTrue("nur du selbst" in it.zeilen.single().untertitel) }
+        }
+    }
+
+    private class Ablage(var belege: List<Receipt>) : Belegablage, ProtokollSpeicher, GehirnSpeicher {
+        val eintraege = linkedMapOf<String, Protokolleintrag>(); val wissen = mutableMapOf<String, GehirnEintrag>(); var kaputt = false
+        override suspend fun beleg(id: Int, internalId: String) = belege.firstOrNull { it.internalId == internalId }
+        override suspend fun speichern(beleg: Receipt) { check(!kaputt); belege = belege.map { if (it.internalId == beleg.internalId) beleg else it } }
+        override fun eintrag(id: String) = eintraege[id]
+        override fun sichern(eintrag: Protokolleintrag) { eintraege[eintrag.id] = eintrag }
+        override fun entfernen(id: String) { eintraege.remove(id) }
+        override fun aendern(aussteller: String, aenderung: (GehirnEintrag?) -> GehirnEintrag?) { aenderung(wissen[aussteller]).let { if (it == null) wissen.remove(aussteller) else wissen[aussteller] = it } }
+        fun uebernehmen(v: Belegvorschlag) = runBlocking { VorschlagUebernehmen(this@Ablage, this@Ablage, this@Ablage) { LocalDateTime.of(2026, 11, 20, 10, 0) }.ausfuehren(v) }
+        fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(this@Ablage, this@Ablage, this@Ablage).ausfuehren(id) }
+    }
+
+    @Test fun `übernimmt, lernt und nimmt beides genau zurück`() {
+        val vorher = frueher + beleg(3).copy(beschreibung = "bleibt", allocationsJson = "x"); val ablage = Ablage(vorher)
+        val alteRegel = GehirnEintrag("Sanitär Beispiel GmbH", reparatur, "Bad", "1", count = 3); ablage.wissen[alteRegel.aussteller] = alteRegel
+        val vorschlag = Daten(vorher).frage("Ordne ihn Haus A zu, Kategorie Sanitär, und mach ihn fertig", 3).vorschlaege.single()
+        val ergebnis = ablage.uebernehmen(vorschlag); assertEquals("", ergebnis.fehler)
+        ablage.belege.last().let { assertEquals(vorschlag.neu, Belegstand.von(it)); assertEquals("bleibt", it.beschreibung); assertEquals("x", it.allocationsJson) }
+        assertEquals("Sanitär" to 1, ablage.wissen.getValue(alteRegel.aussteller).let { it.unterkategorie to it.count })
+        assertTrue("Zweimal geht nicht", ablage.uebernehmen(vorschlag).fehler.isNotEmpty()); assertEquals(1, ablage.eintraege.size)
+        assertEquals("", ablage.zurueck(ergebnis.protokollId).fehler); assertEquals(vorher, ablage.belege); assertEquals(alteRegel, ablage.wissen[alteRegel.aussteller])
+        assertTrue(ablage.eintraege.getValue(ergebnis.protokollId).zurueckgenommen.isNotEmpty()); assertEquals("", ablage.zurueck(ergebnis.protokollId).fehler); assertEquals(vorher, ablage.belege)
+    }
+
+    @Test fun `überschreibt nie, was jemand danach eingetragen hat`() {
+        val vorher = frueher + beleg(3); val ablage = Ablage(vorher); val vorschlag = Daten(vorher).frage("Diesen Beleg zuordnen", 3).vorschlaege.single()
+        ablage.belege = vorher.map { if (it.id == 3) it.copy(bruttobetrag = 1.0) else it }; assertTrue(ablage.uebernehmen(vorschlag).fehler.isNotEmpty()); assertTrue(ablage.eintraege.isEmpty())
+        ablage.belege = vorher; val id = ablage.uebernehmen(vorschlag).protokollId
+        val spaeter = ablage.belege.map { if (it.id == 3) it.copy(propertyId = "b") else it }; ablage.belege = spaeter; assertTrue(ablage.zurueck(id).fehler.isNotEmpty()); assertEquals(spaeter, ablage.belege)
+        ablage.belege = spaeter.map { if (it.id == 3) vorschlag.neu.auf(it).copy(freigabestatus = "FREIGEGEBEN") else it }; assertTrue("DATEV" in ablage.zurueck(id).fehler)
+        Ablage(vorher).let { it.kaputt = true; assertThrows(IllegalStateException::class.java) { it.uebernehmen(vorschlag) }; assertTrue("kein Eintrag ohne Änderung", it.eintraege.isEmpty() && it.wissen.isEmpty()) }
+    }
+}

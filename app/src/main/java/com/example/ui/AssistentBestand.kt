@@ -4,6 +4,10 @@ import android.content.Context
 import com.example.api.AiAnalysisException
 import com.example.api.ReceiptAnalysisProvider
 import com.example.app.assistent.*
+import com.example.app.belege.BelegEinheit
+import com.example.app.belege.BelegErkennen
+import com.example.app.belege.BelegObjekt
+import com.example.app.gehirn.GehirnSpeicher
 import com.example.app.gehirn.Notiz
 import com.example.app.gehirn.Wiederkehrend
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
@@ -48,6 +52,18 @@ internal suspend fun assistentBestand(
         // Auch frühere Mieter dürfen nicht an eine Cloud-KI gehen.
         (belege.map { it.mieter } + einheiten.flatMap { (haus, liste) -> liste.flatMap { TenantHistoryStore.load(context, haus.propertyId, PropertyUnitScopedData.stableUnitId(haus.propertyId, it), it.name).map { zeit -> zeit.tenantName } } }).filterTo(mutableSetOf()) { it.isNotBlank() })
 
+    val erkennen = BelegErkennen(ReceiptCategories::getSuggestedKonto)
+    val buchungVon = links.groupBy({ it.receiptId }, { it.transactionId })
+    val buchungNachId = buchungen.associateBy { it.transactionId }
+    val bekannt by lazy {
+        BelegErkennen.Eingabe(emptyList(), LocalDate.now(), gelerntes.map { it.alsBelegRegel() }, belege, aktive.map { haus ->
+            BelegObjekt(haus.propertyId, haus.name, haus.adresse, haus.wohnort, einheiten.getValue(haus).map { BelegEinheit(PropertyUnitScopedData.stableUnitId(haus.propertyId, it), it.name, it.label, it.mieter) })
+        }, buchungen)
+    }
+    val haeuser = immobilien.mapTo(mutableSetOf()) { it.propertyId }
+    // Belege aus der Zeit vor mehreren Immobilien gehören zur ersten.
+    if (immobilien.any { it.id == 1 }) haeuser += StableDocumentIdentity.LEGACY_PROPERTY_ID
+
     object : AssistentDaten {
         override val heute: LocalDate = LocalDate.now()
         override suspend fun woerterbuch() = buch
@@ -67,6 +83,9 @@ internal suspend fun assistentBestand(
         override suspend fun dokumente() = dokumente
         override suspend fun notizen() = notizen
         override suspend fun gelerntes() = gelerntes
+        override fun ohneImmobilie(beleg: Receipt) = beleg.propertyId !in haeuser
+        override fun konto(hauptkategorie: String, unterkategorie: String) = ReceiptCategories.getSuggestedKonto(hauptkategorie, unterkategorie)
+        override suspend fun zuordnung(beleg: Receipt) = erkennen.zuordnen(beleg, bekannt.copy(ausBuchung = buchungVon[beleg.id]?.singleOrNull()?.let(buchungNachId::get)))
     }
 }
 
@@ -74,7 +93,32 @@ internal suspend fun assistentBestand(
 internal data class AssistentStand(val offen: Boolean = false, val propertyId: String = "", val frage: String? = null, val antwort: Antwort? = null, val zuletzt: List<String> = emptyList(),
     /** Die Antwort ohne KI, solange die KI noch überlegt. */ val vorlaeufig: Antwort? = null, /** Welche KI gerade überlegt. */ val wartetAuf: ReceiptAnalysisProvider? = null,
     /** Diese Cloud-KI könnte helfen, wenn der Nutzer es will. */ val angebot: ReceiptAnalysisProvider? = null,
-    /** Was an [angebot] gesendet würde. Gesendet wird erst mit [AssistentGespraech.senden]. */ val vorschau: Vorschau? = null)
+    /** Was an [angebot] gesendet würde. Gesendet wird erst mit [AssistentGespraech.senden]. */ val vorschau: Vorschau? = null,
+    /** Der Beleg, der beim Fragen offen war. */ val belegId: Int? = null,
+    /** Je Beleg der Protokolleintrag einer übernommenen Änderung. */ val erledigt: Map<Int, String> = emptyMap(), val fehler: Map<Int, String> = emptyMap(), val laeuft: Boolean = false,
+    val protokollOffen: Boolean = false)
+
+/** Führt bestätigte Vorschläge aus. Nur hier ändert der Assistent etwas. */
+internal class AssistentAenderungen(private val scope: CoroutineScope, private val belege: Belegablage, private val protokoll: ProtokollPrefsSpeicher, private val gehirn: GehirnSpeicher, private val danach: () -> Unit) {
+    private val _eintraege = MutableStateFlow(protokoll.alle())
+    val eintraege = _eintraege.asStateFlow()
+    fun neuLaden() { _eintraege.value = protokoll.alle() }
+
+    fun uebernehmen(vorschlag: Belegvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { VorschlagUebernehmen(belege, protokoll, gehirn).ausfuehren(vorschlag) }
+    fun zuruecknehmen(id: String, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { AenderungZuruecknehmen(belege, protokoll, gehirn).ausfuehren(id) }
+
+    private fun ausfuehren(fertig: (Aenderungsergebnis) -> Unit, aktion: suspend () -> Aenderungsergebnis) {
+        try {
+            OfflineBackupCoordinator.shared.launch(scope) {
+                val ergebnis = try { withContext(Dispatchers.IO) { aktion() } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    com.example.util.DiagnosticLog.e("Assistent", "Änderung konnte nicht gespeichert werden")
+                    Aenderungsergebnis(fehler = "Das konnte nicht gespeichert werden. Bitte versuche es noch einmal.")
+                }
+                neuLaden(); danach(); fertig(ergebnis)
+            }
+        } catch (e: OfflineBackupValidationException) { fertig(Aenderungsergebnis(fehler = e.message.orEmpty())) }
+    }
+}
 
 /** Verbindung zur KI. Ohne eine bleibt es bei den festen Regeln. */
 internal interface AssistentKi {
@@ -84,7 +128,7 @@ internal interface AssistentKi {
 }
 
 /** Das laufende Gespräch. Es übersteht Drehen und Seitenwechsel, aber nicht das Beenden der App. */
-internal class AssistentGespraech(private val scope: CoroutineScope, private val ki: AssistentKi? = null, private val bestand: suspend () -> AssistentDaten) {
+internal class AssistentGespraech(private val scope: CoroutineScope, private val ki: AssistentKi? = null, private val offenerBeleg: () -> Int? = { null }, val aenderungen: AssistentAenderungen? = null, private val bestand: suspend () -> AssistentDaten) {
     private val _stand = MutableStateFlow(AssistentStand())
     val stand = _stand.asStateFlow()
     private var suche: Job? = null
@@ -96,19 +140,19 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
 
     /** Beim Schließen verfällt eine offene Vorschau; gesendet ist dann nichts. */
     fun oeffnen(offen: Boolean) = _stand.update { it.copy(offen = offen, vorschau = null) }
-    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null, vorlaeufig = null, wartetAuf = null, angebot = null, vorschau = null) } }
+    fun zumAnfang() { suche?.cancel(); _stand.update { it.copy(frage = null, antwort = null, vorlaeufig = null, wartetAuf = null, angebot = null, vorschau = null, protokollOffen = false) } }
     /** Eine schon beantwortete Frage gilt sofort für die neue Auswahl. */
-    fun immobilie(id: String) { _stand.update { it.copy(propertyId = id) }; _stand.value.frage?.let(::fragen) }
+    fun immobilie(id: String) { _stand.update { it.copy(propertyId = id) }; _stand.value.let { stand -> stand.frage?.let { fragen(it, stand.belegId) } } }
 
-    fun fragen(text: String) {
+    fun fragen(text: String, belegId: Int? = offenerBeleg()) {
         val frage = text.trim().ifEmpty { return }
-        _stand.update { it.copy(frage = frage, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
-        starten(null) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId)) }
+        _stand.update { it.copy(frage = frage, belegId = belegId, protokollOffen = false, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
+        starten(null) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId, belegId)) }
     }
 
     private fun starten(vorlaeufig: Antwort?, wartetAuf: ReceiptAnalysisProvider? = null, arbeit: suspend () -> Ergebnis) {
         suche?.cancel()
-        _stand.update { it.copy(antwort = null, vorlaeufig = vorlaeufig, wartetAuf = wartetAuf, angebot = null, vorschau = null) }
+        _stand.update { it.copy(antwort = null, vorlaeufig = vorlaeufig, wartetAuf = wartetAuf, angebot = null, vorschau = null, erledigt = emptyMap(), fehler = emptyMap()) }
         suche = scope.launch {
             val ergebnis = try { withContext(Dispatchers.Default) { arbeit() } } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 com.example.util.DiagnosticLog.e("Assistent", "Frage konnte nicht beantwortet werden")
@@ -170,6 +214,41 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
         val anbieter = stand.angebot ?: return; val vorschau = stand.vorschau ?: return; val ohneKi = stand.antwort ?: return
         starten(ohneKi, anbieter) {
             mitKi(AssistentFragen(bestand()), AssistentFragen.Eingabe(frage, stand.propertyId), ohneKi, anbieter, vorschau.auftrag)
+        }
+    }
+
+    fun protokoll(offen: Boolean) = _stand.update { it.copy(protokollOffen = offen) }
+
+    fun uebernehmen(vorschlag: Belegvorschlag) = aendern(vorschlag.belegId) { aktion, fertig -> aktion.uebernehmen(vorschlag, fertig) }
+    fun zuruecknehmen(eintrag: Protokolleintrag) = aendern(eintrag.belegId) { aktion, fertig -> aktion.zuruecknehmen(eintrag.id, fertig) }
+
+    private fun aendern(belegId: Int, aktion: (AssistentAenderungen, (Aenderungsergebnis) -> Unit) -> Unit) {
+        val ausfuehrer = aenderungen ?: return
+        // Ein doppelter Tipp würde sonst als zweite Änderung gelten.
+        if (_stand.value.laeuft) return
+        _stand.update { it.copy(laeuft = true, fehler = it.fehler - belegId) }
+        aktion(ausfuehrer) { ergebnis -> _stand.update { stand ->
+            val gilt = ausfuehrer.eintraege.value.any { it.id == ergebnis.protokollId && it.zurueckgenommen.isEmpty() }
+            stand.copy(laeuft = false, fehler = if (ergebnis.fehler.isEmpty()) stand.fehler else stand.fehler + (belegId to ergebnis.fehler),
+                erledigt = if (ergebnis.fehler.isNotEmpty()) stand.erledigt else if (gilt) stand.erledigt + (belegId to ergebnis.protokollId) else stand.erledigt - belegId)
+        } }
+    }
+
+    /** Der Nutzer ändert den Vorschlag, bevor er ihn übernimmt. */
+    fun anpassen(vorschlag: Belegvorschlag, ziel: Belegziel) {
+        val frage = _stand.value.frage
+        scope.launch {
+            val neu = try {
+                withContext(Dispatchers.Default) {
+                    val daten = bestand()
+                    daten.belege().firstOrNull { it.id == vorschlag.belegId }?.let { BelegVorschlagen(daten).ausfuehren(BelegVorschlagen.Eingabe(it, ziel)) }
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { com.example.util.DiagnosticLog.e("Assistent", "Vorschlag konnte nicht angepasst werden"); null }
+            _stand.update { stand ->
+                if (stand.frage != frage || stand.antwort == null) stand
+                else if (neu == null) stand.copy(fehler = stand.fehler + (vorschlag.belegId to "Dieser Beleg ist nicht mehr vorhanden."))
+                else stand.copy(antwort = stand.antwort.copy(vorschlaege = stand.antwort.vorschlaege.map { if (it.belegId == neu.belegId) neu else it }), fehler = stand.fehler - neu.belegId)
+            }
         }
     }
 

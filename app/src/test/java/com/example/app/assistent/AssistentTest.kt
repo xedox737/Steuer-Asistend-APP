@@ -41,6 +41,9 @@ class AssistentTest {
         override suspend fun dokumente() = listOf(Dokument("Mietvertrag WE01", "a", "2024-01-01"))
         override suspend fun notizen() = notizen
         override suspend fun gelerntes() = gelernt
+        override fun ohneImmobilie(beleg: Receipt) = beleg.propertyId.isBlank()
+        override suspend fun zuordnung(beleg: Receipt) = Belegzuordnung()
+        override fun konto(hauptkategorie: String, unterkategorie: String) = ""
     }
     private fun Daten.antwort(text: String, haus: String = "") = runBlocking { AssistentFragen(this@antwort).ausfuehren(AssistentFragen.Eingabe(text, haus)) }
 

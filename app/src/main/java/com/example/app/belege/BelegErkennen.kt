@@ -2,6 +2,7 @@ package com.example.app.belege
 
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe
+import com.example.app.assistent.Belegzuordnung
 import com.example.app.belege.BelegText.anschrift
 import com.example.app.belege.BelegText.enthaelt
 import com.example.app.belege.BelegText.nameOhneRechtsform
@@ -93,6 +94,30 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
             },
             pruefen = pruefen, positionen = rechnung?.positionen().orEmpty(), eRechnung = rechnung != null
         )
+    }
+
+    /** Kategorie und Ort eines schon gespeicherten Belegs, mit einem Grund zum Anzeigen. [Eingabe.ausBuchung] ist die verbundene Bankbuchung. */
+    fun zuordnen(beleg: Receipt, stand: Eingabe): Belegzuordnung {
+        val e = stand.copy(zeilen = listOf(beleg.aussteller, beleg.beschreibung) + beleg.getPositionenList().map { it.bezeichnung }, belege = stand.belege.filter { it.id != beleg.id }, rechnung = null)
+        val name = beleg.aussteller
+        val kategorie = kategorie(e, name); val wahl = kategorie.wert
+        val gleich = if (wahl == null) 0 else e.belege.count { gleicherAussteller(it.aussteller, name) && it.hauptkategorie == wahl.hauptkategorie && it.unterkategorie == wahl.unterkategorie }
+        val titel = wahl?.unterkategorie?.ifBlank { wahl.hauptkategorie }.orEmpty()
+        val objekt = objekt(e, name, e.ausBuchung); val treffer = objekt.wert
+        return Belegzuordnung(treffer?.propertyId.orEmpty(), treffer?.let(::einheit)?.first?.unitId.orEmpty(), when {
+            treffer == null -> ""
+            e.ausBuchung?.propertyId == treffer.propertyId -> "Die verbundene Bankbuchung gehört zu dieser Immobilie."
+            objekt.pruefen?.endsWith("Gedächtnis hinterlegt") == true -> "So steht es im Gedächtnis."
+            objekt.pruefen != null -> "Auch die früheren Belege von $name gehören zu dieser Immobilie."
+            strasse(treffer.objekt.adresse)?.let { enthaelt(treffer.text, it) } == true -> "Die Anschrift steht im Beleg."
+            regel(e, name)?.let { it.eigene && it.propertyId == treffer.propertyId } == true -> "Deine feste Regel für $name."
+            else -> "Es gibt nur diese Immobilie."
+        }, wahl?.hauptkategorie.orEmpty(), wahl?.unterkategorie.orEmpty(), when {
+            wahl == null -> ""
+            wahl.eigene -> "Deine feste Regel: $name ist „$titel“."
+            gleich > 0 -> "$name war bei dir schon $gleich-mal „$titel“." + if (kategorie.pruefen?.startsWith("Bei diesem") == true) " Es gab aber auch andere Kategorien." else ""
+            else -> kategorie.pruefen?.let { "$it." } ?: "So steht es im Gedächtnis."
+        })
     }
 
     private fun cent(betrag: Double) = Math.round(betrag * 100)

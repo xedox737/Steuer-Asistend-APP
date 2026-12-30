@@ -69,7 +69,7 @@ internal object PersistentPreferenceInventory {
         "tenant_history_prefs" -> key.startsWith("history_")
         "unit_status_meta_prefs" -> unitStatusDataKey.matches(key)
         "unit_rental_detail_prefs" -> unitRentalDataKey.matches(key)
-        "ki_learned_rules_prefs" -> key.startsWith("rule_") || key.startsWith("ruhe_") || key.startsWith("notiz_")
+        "ki_learned_rules_prefs" -> key.startsWith("rule_") || key.startsWith("ruhe_") || key.startsWith("notiz_") || key.startsWith("protokoll_")
         "utility_statement_prefs" -> key.startsWith("statement_") || key.startsWith("consumption_")
         else -> false
     }
