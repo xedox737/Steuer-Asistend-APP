@@ -52,10 +52,11 @@ internal enum class BankSort(val label: String) { NEWEST("Neueste zuerst"), OLDE
 
 internal object BankCompactUiPolicy {
     private val whitespace = Regex("\\s+")
+    fun isOpen(transaction: BankTransaction) = BankClassificationPolicy.decision(transaction).requiresReceiptReview && transaction.reconciliationStatus == BankReconciliationStatus.OPEN
     fun counts(transactions: List<BankTransaction>): BankCompactCounts = BankCompactCounts(
         all = transactions.size,
         toReview = transactions.count(BankDatevPrecheckPolicy::needsReviewInbox),
-        open = transactions.count { BankClassificationPolicy.decision(it).requiresReceiptReview && it.reconciliationStatus == BankReconciliationStatus.OPEN },
+        open = transactions.count(::isOpen),
         matched = transactions.count { it.reconciliationStatus == BankReconciliationStatus.MATCHED },
         partial = transactions.count { it.reconciliationStatus == BankReconciliationStatus.PARTIAL },
         review = transactions.count { it.reconciliationStatus == BankReconciliationStatus.REVIEW },
@@ -68,7 +69,7 @@ internal object BankCompactUiPolicy {
     fun filter(transactions: List<BankTransaction>, filter: BankCompactFilter): List<BankTransaction> = when (filter) {
         BankCompactFilter.ALL -> transactions
         BankCompactFilter.TO_REVIEW -> transactions.filter(BankDatevPrecheckPolicy::needsReviewInbox)
-        BankCompactFilter.OPEN -> transactions.filter { BankClassificationPolicy.decision(it).requiresReceiptReview && it.reconciliationStatus == BankReconciliationStatus.OPEN }
+        BankCompactFilter.OPEN -> transactions.filter(::isOpen)
         BankCompactFilter.MATCHED -> transactions.filter { it.reconciliationStatus == BankReconciliationStatus.MATCHED }
         BankCompactFilter.PARTIAL -> transactions.filter { it.reconciliationStatus == BankReconciliationStatus.PARTIAL }
         BankCompactFilter.REVIEW -> transactions.filter { it.reconciliationStatus == BankReconciliationStatus.REVIEW }

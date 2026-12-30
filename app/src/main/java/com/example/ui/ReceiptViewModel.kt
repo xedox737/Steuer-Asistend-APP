@@ -372,13 +372,14 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     /** Fachliche Aktionen des Bankmoduls; hier werden nur die Meldungen formuliert. */
     private val bankimport by lazy { com.example.app.bank.Bankimport(database) }
-    internal val bankbuchungen by lazy {
-        com.example.app.bank.Bankbuchungen(database, object : com.example.app.bank.Belegbestand {
-            override suspend fun beleg(id: Int) = repository.getReceiptById(id)
-            override suspend fun speichern(beleg: Receipt) { repository.insert(beleg) }
-            override fun unitId(beleg: Receipt) = resolveReceiptUnitId(beleg.propertyId, beleg.wohneinheit, beleg.unitId)
-        })
+    private val bankbelege = object : com.example.app.bank.Belegbestand {
+        override suspend fun beleg(id: Int) = repository.getReceiptById(id)
+        override suspend fun speichern(beleg: Receipt) { repository.insert(beleg) }
+        override fun unitId(beleg: Receipt) = resolveReceiptUnitId(beleg.propertyId, beleg.wohneinheit, beleg.unitId)
     }
+    internal val bankbuchungen by lazy { com.example.app.bank.Bankbuchungen(database, bankbelege) }
+    /** Die Buchung, deren Details gerade zu sehen sind. */
+    internal val shownBankTransactionId = MutableStateFlow<String?>(null)
 
     /** Ergebnis der letzten Bankaktion; die Bankseite blendet es kurz ein. */
     private val _bankMessage = MutableStateFlow(BankUndoNotice())
@@ -685,12 +686,15 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     if (_isDriveConnected.value && _autoDriveBackup.value && !beleg.isArchivedToDrive) uploadReceiptToDriveInternal(beleg)
                 }
             }
-        }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn) { _learnedRules.value = gehirn.alle() }
+        }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn, BankVorschlagsablage(database, bankbuchungen, bankbelege) {
+            // „Rückgängig“ auf der Bankseite würde sonst diese Änderung mit überschreiben.
+            _bankUndoNotice.value = BankUndoNotice(); bankUndoSnapshot = emptyList()
+        }) { _learnedRules.value = gehirn.alle() }
     }
 
     internal val assistent by lazy {
         AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value },
-            { selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL } }, assistentAenderungen) {
+            { Offenes(selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }, shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }) }, assistentAenderungen) {
             assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
                 wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
             }

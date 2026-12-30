@@ -29,7 +29,7 @@ class ModulGrenzenTest {
 
     /** Verstehen darf mit einer KI, rechnen und nachsehen nie. */
     @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
-        assertEquals(7, sources.keys.count { it.startsWith("app/assistent/") })
+        assertEquals(8, sources.keys.count { it.startsWith("app/assistent/") })
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it.startsWith("app/assistent/") })
     }
 

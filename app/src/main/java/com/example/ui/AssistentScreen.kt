@@ -99,6 +99,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
     val ask = { text: String -> if (text.isNotBlank()) { focus.clearFocus(); input = ""; talk.fragen(text) } }
     val history = talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty()
     val screen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val transactionId by viewModel.shownBankTransactionId.collectAsStateWithLifecycle()
     val receiptId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     val open = { target: Ziel -> onLeave(); openTarget(viewModel, target) }
     val scroll = rememberScrollState()
@@ -125,10 +126,11 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             val question = state.frage
             if (state.protokollOffen) ChangeLog(history, state, talk, open)
             else if (question == null) {
-                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege ordne ich auf Wunsch zu; geändert wird erst, wenn du es übernimmst. " +
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu; geändert wird erst, wenn du es übernimmst. " +
                     if (helps) "Verstehe ich eine Frage nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
                     else if (cloud != null) "Verstehe ich eine Frage nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
                 if (screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
+                if (screen == AppScreen.BANK) (if (transactionId != null) "Diese Buchung zuordnen" else "Vorschläge für offene Buchungen").let { text -> Suggestion(Icons.Outlined.AccountBalance, text, "assistant_suggestion_bank") { ask(text) } }
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
@@ -159,7 +161,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
                     }
                 } else {
                     AnswerCards(answer, open)
-                    ProposalCards(viewModel, answer.vorschlaege, state, talk, open)
+                    ProposalCards(viewModel, answer, state, talk, open)
                     if (answer.weiter.isNotEmpty()) Suggestion(Icons.Outlined.Sell, answer.weiter, "assistant_next") { ask(answer.weiter) }
                     if (cloud != null && state.angebot == cloud) Ui2Card {
                         Ui2ListRow("Mit ${cloud.titel} verstehen", Modifier.testTag("assistant_ask_cloud"), "Du siehst vorher, was gesendet wird", Icons.Outlined.AutoAwesome, Ui2Tone.Ai, onClick = { talk.vorschauen() })

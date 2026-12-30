@@ -44,6 +44,14 @@ interface AssistentDaten {
     /** Was sich aus Gedächtnis, früheren Belegen, Anschriften und verbundener Buchung über den Beleg ableiten lässt. */
     suspend fun zuordnung(beleg: Receipt): Belegzuordnung
     fun konto(hauptkategorie: String, unterkategorie: String): String
+    /** Dieselben Buchungen, die [offeneBuchungen] zählt. */
+    fun istOffen(buchung: BankTransaction): Boolean
+    suspend fun buchungswissen(buchung: BankTransaction): Buchungswissen
+}
+
+internal object AssistentText {
+    private val format = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    fun tag(datum: String): String = runCatching { format.format(LocalDate.parse(datum)) }.getOrDefault("")
 }
 
 enum class Bereich { MIETEN, BELEGE, BANK, IMMOBILIEN, DOKUMENTE, GEDAECHTNIS }
@@ -57,18 +65,18 @@ data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String =
 
 /** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
 data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "",
-    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Antwort auf einen Auftrag; geändert ist damit noch nichts. */ val auftrag: Boolean = false, val vorschlaege: List<Belegvorschlag> = emptyList(),
+    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Antwort auf einen Auftrag; geändert ist damit noch nichts. */ val auftrag: Boolean = false, val vorschlaege: List<Belegvorschlag> = emptyList(), val buchungsvorschlaege: List<Buchungsvorschlag> = emptyList(),
     /** Ein passender Auftrag, den der Nutzer antippen kann. */ val weiter: String = "", /** Name der KI, die geholfen hat, die Frage zu verstehen. */ val mitKi: String = "")
 
 /** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn eine KI beim Verstehen hilft. */
 class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
     /** [propertyId] ist die im Assistenten gewählte Immobilie. Nennt die Frage selbst eine, gilt die. */
-    data class Eingabe(val text: String, val propertyId: String = "", /** Der Beleg, der gerade offen ist. */ val belegId: Int? = null)
+    data class Eingabe(val text: String, val propertyId: String = "", /** Der Beleg, der gerade offen ist. */ val belegId: Int? = null, /** Oder die Bankbuchung. */ val buchungId: String? = null)
 
     override val stufe = Gefahrenstufe.LESEN
 
     override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
-        AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch())?.let { return vorschlagen(it, eingabe) }
+        AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null)?.let { return if (it.bank && it.absage.isEmpty()) buchungenVorschlagen(it, eingabe) else vorschlagen(it, eingabe) }
         return beantworten(FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch()).inAuswahl(eingabe))
     }
 
@@ -104,7 +112,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     /** Sucht die gemeinten Belege und schlägt je Beleg etwas vor. Gespeichert wird hier nichts. */
     private suspend fun vorschlagen(auftrag: Auftrag, eingabe: Eingabe): Antwort {
         fun nein(text: String) = Antwort("", text, auftrag = true)
-        if (auftrag.absage.isNotEmpty()) return nein(auftrag.absage).copy(zeilen = listOfNotNull(auftrag.absageZiel?.let { Zeile(Zeilenart.BUCHUNG, "Bank öffnen", ziel = Ziel.Seite(it)) }))
+        if (auftrag.absage.isNotEmpty()) return nein(auftrag.absage)
         val alle = daten.belege()
         val offen = eingabe.belegId?.let { id -> alle.firstOrNull { it.id == id } }
         val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offen == null)
@@ -138,6 +146,43 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
             1 -> "Das schlage ich vor. Geändert wird erst, wenn du es übernimmst."
             else -> "Ich habe ${vorschlaege.size} Vorschläge. Geändert wird erst, was du übernimmst."
         }, zeilen = ohne, auftrag = true, vorschlaege = vorschlaege)
+    }
+
+    private suspend fun buchungenVorschlagen(auftrag: Auftrag, eingabe: Eingabe): Antwort {
+        fun nein(text: String) = Antwort("", text, auftrag = true)
+        val alle = daten.buchungen()
+        val offene = eingabe.buchungId?.let { id -> alle.firstOrNull { it.transactionId == id } }
+        val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offene == null)
+        if (liste && !auftrag.alle) return nein("Welche Buchung meinst du? Öffne sie oder nenne den Zahlungspartner.")
+        if (liste && (auftrag.ziel.fertig || auftrag.art != null)) return nein("Das geht nur Buchung für Buchung. Öffne eine Buchung oder nenne den Zahlungspartner.")
+        fun passt(b: BankTransaction) = daten.istOffen(b) && (auftrag.zeitraum == null || datum(b.bookingDate)?.let { it in auftrag.zeitraum } == true)
+        val gemeint = when {
+            auftrag.haendler.isNotEmpty() -> auftrag.haendler.mapTo(mutableSetOf()) { BelegText.nameOhneRechtsform(it) }.let { namen -> alle.filter { BelegText.nameOhneRechtsform(it.counterparty) in namen && passt(it) } }
+            liste -> alle.filter { passt(it) && (eingabe.propertyId.isEmpty() || it.propertyId.isBlank() || it.propertyId == eingabe.propertyId) }
+            else -> listOfNotNull(offene)
+        }.sortedByDescending { it.bookingDate }
+        if (gemeint.isEmpty()) return nein(if (liste) "Es ist keine Buchung offen." else "Dazu habe ich keine offene Buchung gefunden.")
+        val einzeln = !liste && gemeint.size <= EINZELN
+        val angesehen = gemeint.take(HOECHSTENS)
+        val buch = daten.woerterbuch()
+        val vorschlaege = mutableListOf<Buchungsvorschlag>(); val ohne = mutableListOf<Zeile>()
+        for (b in angesehen) {
+            val gesperrt = if (offene === b) BuchungVorschlagen.gesperrt(b, daten.buchungswissen(b).verbunden) else null
+            val wohnung = auftrag.ziel.unitId ?: buch.einheiten.filter { it.unitId in auftrag.einheiten && it.propertyId == b.propertyId }.singleOrNull()?.unitId
+            val vorschlag = if (gesperrt == null && (auftrag.einheiten.isEmpty() || wohnung != null))
+                BuchungVorschlagen(daten).ausfuehren(BuchungVorschlagen.Eingabe(b, Buchungsziel(auftrag.ziel.propertyId, wohnung, auftrag.ziel.kategorie, auftrag.art, auftrag.ziel.fertig))) else null
+            // Abhaken allein ist nur ein Vorschlag, wenn der Nutzer nichts anderes verlangt hat.
+            if (vorschlag != null && vorschlag.aenderungen.isNotEmpty() && !(auftrag.art == Buchungsart.BELEG && vorschlag.belegId == null)) vorschlaege += vorschlag
+            else ohne += Zeile(Zeilenart.BUCHUNG, b.counterparty.ifBlank { b.purpose }.ifBlank { "Buchung" }, listOf(datum(b.bookingDate)?.let(::tag).orEmpty(),
+                gesperrt ?: vorschlag?.hinweis?.ifEmpty { "Hier ist nichts zu ändern." } ?: "Die Wohnung gibt es in mehreren Immobilien. Nenne auch die Immobilie.").filter(String::isNotEmpty).joinToString(" · "), b.absoluteAmount, Ziel.Buchung(b.transactionId))
+        }
+        val rest = if (einzeln || ohne.isEmpty()) emptyList() else listOf(Zeile(Zeilenart.BUCHUNG, if (ohne.size == 1) "1 Buchung ohne Vorschlag" else "${ohne.size} Buchungen ohne Vorschlag",
+            "Mieten, Kreditraten und Unbekanntes ordnest du auf der Bankseite zu", ziel = Ziel.Seite(Bereich.BANK)))
+        return Antwort("", when (vorschlaege.size) {
+            0 -> "Dafür habe ich keinen Vorschlag."
+            1 -> "Das schlage ich vor. Geändert wird erst, wenn du es übernimmst."
+            else -> "Ich habe ${vorschlaege.size} Vorschläge. Geändert wird erst, was du übernimmst."
+        } + if (gemeint.size > angesehen.size) " Angesehen habe ich die neuesten $HOECHSTENS von ${gemeint.size} offenen Buchungen." else "", zeilen = if (einzeln) ohne else rest, auftrag = true, buchungsvorschlaege = vorschlaege)
     }
 
     private suspend fun ort(frage: Frage): String {
@@ -229,7 +274,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
             else -> "Diese ${fehlt.size} regelmäßigen Rechnungen fehlen vermutlich:"
         }, zeilen = fehlt.map { zeile(it, "erwartet um den") },
             hinweise = if (offen == 0) emptyList() else listOf(Zeile(Zeilenart.HINWEIS, if (offen == 1) "1 Bankbuchung ohne Beleg" else "$offen Bankbuchungen ohne Beleg", "Noch ohne Beleg oder Zuordnung", ziel = Ziel.Seite(Bereich.BANK))),
-            fuss = if (fehlt.isEmpty()) "" else "Vermutung aus früheren Zahlungen. Antippen öffnet den letzten Beleg.")
+            weiter = if (offen == 0) "" else BUCHUNGEN_ZUORDNEN, fuss = if (fehlt.isEmpty()) "" else "Vermutung aus früheren Zahlungen. Antippen öffnet den letzten Beleg.")
     }
 
     private suspend fun anstehendes(frage: Frage): Antwort {
@@ -297,6 +342,11 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
 
     private companion object {
         const val BELEGE_ZUORDNEN = "Vorschläge für Belege ohne Zuordnung"
+        const val BUCHUNGEN_ZUORDNEN = "Vorschläge für offene Buchungen"
+        /** Bei mehr Buchungen steht nur die Zahl derer ohne Vorschlag da. */
+        const val EINZELN = 5
+        /** Jede Buchung wird mit allen anderen verglichen. */
+        const val HOECHSTENS = 100
         val format: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
         fun tag(datum: LocalDate): String = format.format(datum)
         fun datum(text: String) = runCatching { LocalDate.parse(text) }.getOrNull()

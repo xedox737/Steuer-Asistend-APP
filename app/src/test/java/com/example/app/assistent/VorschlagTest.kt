@@ -33,6 +33,8 @@ class VorschlagTest {
         override suspend fun belege() = belege
         override suspend fun buchungen() = emptyList<BankTransaction>()
         override suspend fun offeneBuchungen() = 0
+        override fun istOffen(buchung: BankTransaction) = true
+        override suspend fun buchungswissen(buchung: BankTransaction) = Buchungswissen()
         override suspend fun dokumente() = emptyList<Dokument>()
         override suspend fun notizen() = emptyList<Notiz>()
         override suspend fun gelerntes() = regeln
@@ -75,7 +77,7 @@ class VorschlagTest {
         fun absage(text: String, offen: Int? = 3) = daten.frage(text, offen).also { assertTrue(text, it.auftrag && it.vorschlaege.isEmpty()) }.text
         assertTrue("Raumschiff" in absage("Ordne den Beleg Raumschiff zu")); assertTrue("Welchen Beleg" in absage("Ordne den Beleg Haus A zu", null))
         assertTrue("mehrere Kategorien" in absage("Setze die Kategorie auf Reparaturen")); assertTrue("Beleg für Beleg" in absage("Mach alle Belege fertig"))
-        assertTrue("Löschen" in absage("Lösche den Beleg")); assertTrue("Bankbuchungen" in absage("Ordne die Buchung Haus A zu")); assertTrue("mehrere Immobilien" in absage("Ordne ihn Haus A und Haus B zu"))
+        assertTrue("Löschen" in absage("Lösche den Beleg")); assertTrue("Welche Buchung" in absage("Ordne die Buchung Haus A zu")); assertTrue("mehrere Immobilien" in absage("Ordne ihn Haus A und Haus B zu"))
         assertTrue(Daten(listOf(beleg(3))).frage("Ordne ihn WE01 zu", 3).let { it.vorschlaege.isEmpty() && "mehreren Immobilien" in it.zeilen.single().untertitel })
         listOf("Welche Belege muss ich prüfen?", "Belege ohne Zuordnung", "Was habe ich 2026 für Gartenpflege ausgegeben?", "Welche Belege sind nicht bestätigt?", "Feuerlöscher", "Sanitär Beispiel").forEach { assertNull(it, AuftragVerstehen.verstehen(it, heute, buch)) }
         assertNull("Aufträge gehen nicht an eine KI", runBlocking { AssistentFragen(daten).let { f -> AssistentFragen.Eingabe("Ordne den Beleg Raumschiff zu", belegId = 3).let { e -> f.auftrag(e, f.ausfuehren(e)) } } })
@@ -97,7 +99,7 @@ class VorschlagTest {
         override fun entfernen(id: String) { eintraege.remove(id) }
         override fun aendern(aussteller: String, aenderung: (GehirnEintrag?) -> GehirnEintrag?) { aenderung(wissen[aussteller]).let { if (it == null) wissen.remove(aussteller) else wissen[aussteller] = it } }
         fun uebernehmen(v: Belegvorschlag) = runBlocking { VorschlagUebernehmen(this@Ablage, this@Ablage, this@Ablage) { LocalDateTime.of(2026, 11, 20, 10, 0) }.ausfuehren(v) }
-        fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(this@Ablage, this@Ablage, this@Ablage).ausfuehren(id) }
+        fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(this@Ablage, this@Ablage, this@Ablage, KeineBuchungen).ausfuehren(id) }
     }
 
     @Test fun `übernimmt, lernt und nimmt beides genau zurück`() {
@@ -120,4 +122,12 @@ class VorschlagTest {
         ablage.belege = spaeter.map { if (it.id == 3) vorschlag.neu.auf(it).copy(freigabestatus = "FREIGEGEBEN") else it }; assertTrue("DATEV" in ablage.zurueck(id).fehler)
         Ablage(vorher).let { it.kaputt = true; assertThrows(IllegalStateException::class.java) { it.uebernehmen(vorschlag) }; assertTrue("kein Eintrag ohne Änderung", it.eintraege.isEmpty() && it.wissen.isEmpty()) }
     }
+}
+
+private object KeineBuchungen : Buchungsablage {
+    override suspend fun buchung(id: String): BankTransaction? = null
+    override suspend fun <T> zusammen(block: suspend () -> T) = block()
+    override suspend fun sperre(transactionId: String, belegId: Int?): String? = null
+    override suspend fun aendern(vorschlag: Buchungsvorschlag) = error("Hier geht es nur um Belege")
+    override suspend fun zuruecksetzen(buchungen: List<BankTransaction>, verbindung: Belegverbindung?) = error("Hier geht es nur um Belege")
 }

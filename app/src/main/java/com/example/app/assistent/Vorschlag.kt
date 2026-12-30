@@ -17,7 +17,7 @@ data class Belegstand(val propertyId: String, val unitId: String, val einheit: S
     }
 }
 
-enum class Angabe(val titel: String) { IMMOBILIE("Immobilie"), WOHNUNG("Wohnung"), KATEGORIE("Kategorie"), STATUS("Status") }
+enum class Angabe(val titel: String) { IMMOBILIE("Immobilie"), WOHNUNG("Wohnung"), KATEGORIE("Kategorie"), STATUS("Status"), BELEG("Beleg"), ART("Art") }
 data class Aenderung(val angabe: Angabe, val alt: String, val neu: String)
 
 /** Was der Nutzer selbst genannt oder gewählt hat. Null heißt: Die App schlägt etwas vor, wenn die Angabe fehlt. */

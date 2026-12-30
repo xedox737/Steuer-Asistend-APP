@@ -38,6 +38,8 @@ class AssistentTest {
         override suspend fun belege() = belege
         override suspend fun buchungen() = emptyList<BankTransaction>()
         override suspend fun offeneBuchungen() = offen
+        override fun istOffen(buchung: BankTransaction) = true
+        override suspend fun buchungswissen(buchung: BankTransaction) = Buchungswissen()
         override suspend fun dokumente() = listOf(Dokument("Mietvertrag WE01", "a", "2024-01-01"))
         override suspend fun notizen() = notizen
         override suspend fun gelerntes() = gelernt

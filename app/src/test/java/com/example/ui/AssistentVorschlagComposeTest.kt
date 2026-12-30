@@ -79,7 +79,7 @@ class AssistentVorschlagComposeTest {
         choose("assistant_edit_property_3", "Haus B"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.vorschlaege.single().neu.propertyId == "haus-b" }; ui.waitForIdle()
         choose("assistant_edit_unit_3", "WE01"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.vorschlaege.single().neu.einheit == "WE01" }; ui.waitForIdle()
         tap("assistant_edit_category_3"); assertTrue(shown("receipt_step_category_choices")); capture("vorschlag-aendern"); assertEquals("", saved(3).propertyId)
-        back(); assertTrue("Zurück schließt erst das Menü", shown("assistant_editor_3") && !vm.assistent.stand.value.erledigt.containsKey(3)); assertFalse(shown("receipt_step_category_choices"))
+        back(); assertTrue("Zurück schließt erst das Menü", shown("assistant_editor_3") && !vm.assistent.stand.value.erledigt.containsKey("3")); assertFalse(shown("receipt_step_category_choices"))
         tap("assistant_accept_3"); ui.waitUntilAndroidState(15_000) { saved(3).propertyId == "haus-b" }; assertEquals("ZU_PRUEFEN", saved(3).pruefstatus); assertEquals("Sanitär", saved(3).unterkategorie)
     }
 
@@ -96,5 +96,51 @@ class AssistentVorschlagComposeTest {
 
     @Test @Config(qualifiers = "w390dp-h844dp-port-night-320dpi", fontScale = 1.5f) fun largeDarkFontFits() {
         openWithReceipt(); ask("Ordne ihn Haus A zu und mach ihn fertig"); waitFor("assistant_proposal_3"); capture("vorschlag-dunkel"); ui.onNodeWithTag("assistant_accept_3").performScrollTo().assertIsDisplayed(); capture("vorschlag-dunkel-unten")
+    }
+
+    private fun booking(id: String) = vm.bankTransactions.value.first { it.transactionId == id }
+    private fun seedBank(): AppDatabase {
+        seed(); val database = AppDatabase.getDatabase(ui.activity.application as Application, CoroutineScope(Dispatchers.IO))
+        runBlocking {
+            database.bankDao().upsertAccount(BankAccount(accountId = "giro", displayName = "Girokonto"))
+            database.receiptDao().insertReceipt(receipt(4).copy(aussteller = "Dach Muster GmbH", bruttobetrag = 612.5, unterkategorie = "Dach"))
+            database.bankDao().insertTransactions(listOf(BankTransaction("t-bad", "giro", "$year-01-20", amount = -89.9, counterparty = "Sanitär Beispiel GmbH", purpose = "Wartung"),
+                BankTransaction("t-dach", "giro", "$year-01-05", amount = -612.5, counterparty = "Dach Muster GmbH", purpose = "Rechnung"),
+                BankTransaction("t-markt", "giro", "$year-01-06", amount = -23.4, counterparty = "Supermarkt Muster", purpose = "Einkauf")))
+        }
+        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.size == 3 && vm.receipts.value.size == 4 }
+        return database
+    }
+    private fun openWithBooking(id: String): AppDatabase = seedBank().also { ui.runOnIdle { vm.openBankTransactionDetails(id) }; waitFor("bank_transaction_detail"); ui.onNodeWithTag("assistant_button").performClick(); waitFor("assistant_input") }
+
+    @Test fun bookingListConnectsAReceiptAndUndoesIt() {
+        val database = seedBank(); ui.onNodeWithTag("assistant_button").performClick(); waitFor("assistant_input"); ask("Vorschläge für offene Buchungen"); waitFor("assistant_proposal_t-dach"); capture("buchung-liste")
+        assertTrue(shown("assistant_proposal_t-bad")); assertFalse("Unbekanntes wird nicht geraten", shown("assistant_proposal_t-markt"))
+        val receipt = saved(4); val before = booking("t-dach"); assertTrue(runBlocking { database.bankDao().getAllLinks() }.isEmpty())
+        tap("assistant_accept_t-dach"); waitFor("assistant_undo_t-dach"); ui.waitUntilAndroidState(15_000) { booking("t-dach").reconciliationStatus == BankReconciliationStatus.MATCHED }
+        assertEquals(4, runBlocking { database.bankDao().getAllLinks() }.single().receiptId); ui.onNodeWithTag("assistant_undo_t-dach").performScrollTo(); capture("buchung-uebernommen")
+        val entry = vm.assistentAenderungen.eintraege.value.single(); assertEquals(entry, ProtokollPrefsSpeicher(PersistentPreferenceInventory.open(ui.activity, "ki_learned_rules_prefs")).alle().single())
+        ui.onNodeWithTag("assistant_start").performClick(); ui.waitForIdle(); tap("assistant_history"); waitFor("assistant_log"); capture("buchung-protokoll"); tap("assistant_log_undo_${entry.id}")
+        ui.waitUntilAndroidState(15_000) { booking("t-dach").reconciliationStatus == BankReconciliationStatus.OPEN && saved(4).zahlungsart == receipt.zahlungsart }
+        assertTrue(runBlocking { database.bankDao().getAllLinks() }.isEmpty()); assertEquals(before, booking("t-dach").copy(updatedAt = before.updatedAt)); assertEquals(receipt, saved(4).copy(displayId = receipt.displayId))
+    }
+
+    @Test fun openBookingCanBeChangedBeforeAccepting() {
+        openWithBooking("t-bad"); capture("buchung-start"); tap("assistant_suggestion_bank"); waitFor("assistant_proposal_t-bad"); capture("buchung-karte"); tap("assistant_change_t-bad")
+        choose("assistant_edit_property_t-bad", "Haus B"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.buchungsvorschlaege.single().propertyId == "haus-b" }; ui.waitForIdle(); capture("buchung-aendern")
+        choose("assistant_edit_kind_t-bad", "Privat, nicht auswerten"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.buchungsvorschlaege.single().art == com.example.app.assistent.Buchungsart.PRIVAT }; ui.waitForIdle()
+        assertFalse("Privates braucht keine Immobilie", shown("assistant_edit_property_t-bad")); assertEquals(BankTransactionClassification.NORMAL, booking("t-bad").classification)
+        tap("assistant_accept_t-bad"); waitFor("assistant_undo_t-bad"); ui.waitUntilAndroidState(15_000) { booking("t-bad").classification == BankTransactionClassification.PRIVATE_IGNORED }; assertEquals("", booking("t-bad").propertyId)
+        tap("assistant_undo_t-bad"); ui.waitUntilAndroidState(15_000) { booking("t-bad").classification == BankTransactionClassification.NORMAL }
+        back(); waitGone("assistant"); assertTrue("Die Buchung bleibt offen", shown("bank_transaction_detail"))
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi") fun tabletShowsTheBookingBeside() {
+        openWithBooking("t-bad"); ask("Ordne sie Haus A zu"); waitFor("assistant_proposal_t-bad"); capture("tablet-buchung"); tap("assistant_accept_t-bad"); waitFor("assistant_undo_t-bad")
+        ui.waitUntilAndroidState(15_000) { booking("t-bad").propertyId == "haus-a" }; assertEquals(BankReconciliationStatus.OPEN, booking("t-bad").reconciliationStatus); assertTrue(shown("bank_transaction_detail"))
+    }
+
+    @Test @Config(qualifiers = "w390dp-h844dp-port-night-320dpi", fontScale = 1.5f) fun bookingFitsInLargeDarkFont() {
+        openWithBooking("t-bad"); ask("Diese Buchung ist eine Umbuchung"); waitFor("assistant_proposal_t-bad"); capture("buchung-dunkel"); ui.onNodeWithTag("assistant_accept_t-bad").performScrollTo().assertIsDisplayed(); capture("buchung-dunkel-unten")
     }
 }
