@@ -19,6 +19,9 @@ data class Belegeingriff(val belegId: Int, val internalId: String, val alt: Bele
 /** [wechsel] enthält bei einer Umbuchung auch die Gegenbuchung. */
 data class Buchungseingriff(val transactionId: String, val wechsel: List<Buchungswechsel>, val verbindung: Belegverbindung? = null) : Eingriff { override val schluessel get() = transactionId }
 
+/** Eine Frist, die als Aufgabe angelegt wurde. */
+data class Aufgabeneingriff(val aufgabe: Fristaufgabe, val dokumentId: String) : Eingriff { override val schluessel get() = aufgabe.id }
+
 /** Eine bestätigte Änderung. [zurueckgenommen] ist leer, solange sie gilt. */
 data class Protokolleintrag(val id: String, val zeit: String, val name: String, val eingriff: Eingriff, val aenderungen: List<Aenderung>, val zurueckgenommen: String = "")
 
@@ -72,7 +75,7 @@ class VorschlagUebernehmen(private val belege: Belegablage, private val protokol
 }
 
 /** Stellt den Stand vor einer übernommenen Änderung wieder her, solange danach niemand etwas anderes eingetragen hat. */
-class AenderungZuruecknehmen(private val belege: Belegablage, private val protokoll: ProtokollSpeicher, private val gehirn: GehirnSpeicher, private val buchungen: Buchungsablage,
+class AenderungZuruecknehmen(private val belege: Belegablage, private val protokoll: ProtokollSpeicher, private val gehirn: GehirnSpeicher, private val buchungen: Buchungsablage, private val aufgaben: Aufgabenablage,
     private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<String, Aenderungsergebnis> {
     override val stufe = Gefahrenstufe.AENDERN
 
@@ -80,7 +83,7 @@ class AenderungZuruecknehmen(private val belege: Belegablage, private val protok
         val eintrag = protokoll.eintrag(eingabe) ?: return Aenderungsergebnis(fehler = "Dieser Eintrag ist nicht mehr vorhanden.")
         if (eintrag.zurueckgenommen.isNotEmpty()) return Aenderungsergebnis(eintrag.id)
         try {
-            when (val eingriff = eintrag.eingriff) { is Belegeingriff -> beleg(eingriff); is Buchungseingriff -> buchung(eingriff) }
+            when (val eingriff = eintrag.eingriff) { is Belegeingriff -> beleg(eingriff); is Buchungseingriff -> buchung(eingriff); is Aufgabeneingriff -> aufgabe(eingriff) }
         } catch (e: AenderungAbgelehnt) { return Aenderungsergebnis(fehler = e.message.orEmpty()) }
         runCatching { protokoll.sichern(eintrag.copy(zurueckgenommen = jetzt().truncatedTo(ChronoUnit.SECONDS).toString())) }
         return Aenderungsergebnis(eintrag.id)
@@ -92,6 +95,12 @@ class AenderungZuruecknehmen(private val belege: Belegablage, private val protok
         if (Belegstand.von(beleg) != eingriff.neu) throw AenderungAbgelehnt("Der Beleg wurde danach noch einmal geändert. Er bleibt, wie er jetzt ist.")
         belege.speichern(eingriff.alt.auf(beleg))
         eingriff.gelernt?.let { runCatching { gehirn.aendern(it.nachher.aussteller) { bisher -> if (bisher == it.nachher) it.vorher else bisher } } }
+    }
+
+    private suspend fun aufgabe(eingriff: Aufgabeneingriff) {
+        val jetzige = aufgaben.aufgabe(eingriff.aufgabe.propertyId, eingriff.aufgabe.id) ?: throw AenderungAbgelehnt("Diese Aufgabe ist nicht mehr vorhanden.")
+        if (jetzige.erledigt || jetzige.aufgabe != eingriff.aufgabe) throw AenderungAbgelehnt("Die Aufgabe wurde danach geändert oder erledigt. Sie bleibt, wie sie jetzt ist.")
+        aufgaben.entfernen(eingriff.aufgabe.propertyId, eingriff.aufgabe.id)
     }
 
     private suspend fun buchung(eingriff: Buchungseingriff) = buchungen.zusammen {

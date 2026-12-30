@@ -47,6 +47,7 @@ class AssistentBuchungenTest {
         override suspend fun beleg(id: Int, internalId: String): Receipt? = null
         override suspend fun speichern(beleg: Receipt) = error("Belege gehören hier dem Bankmodul")
     }
+    private val keineAufgaben = object : Aufgabenablage { override suspend fun aufgabe(propertyId: String, id: String): Aufgabenstand? = null; override suspend fun anlegen(aufgabe: Fristaufgabe) = error("nicht hier"); override suspend fun entfernen(propertyId: String, id: String) = error("nicht hier") }
     private val keinGehirn = object : GehirnSpeicher { override fun aendern(aussteller: String, aenderung: (GehirnEintrag?) -> GehirnEintrag?) = error("Buchungen lernen über das Bankmodul") }
 
     private val reparatur = "Renovierungs- / Reparaturkosten & Investitionen"; private val betrieb = "Betriebs- / Nebenkosten"
@@ -81,6 +82,7 @@ class AssistentBuchungenTest {
             override suspend fun offeneMieten(monate: List<YearMonth>) = emptyList<OffeneMiete>()
             override suspend fun wiederkehrend() = emptyList<Wiederkehrend>()
             override suspend fun aufgaben() = emptyList<Termin>()
+            override suspend fun aufgabenIds() = emptySet<String>()
             override suspend fun belege() = belege
             override suspend fun buchungen() = buchungen
             override suspend fun offeneBuchungen() = buchungen.count(::istOffen)
@@ -98,7 +100,7 @@ class AssistentBuchungenTest {
     private fun vorschlag(text: String, offen: String) = frage(text, offen).let { it.buchungsvorschlaege.singleOrNull() ?: throw AssertionError("$text: ${it.text} ${it.zeilen}") }
     private fun Buchungsvorschlag.zeilen() = aenderungen.map { "${it.angabe.titel}: ${it.alt.ifEmpty { "leer" }} > ${it.neu}" }
     private fun uebernehmen(v: Buchungsvorschlag) = runBlocking { BuchungsvorschlagUebernehmen(ablage, protokoll) { LocalDateTime.of(2026, 11, 20, 10, 0) }.ausfuehren(v) }
-    private fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(keineBelege, protokoll, keinGehirn, ablage).ausfuehren(id) }
+    private fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(keineBelege, protokoll, keinGehirn, ablage, keineAufgaben).ausfuehren(id) }
     private fun jetzt(id: String) = runBlocking { db.bankDao().getTransaction(id)!! }.copy(updatedAt = "")
     private fun links() = runBlocking { db.bankDao().getAllLinks() }
     private fun belegJetzt(id: Int) = runBlocking { db.receiptDao().getReceiptById(id)!! }

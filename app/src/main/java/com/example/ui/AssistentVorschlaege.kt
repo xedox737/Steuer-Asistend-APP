@@ -28,10 +28,12 @@ import com.example.app.assistent.Aenderung
 import com.example.app.assistent.Antwort
 import com.example.app.assistent.Belegvorschlag
 import com.example.app.assistent.Buchungsart
+import com.example.app.assistent.Aufgabeneingriff
 import com.example.app.assistent.Buchungseingriff
 import com.example.app.assistent.Buchungsvorschlag
 import com.example.app.assistent.Buchungsziel
 import com.example.app.assistent.Belegeingriff
+import com.example.app.assistent.Fristvorschlag
 import com.example.app.assistent.Protokolleintrag
 import com.example.app.assistent.Ziel
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
@@ -45,7 +47,7 @@ private const val PROPOSALS = 5
 @Composable
 internal fun ProposalCards(viewModel: ReceiptViewModel, answer: Antwort, state: AssistentStand, talk: AssistentGespraech, open: (Ziel) -> Unit) {
     var all by rememberSaveable(state.frage) { mutableStateOf(false) }
-    val count = answer.vorschlaege.size + answer.buchungsvorschlaege.size
+    val count = answer.vorschlaege.size + answer.buchungsvorschlaege.size + answer.fristvorschlaege.size
     val shown = if (all) count else PROPOSALS
     answer.vorschlaege.take(shown).forEach { p ->
         key(p.belegId) {
@@ -60,12 +62,19 @@ internal fun ProposalCards(viewModel: ReceiptViewModel, answer: Antwort, state: 
                 p.hinweis.ifEmpty { when (p.art) { Buchungsart.ZUORDNEN -> "Danach fehlt noch der Beleg."; Buchungsart.BELEG -> "Fehlt die Immobilie, übernimmt die Buchung sie vom Beleg."; else -> "" } }, state, talk, open, { talk.uebernehmen(p) }) { BankProposalEditor(viewModel, p, talk) }
         }
     }
+    answer.fristvorschlaege.take(shown).forEach { p ->
+        key(p.aufgabe.id) {
+            // Ohne Fundstelle soll niemand einer Frist trauen, deshalb steht sie immer dabei.
+            ProposalCard(p.aufgabe.id, p.dokument, "", null, Icons.Outlined.Folder, Ziel.Dokument(p.dokumentId), p.aenderungen, emptyList(), p.hinweis, state, talk, open, { talk.uebernehmen(p) },
+                extra = { Ui2Notice("Im Dokument steht: ${p.fundstelle}", Ui2Tone.Ai, Icons.Outlined.FormatQuote, "assistant_source_${p.aufgabe.id}") }) { DeadlineEditor(p, talk) }
+        }
+    }
     if (!all && count > PROPOSALS) TextButton({ all = true }, Modifier.testTag("assistant_proposals_all")) { Text("Alle $count Vorschläge anzeigen") }
 }
 
 @Composable
-private fun ProposalCard(id: String, name: String, date: String, amount: Double, icon: ImageVector, target: Ziel, changes: List<Aenderung>, reasons: List<String>, note: String,
-    state: AssistentStand, talk: AssistentGespraech, open: (Ziel) -> Unit, accept: () -> Unit, editor: @Composable () -> Unit) {
+private fun ProposalCard(id: String, name: String, date: String, amount: Double?, icon: ImageVector, target: Ziel, changes: List<Aenderung>, reasons: List<String>, note: String,
+    state: AssistentStand, talk: AssistentGespraech, open: (Ziel) -> Unit, accept: () -> Unit, extra: @Composable () -> Unit = {}, editor: @Composable () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val done = state.erledigt[id]?.let { entry -> talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value?.firstOrNull { it.id == entry } }
     Ui2Card(Modifier.testTag("assistant_proposal_$id")) {
@@ -74,10 +83,11 @@ private fun ProposalCard(id: String, name: String, date: String, amount: Double,
             if (done != null) Ui2Badge("Gespeichert", Ui2Tone.Success)
             else Ui2Badge(if (changes.size == 1) "1 Änderung" else "${changes.size} Änderungen", Ui2Tone.Ai)
         }
-        Ui2ListRow(name, Modifier.testTag("assistant_proposal_open_$id"), receiptDisplayDate(date), icon, onClick = { open(target) },
-            trailing = { Text(LedgerPresentation.money(amount), style = MaterialTheme.typography.titleSmall) })
+        Ui2ListRow(name, Modifier.testTag("assistant_proposal_open_$id"), if (date.isEmpty()) "Dokument öffnen" else receiptDisplayDate(date), icon, onClick = { open(target) },
+            trailing = amount?.let { { Text(LedgerPresentation.money(it), style = MaterialTheme.typography.titleSmall) } })
         changes.forEach { Ui2RowDivider(); ChangeRow(it) }
         if (done == null) {
+            extra()
             if (reasons.isNotEmpty()) Ui2Notice("Warum? " + reasons.joinToString(" "), Ui2Tone.Ai, Icons.Outlined.Psychology, "assistant_reason_$id")
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (editing) editor()
@@ -126,6 +136,13 @@ private fun BankProposalEditor(viewModel: ReceiptViewModel, proposal: Buchungsvo
     Ui2Dropdown("Art", proposal.art, proposal.moeglich, { it.titel }, "assistant_edit_kind_${proposal.transactionId}", Icons.Outlined.AccountBalance) { talk.anpassen(proposal, Buchungsziel(art = it, erledigt = proposal.ziel.erledigt)) }
 }
 
+/** Titel und Datum lassen sich vor dem Übernehmen ändern; zugeordnet ist die Aufgabe wie das Dokument. */
+@Composable
+private fun DeadlineEditor(proposal: Fristvorschlag, talk: AssistentGespraech) = Column(Modifier.fillMaxWidth().testTag("assistant_editor_${proposal.aufgabe.id}"), Arrangement.spacedBy(8.dp)) {
+    OutlinedTextField(proposal.aufgabe.titel, { talk.anpassen(proposal, titel = it) }, Modifier.fillMaxWidth().testTag("assistant_edit_title_${proposal.aufgabe.id}"), label = { Text("Aufgabe") }, shape = Ui2.controlShape)
+    AppDateField(proposal.aufgabe.faellig, { talk.anpassen(proposal, faellig = it) }, "Fällig am", Modifier.fillMaxWidth(), required = true, testTag = "assistant_edit_due_${proposal.aufgabe.id}")
+}
+
 /** Jede Auswahl klappt unter ihrem Feld auf und ändert nur den Vorschlag. */
 @Composable
 private fun AssignmentFields(viewModel: ReceiptViewModel, id: String, propertyId: String, unitId: String, category: Pair<String, String>, onProperty: (String) -> Unit, onUnit: (String) -> Unit, onCategory: (Pair<String, String>) -> Unit,
@@ -161,7 +178,7 @@ internal fun ChangeLog(entries: List<Protokolleintrag>, state: AssistentStand, t
             Text(dayTitle(day, today), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
             list.forEachIndexed { index, entry ->
                 if (index > 0) Ui2RowDivider()
-                val (icon, target) = when (val it = entry.eingriff) { is Belegeingriff -> Icons.Outlined.Description to Ziel.Beleg(it.belegId); is Buchungseingriff -> Icons.Outlined.AccountBalance to Ziel.Buchung(it.transactionId) }
+                val (icon, target) = when (val it = entry.eingriff) { is Belegeingriff -> Icons.Outlined.Description to Ziel.Beleg(it.belegId); is Buchungseingriff -> Icons.Outlined.AccountBalance to Ziel.Buchung(it.transactionId); is Aufgabeneingriff -> Icons.Outlined.Folder to Ziel.Dokument(it.dokumentId) }
                 val undone = entry.zurueckgenommen.isNotEmpty()
                 Ui2ListRow(entry.name, Modifier.testTag("assistant_log_${entry.id}"), entry.aenderungen.joinToString(" · ") { "${it.angabe.titel}: ${it.alt.ifBlank { "leer" }} → ${it.neu}" },
                     if (undone) Icons.Outlined.Undo else icon, if (undone) Ui2Tone.Neutral else Ui2Tone.Ai, onClick = { open(target) })

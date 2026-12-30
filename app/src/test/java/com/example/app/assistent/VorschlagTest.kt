@@ -30,6 +30,7 @@ class VorschlagTest {
         override suspend fun offeneMieten(monate: List<YearMonth>) = emptyList<OffeneMiete>()
         override suspend fun wiederkehrend() = emptyList<Wiederkehrend>()
         override suspend fun aufgaben() = emptyList<Termin>()
+        override suspend fun aufgabenIds() = emptySet<String>()
         override suspend fun belege() = belege
         override suspend fun buchungen() = emptyList<BankTransaction>()
         override suspend fun offeneBuchungen() = 0
@@ -150,7 +151,7 @@ class VorschlagTest {
         override fun entfernen(id: String) { eintraege.remove(id) }
         override fun aendern(aussteller: String, aenderung: (GehirnEintrag?) -> GehirnEintrag?) { aenderung(wissen[aussteller]).let { if (it == null) wissen.remove(aussteller) else wissen[aussteller] = it } }
         fun uebernehmen(v: Belegvorschlag) = runBlocking { VorschlagUebernehmen(this@Ablage, this@Ablage, this@Ablage) { LocalDateTime.of(2026, 11, 20, 10, 0) }.ausfuehren(v) }
-        fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(this@Ablage, this@Ablage, this@Ablage, KeineBuchungen).ausfuehren(id) }
+        fun zurueck(id: String) = runBlocking { AenderungZuruecknehmen(this@Ablage, this@Ablage, this@Ablage, KeineBuchungen, KeineAufgaben).ausfuehren(id) }
     }
 
     @Test fun `übernimmt, lernt und nimmt beides genau zurück`() {
@@ -175,7 +176,7 @@ class VorschlagTest {
     }
 }
 
-private object KeineBuchungen : Buchungsablage {
+internal object KeineBuchungen : Buchungsablage {
     override suspend fun buchung(id: String): BankTransaction? = null
     override suspend fun <T> zusammen(block: suspend () -> T) = block()
     override suspend fun sperre(transactionId: String, belegId: Int?): String? = null

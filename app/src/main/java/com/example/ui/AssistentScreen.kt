@@ -100,6 +100,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
     val history = talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty()
     val screen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val transactionId by viewModel.shownBankTransactionId.collectAsStateWithLifecycle()
+    val documentId by viewModel.shownDocumentId.collectAsStateWithLifecycle()
     val receiptId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     val open = { target: Ziel -> onLeave(); openTarget(viewModel, target) }
     val scroll = rememberScrollState()
@@ -126,11 +127,12 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             val question = state.frage
             if (state.protokollOffen) ChangeLog(history, state, talk, open)
             else if (question == null) {
-                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu; geändert wird erst, wenn du es übernimmst. " +
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu, Fristen aus Dokumenten trage ich als Aufgabe ein; geändert wird erst, wenn du es übernimmst. " +
                     if (helps) "Verstehe ich dich nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
                     else if (cloud != null) "Verstehe ich dich nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
                 if (screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
                 if (screen == AppScreen.BANK) (if (transactionId != null) "Diese Buchung zuordnen" else "Vorschläge für offene Buchungen").let { text -> Suggestion(Icons.Outlined.AccountBalance, text, "assistant_suggestion_bank") { ask(text) } }
+                if (documentId != null || screen == AppScreen.DOCUMENTS) (if (documentId != null) "Fristen in diesem Dokument" else "Fristen aus Dokumenten vorschlagen").let { text -> Suggestion(Icons.Outlined.CalendarMonth, text, "assistant_suggestion_document") { ask(text) } }
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
@@ -212,7 +214,7 @@ private fun SendPreview(preview: Vorschau, name: String, talk: AssistentGespraec
         Text("Bleibt auf dem Gerät", style = MaterialTheme.typography.titleSmall)
         Ui2ListRow("Namen, Adressen, Kontonummern", subtitle = if (preview.ersetzt) "Bekannte sind durch Platzhalter ersetzt" else "In deinem Text habe ich keine erkannt", icon = Icons.Outlined.Lock, tone = Ui2Tone.Success)
         Ui2RowDivider()
-        Ui2ListRow("Belege, Buchungen und Notizen", subtitle = "Werden nicht gesendet, gerechnet wird in der App", icon = Icons.Outlined.Description, tone = Ui2Tone.Success)
+        Ui2ListRow("Belege, Buchungen, Dokumente und Notizen", subtitle = "Werden nicht gesendet, gerechnet wird in der App", icon = Icons.Outlined.Description, tone = Ui2Tone.Success)
     }
     Ui2Notice("Prüfe den Text kurz: Einzelne Namen können übersehen werden.", Ui2Tone.Warning, Icons.Outlined.Warning, "assistant_preview_hint")
 }
@@ -220,6 +222,7 @@ private fun SendPreview(preview: Vorschau, name: String, talk: AssistentGespraec
 internal fun openTarget(viewModel: ReceiptViewModel, target: Ziel) = when (target) {
     is Ziel.Beleg -> viewModel.openReceiptDetail(target.id)
     is Ziel.Buchung -> viewModel.openBankTransactionDetails(target.id)
+    is Ziel.Dokument -> viewModel.openManagedDocument(target.id)
     is Ziel.Seite -> when (target.bereich) {
         Bereich.MIETEN -> viewModel.setScreen(AppScreen.RENT_OVERVIEW)
         Bereich.BELEGE -> viewModel.setScreen(AppScreen.RECEIPTS_LIST)

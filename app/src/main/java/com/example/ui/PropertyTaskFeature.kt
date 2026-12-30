@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PropertyMetadata
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +52,8 @@ internal data class PropertyTask(
 
 internal object PropertyTaskStore {
     const val PREFS = "property_tasks_prefs"
+    /** Zählt jede Änderung, damit eine offene Seite auch Aufgaben des Assistenten zeigt. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
     private fun key(propertyId: String) = "tasks_$propertyId"
 
     fun read(context: Context, propertyId: String): StoredListRead<PropertyTask> {
@@ -101,7 +104,12 @@ internal object PropertyTaskStore {
                 put("updatedAt", task.updatedAt)
             })
         }
-        com.example.data.PersistentPreferenceInventory.open(context, PREFS).edit().putString(key(propertyId), arr.toString()).commit()
+        com.example.data.PersistentPreferenceInventory.open(context, PREFS).edit().putString(key(propertyId), arr.toString()).commit().also { if (it) changes.value++ }
+    }
+
+    fun remove(context: Context, propertyId: String, id: String): Boolean = synchronized(this) {
+        val read = read(context, propertyId)
+        !read.damaged && save(context, propertyId, read.entries.filterNot { it.id == id })
     }
 
     fun upsert(context: Context, task: PropertyTask): Boolean = synchronized(this) {
@@ -135,8 +143,9 @@ internal fun PropertyTasksScreen(
     var editing by remember(propertyId) { mutableStateOf<PropertyTask?>(null) }
     var showSheet by remember(propertyId) { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(TaskFilter.OPEN) }
-    val read = remember(propertyId, version) { PropertyTaskStore.read(context, propertyId) }
-    var storeError by remember(propertyId, version) { mutableStateOf(read.error) }
+    val changes by PropertyTaskStore.changes.collectAsStateWithLifecycle()
+    val read = remember(propertyId, version, changes) { PropertyTaskStore.read(context, propertyId) }
+    var storeError by remember(propertyId, version, changes) { mutableStateOf(read.error) }
     val tasks = read.entries
     val shown = tasks.matching(filter)
 

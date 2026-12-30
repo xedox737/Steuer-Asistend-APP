@@ -35,6 +35,7 @@ class AssistentTest {
         override suspend fun offeneMieten(monate: List<YearMonth>) = mieten.filter { it.monat in monate }.also { this.monate = monate }
         override suspend fun wiederkehrend() = regelmaessig
         override suspend fun aufgaben() = aufgaben
+        override suspend fun aufgabenIds() = emptySet<String>()
         override suspend fun belege() = belege
         override suspend fun buchungen() = emptyList<BankTransaction>()
         override suspend fun offeneBuchungen() = offen

@@ -37,9 +37,13 @@ internal suspend fun assistentBestand(
     val links = database.bankDao().getAllLinks()
     val mieten = database.bankRentAssignmentDao().getAll()
     val raten = database.bankLoanAssignmentDao().getAll()
-    val dokumente = database.managedDocumentDao().getAll().map { Dokument(it.title.ifBlank { it.originalFilename }.ifBlank { "Dokument" }, it.propertyId, it.documentDate) }
+    val dokumente = database.managedDocumentDao().getAll().map { Dokument(it.title.ifBlank { it.originalFilename }.ifBlank { "Dokument" },
+        // Dokumente aus der Zeit vor mehreren Immobilien gehören zur ersten.
+        if (it.propertyId == StableDocumentIdentity.LEGACY_PROPERTY_ID) immobilien.firstOrNull { haus -> haus.id == 1 }?.propertyId ?: it.propertyId else it.propertyId, it.documentDate,
+        it.documentId, it.unitId.orEmpty(), it.documentType, it.ocrText, !it.receiptInternalId.isNullOrBlank()) }
     val einheiten = immobilien.associateWith(einheitenVon)
     val aktive = immobilien.filter { it.status != IMMOBILIE_ARCHIVIERT }
+    val aufgabenIds = immobilien.flatMap { haus -> PropertyTaskStore.load(context, haus.propertyId).map { it.id } }.toSet()
     val aufgaben = aktive.flatMap { haus -> PropertyTaskStore.load(context, haus.propertyId).filterNot { it.done }.map { Termin(it.title, CalendarInput.parseIsoDate(it.dueDate), haus.propertyId) } }
     val zahlungen = DashboardPresentation.payments(belege, mieten, links, buchungen, raten)
     val regelmaessig = wiederkehrend(belege, buchungen, links, mieten, raten)
@@ -80,6 +84,7 @@ internal suspend fun assistentBestand(
         }
         override suspend fun wiederkehrend() = regelmaessig
         override suspend fun aufgaben() = aufgaben
+        override suspend fun aufgabenIds() = aufgabenIds
         override suspend fun belege() = belege
         override suspend fun buchungen() = buchungen
         override suspend fun offeneBuchungen() = BankCompactUiPolicy.counts(buchungen).open
@@ -103,20 +108,21 @@ internal data class AssistentStand(val offen: Boolean = false, val propertyId: S
     /** Je Beleg oder Buchung der Protokolleintrag einer übernommenen Änderung. */ val erledigt: Map<String, String> = emptyMap(), val fehler: Map<String, String> = emptyMap(), val laeuft: Boolean = false,
     val protokollOffen: Boolean = false)
 
-private fun AssistentStand.eingabe(frage: String) = AssistentFragen.Eingabe(frage, propertyId, offenes.belegId, offenes.buchungId)
+private fun AssistentStand.eingabe(frage: String) = AssistentFragen.Eingabe(frage, propertyId, offenes.belegId, offenes.buchungId, offenes.dokumentId)
 
-/** Beleg oder Bankbuchung auf der Seite hinter dem Assistenten. */
-internal data class Offenes(val belegId: Int? = null, val buchungId: String? = null)
+/** Beleg, Bankbuchung oder Dokument auf der Seite hinter dem Assistenten. */
+internal data class Offenes(val belegId: Int? = null, val buchungId: String? = null, val dokumentId: String? = null)
 
 /** Führt bestätigte Vorschläge aus. Nur hier ändert der Assistent etwas. */
-internal class AssistentAenderungen(private val scope: CoroutineScope, private val belege: Belegablage, private val protokoll: ProtokollPrefsSpeicher, private val gehirn: GehirnSpeicher, private val buchungen: Buchungsablage, private val danach: () -> Unit) {
+internal class AssistentAenderungen(private val scope: CoroutineScope, private val belege: Belegablage, private val protokoll: ProtokollPrefsSpeicher, private val gehirn: GehirnSpeicher, private val buchungen: Buchungsablage, private val aufgaben: Aufgabenablage, private val danach: () -> Unit) {
     private val _eintraege = MutableStateFlow(protokoll.alle())
     val eintraege = _eintraege.asStateFlow()
     fun neuLaden() { _eintraege.value = protokoll.alle() }
 
     fun uebernehmen(vorschlag: Belegvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { VorschlagUebernehmen(belege, protokoll, gehirn).ausfuehren(vorschlag) }
     fun uebernehmen(vorschlag: Buchungsvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { BuchungsvorschlagUebernehmen(buchungen, protokoll).ausfuehren(vorschlag) }
-    fun zuruecknehmen(id: String, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { AenderungZuruecknehmen(belege, protokoll, gehirn, buchungen).ausfuehren(id) }
+    fun uebernehmen(vorschlag: Fristvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { FristUebernehmen(aufgaben, protokoll).ausfuehren(vorschlag) }
+    fun zuruecknehmen(id: String, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { AenderungZuruecknehmen(belege, protokoll, gehirn, buchungen, aufgaben).ausfuehren(id) }
 
     private fun ausfuehren(fertig: (Aenderungsergebnis) -> Unit, aktion: suspend () -> Aenderungsergebnis) {
         try {
@@ -158,7 +164,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
     fun fragen(text: String, offenes: Offenes = offen()) {
         val frage = text.trim().ifEmpty { return }
         _stand.update { it.copy(frage = frage, offenes = offenes, protokollOffen = false, zuletzt = (listOf(frage) + it.zuletzt.filterNot { alt -> alt.equals(frage, ignoreCase = true) }).take(5)) }
-        starten(null) { beantworten(AssistentFragen.Eingabe(frage, _stand.value.propertyId, offenes.belegId, offenes.buchungId)) }
+        starten(null) { beantworten(_stand.value.eingabe(frage)) }
     }
 
     private fun starten(vorlaeufig: Antwort?, wartetAuf: ReceiptAnalysisProvider? = null, arbeit: suspend () -> Ergebnis) {
@@ -182,7 +188,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
         val ohneKi = fragen.ausfuehren(eingabe)
         val anbieter = ki?.helfer() ?: return Ergebnis(ohneKi)
         val auftrag = fragen.auftrag(eingabe, ohneKi) ?: return Ergebnis(ohneKi)
-        gemerkt?.takeIf { it.frage == eingabe.text && it.offenes == Offenes(eingabe.belegId, eingabe.buchungId) && it.anbieter == anbieter }?.let { return Ergebnis(fragen.mitDeutung(eingabe, it.antwort, anbieter.titel) ?: ohneKi) }
+        gemerkt?.takeIf { it.frage == eingabe.text && it.offenes == Offenes(eingabe.belegId, eingabe.buchungId, eingabe.dokumentId) && it.anbieter == anbieter }?.let { return Ergebnis(fragen.mitDeutung(eingabe, it.antwort, anbieter.titel) ?: ohneKi) }
         if (anbieter != ReceiptAnalysisProvider.LOKAL) return Ergebnis(ohneKi, anbieter)
         _stand.update { if (it.frage == eingabe.text) it.copy(vorlaeufig = ohneKi, wartetAuf = anbieter) else it }
         return mitKi(fragen, eingabe, ohneKi, anbieter, auftrag)
@@ -194,7 +200,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
             anbieter.takeIf { titel == OHNE_KI && it != ReceiptAnalysisProvider.LOKAL })
         return try {
             val antwort = ki?.fragen(anbieter, auftrag) ?: return hinweis(OHNE_KI, "${anbieter.titel} hat nicht geantwortet.")
-            gemerkt = Gemerkt(eingabe.text, Offenes(eingabe.belegId, eingabe.buchungId), anbieter, antwort)
+            gemerkt = Gemerkt(eingabe.text, Offenes(eingabe.belegId, eingabe.buchungId, eingabe.dokumentId), anbieter, antwort)
             fragen.mitDeutung(eingabe, antwort, anbieter.titel)?.let { Ergebnis(it) } ?: hinweis("Auch ${if (anbieter == ReceiptAnalysisProvider.LOKAL) "die lokale KI" else anbieter.titel} konnte nicht helfen", "Frag anders oder nenne einen Händler oder eine Kategorie.")
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             com.example.util.DiagnosticLog.e("Assistent", "Die KI konnte die Frage nicht deuten")
@@ -232,6 +238,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
 
     fun uebernehmen(vorschlag: Belegvorschlag) = aendern(vorschlag.belegId.toString()) { aktion, fertig -> aktion.uebernehmen(vorschlag, fertig) }
     fun uebernehmen(vorschlag: Buchungsvorschlag) = aendern(vorschlag.transactionId) { aktion, fertig -> aktion.uebernehmen(vorschlag, fertig) }
+    fun uebernehmen(vorschlag: Fristvorschlag) = aendern(vorschlag.aufgabe.id) { aktion, fertig -> aktion.uebernehmen(vorschlag, fertig) }
     fun zuruecknehmen(eintrag: Protokolleintrag) = aendern(eintrag.eingriff.schluessel) { aktion, fertig -> aktion.zuruecknehmen(eintrag.id, fertig) }
 
     private fun aendern(schluessel: String, aktion: (AssistentAenderungen, (Aenderungsergebnis) -> Unit) -> Unit) {
@@ -254,6 +261,11 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
         { daten -> daten.buchungen().firstOrNull { it.transactionId == vorschlag.transactionId }?.let { BuchungVorschlagen(daten).ausfuehren(BuchungVorschlagen.Eingabe(it, ziel)) } },
         { neu -> copy(buchungsvorschlaege = buchungsvorschlaege.map { if (it.transactionId == neu.transactionId) neu else it }) })
 
+    fun anpassen(vorschlag: Fristvorschlag, titel: String = vorschlag.aufgabe.titel, faellig: String = vorschlag.aufgabe.faellig) = _stand.update { stand ->
+        val neu = vorschlag.copy(aufgabe = vorschlag.aufgabe.copy(titel = titel, faellig = faellig))
+        stand.copy(antwort = stand.antwort?.copy(fristvorschlaege = stand.antwort.fristvorschlaege.map { if (it.aufgabe.id == neu.aufgabe.id) neu else it }), fehler = stand.fehler - neu.aufgabe.id)
+    }
+
     private fun <T : Any> anpassen(schluessel: String, weg: String, vorschlagen: suspend (AssistentDaten) -> T?, einsetzen: Antwort.(T) -> Antwort) {
         val frage = _stand.value.frage
         scope.launch {
@@ -267,4 +279,18 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
     }
 
     private companion object { const val OHNE_KI = "Ohne KI beantwortet" }
+}
+
+/** Legt Fristen in derselben Liste ab wie die Seite „Aufgaben & Fristen“. */
+internal class PropertyTaskAblage(private val context: Context) : Aufgabenablage {
+    private fun lesen(propertyId: String) = PropertyTaskStore.read(context, propertyId).also { if (it.damaged) throw AenderungAbgelehnt("Die Aufgabenliste ist nicht vollständig lesbar. Es wurde nichts geändert.") }.entries
+    override suspend fun aufgabe(propertyId: String, id: String) = lesen(propertyId).firstOrNull { it.id == id }?.let {
+        Aufgabenstand(Fristaufgabe(it.id, it.propertyId, it.unitId, it.title, it.note, it.dueDate, it.category), it.done)
+    }
+    override suspend fun anlegen(aufgabe: Fristaufgabe) {
+        val jetzt = java.time.Instant.now().toString()
+        speichern(PropertyTaskStore.upsert(context, PropertyTask(aufgabe.id, aufgabe.propertyId, aufgabe.unitId, aufgabe.titel, aufgabe.notiz, aufgabe.faellig, aufgabe.kategorie, false, jetzt, jetzt)))
+    }
+    override suspend fun entfernen(propertyId: String, id: String) = speichern(PropertyTaskStore.remove(context, propertyId, id))
+    private fun speichern(gelungen: Boolean) { if (!gelungen) throw AenderungAbgelehnt("Die Aufgabenliste konnte nicht gespeichert werden.") }
 }
