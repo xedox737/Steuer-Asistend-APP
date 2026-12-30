@@ -45,7 +45,7 @@ class BankbuchungenTest {
     @Test fun loesenIstKritischAllesAndereAendertNur() {
         with(aktionen) {
             assertEquals(setOf(Gefahrenstufe.KRITISCH), setOf(umbuchungLoesen.stufe, belegLoesen.stufe, darlehenLoesen.stufe))
-            assertEquals(setOf(Gefahrenstufe.AENDERN), setOf(einordnen.stufe, pruefstandSetzen.stufe, zurPruefungMarkieren.stufe, wiederOeffnen.stufe, mehrereAendern.stufe,
+            assertEquals(setOf(Gefahrenstufe.AENDERN), setOf(einordnen.stufe, zuordnen.stufe, pruefstandSetzen.stufe, zurPruefungMarkieren.stufe, wiederOeffnen.stufe, mehrereAendern.stufe,
                 zuruecksetzen.stufe, umbuchungVerbinden.stufe, belegZuordnen.stufe, belegbetragAendern.stufe, darlehenZuordnen.stufe))
         }
     }

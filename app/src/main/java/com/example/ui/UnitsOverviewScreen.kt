@@ -152,23 +152,23 @@ private fun UnitsList(
 /** Zeigt den Monat und klappt zur Auswahl von Jahr und Monat auf. */
 @Composable
 internal fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
+    val menu = rememberUi2Menu()
     var year by rememberSaveable(month.year) { mutableIntStateOf(month.year) }
     Surface(shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = BorderStroke(1.dp, if (menu.open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Monat wählen") { open = !open }
-                    .semantics { stateDescription = if (open) "aufgeklappt" else "zugeklappt" }
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Monat wählen") { menu.toggle() }
+                    .semantics { stateDescription = if (menu.open) "aufgeklappt" else "zugeklappt" }
                     .testTag("units_month").heightIn(min = 48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
                 Text(monthLabel(month), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Icon(if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp),
+                Icon(if (menu.open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (open) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (menu.open) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ year-- }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Vorheriges Jahr") }
                     Text("$year", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
@@ -181,7 +181,7 @@ internal fun UnitMonthPicker(month: YearMonth, onMonth: (YearMonth) -> Unit) {
                             val value = YearMonth.of(year, number)
                             Ui2Choice(shortMonthLabel(value), value == month,
                                 Modifier.weight(1f).semantics { contentDescription = monthLabel(value) }) {
-                                open = false
+                                menu.close()
                                 onMonth(value)
                             }
                         }

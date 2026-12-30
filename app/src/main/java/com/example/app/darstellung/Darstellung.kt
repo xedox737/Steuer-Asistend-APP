@@ -26,12 +26,14 @@ enum class Farbschema(val label: String, val beschreibung: String) {
     }
 }
 
-/** Farbschema und was Übersichten und Belegliste an Bildern zeigen. Die Originaldateien sind davon nie betroffen. */
+/** Farbschema, Knopf des Assistenten und was Übersichten und Belegliste an Bildern zeigen. Die Originaldateien sind davon nie betroffen. */
 data class Darstellung(
     val immobilienbilder: Boolean = true,
     val belegvorschauen: Boolean = true,
     val groesse: Vorschaugroesse = Vorschaugroesse.MITTEL,
-    val farbschema: Farbschema = Farbschema.SYSTEM
+    val farbschema: Farbschema = Farbschema.SYSTEM,
+    /** Knopf des Assistenten im Kopfbereich. */
+    val assistent: Boolean = true
 )
 
 /** Speichert die Darstellung nur auf diesem Gerät, weil sie zur Bildschirmgröße passt und kein Datenbestand ist. */
@@ -44,7 +46,8 @@ class DarstellungStore(private val prefs: SharedPreferences) {
         prefs.getBoolean("property_images", true),
         prefs.getBoolean("receipt_previews", true),
         prefs.getString("preview_size", null)?.let { name -> Vorschaugroesse.entries.firstOrNull { it.name == name } } ?: Vorschaugroesse.MITTEL,
-        prefs.getString("color_scheme", null)?.let { name -> Farbschema.entries.firstOrNull { it.name == name } } ?: Farbschema.SYSTEM
+        prefs.getString("color_scheme", null)?.let { name -> Farbschema.entries.firstOrNull { it.name == name } } ?: Farbschema.SYSTEM,
+        prefs.getBoolean("assistant_shown", true)
     )
 
     /** Meldet das Farbschema und jede Änderung. Braucht keine Datenbank und gilt daher auch während einer Wiederherstellung. */
@@ -60,5 +63,6 @@ class DarstellungStore(private val prefs: SharedPreferences) {
         .putBoolean("receipt_previews", wert.belegvorschauen)
         .putString("preview_size", wert.groesse.name)
         .putString("color_scheme", wert.farbschema.name)
+        .putBoolean("assistant_shown", wert.assistent)
         .apply()
 }

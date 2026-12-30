@@ -4,6 +4,9 @@ import com.example.util.DateFormatUtils
 
 
 import android.content.Context
+import com.example.app.steuer.Bankmieten
+import com.example.app.steuer.Mieteinnahmen
+import com.example.app.steuer.Mietzahlung
 import com.example.data.Loan
 import com.example.data.PropertyMetadata
 import com.example.data.Receipt
@@ -27,7 +30,8 @@ internal data class TaxBucket(
     val amount: Double,
     val receipts: List<Receipt> = emptyList(),
     val note: String = "",
-    val warning: Boolean = false
+    val warning: Boolean = false,
+    val payments: List<Mietzahlung> = emptyList()
 )
 
 internal data class AnnualTaxSummary(
@@ -49,7 +53,8 @@ internal data class UnitAnnualSummary(
     val income: Double,
     val expenses: Double,
     val receipts: List<Receipt>,
-    val unitId: String
+    val unitId: String,
+    val payments: List<Mietzahlung> = emptyList()
 ) {
     val result: Double get() = income - expenses
 }
@@ -59,7 +64,8 @@ internal data class AnnualRentRow(
     val expected: Double,
     val actual: Double,
     val missingMonths: List<Int>,
-    val receipts: List<Receipt>
+    val receipts: List<Receipt>,
+    val payments: List<Mietzahlung> = emptyList()
 ) {
     val difference: Double get() = actual - expected
     val missing: Double get() = (expected - actual).coerceAtLeast(0.0)
@@ -202,16 +208,19 @@ internal fun buildUnitAnnualSummaries(
     year: Int,
     all: List<Receipt>,
     units: List<WohneinheitStatus>,
-    propertyId: String
+    propertyId: String,
+    bank: Bankmieten = Bankmieten.LEER
 ): List<UnitAnnualSummary> {
+    val rent = Mieteinnahmen.ermitteln(propertyId, all, bank)
     val yearReceipts = all.filter { it.yearOrNull() == year }
     return units.map { unit ->
+        val payments = rent.imSteuerjahr(year).filter { it.zuordnung.unitId == PropertyUnitScopedData.stableUnitId(propertyId, unit) }
         val direct = yearReceipts.filter { ReceiptUnitResolver.belongs(it, propertyId, unit, units) }
-        val income = direct.filter(::isRentalIncome).sumOf { it.bruttobetrag }
+        val income = direct.filter(::isRentalIncome).sumOf(rent::betrag) + payments.sumOf { it.betrag }
         val expenses = direct.filter {
             !isRentalIncome(it) && it.hauptkategorie != "Anschaffungskosten" && !isPrincipalOrLoanFlow(it)
         }.sumOf { it.bruttobetrag }
-        UnitAnnualSummary(unit.name, unit.label, income, expenses, direct, unit.unitId)
+        UnitAnnualSummary(unit.name, unit.label, income, expenses, direct, unit.unitId, payments)
     }.filter { it.receipts.isNotEmpty() || it.income != 0.0 || it.expenses != 0.0 }
 }
 
@@ -238,8 +247,10 @@ internal fun buildAnnualRentRows(
     year: Int,
     all: List<Receipt>,
     units: List<WohneinheitStatus>,
-    propertyId: String = ""
+    propertyId: String = "",
+    bank: Bankmieten = Bankmieten.LEER
 ): List<AnnualRentRow> {
+    val rent = Mieteinnahmen.ermitteln(propertyId, all.filter(com.example.util.DatevReceiptEligibility::isAccountingApproved), bank)
     val rentPrefs = com.example.data.PersistentPreferenceInventory.open(context, "rent_plan_prefs")
     return units.map { unit ->
         val nk = if (propertyId.isNotBlank()) PropertyUnitScopedData.rentValue(context, propertyId, unit, "nk")
@@ -260,14 +271,19 @@ internal fun buildAnnualRentRows(
                 isRentalIncome(it) &&
                 com.example.util.DatevReceiptEligibility.isAccountingApproved(it)
         }
-        val actual = unitReceipts.sumOf { it.bruttobetrag }
+        // Die Mietprüfung vergleicht je Mietmonat; für die Einnahmen zählt dagegen das Jahr des Geldeingangs.
+        val payments = rent.zahlungen.filter {
+            it.zuordnung.unitId == PropertyUnitScopedData.stableUnitId(propertyId, unit) && it.zuordnung.rentMonth.startsWith("$year-")
+        }
+        val actual = unitReceipts.sumOf(rent::betrag) + payments.sumOf { it.betrag }
         val missingMonths = (1..12).filter { monthNo ->
             val month = YearMonth.of(year, monthNo)
             val monthExpected = periods.sumOf { expectedInMonth(it, month) }
-            val monthActual = unitReceipts.filter { it.datum.take(7) == month.toString() }.sumOf { it.bruttobetrag }
+            val monthActual = unitReceipts.filter { it.datum.take(7) == month.toString() }.sumOf(rent::betrag) +
+                payments.filter { it.zuordnung.rentMonth == month.toString() }.sumOf { it.betrag }
             monthExpected > 0.01 && monthActual + 0.01 < monthExpected
         }
-        AnnualRentRow(unit, expected, actual, missingMonths, unitReceipts)
+        AnnualRentRow(unit, expected, actual, missingMonths, unitReceipts, payments)
     }.filter { it.expected > 0.01 || it.actual > 0.01 }
 }
 
@@ -276,7 +292,8 @@ internal fun buildAnnualTaxSummary(
     year: Int,
     all: List<Receipt>,
     metadata: PropertyMetadata,
-    loans: List<Loan>
+    loans: List<Loan>,
+    bank: Bankmieten = Bankmieten.LEER
 ): AnnualTaxSummary {
     val yearReceipts = all.filter { it.yearOrNull() == year }
     val approvedAll = all.filter(com.example.util.DatevReceiptEligibility::isAccountingApproved)
@@ -284,6 +301,8 @@ internal fun buildAnnualTaxSummary(
     val excludedFromAnnualValues = yearReceipts.filterNot(com.example.util.DatevReceiptEligibility::isAccountingApproved)
     val phase1 = TaxPropertyCalculator.calculate(metadata, approvedAll)
     val rentalReceipts = receipts.filter(::isRentalIncome)
+    val rent = Mieteinnahmen.ermitteln(metadata.propertyId, approvedAll, bank)
+    val rentPayments = rent.imSteuerjahr(year)
     val regularRental = rentalReceipts.filter { it.hauptkategorie == "Miete, Nebenkosten & Kaution" }
     val otherRental = rentalReceipts.filter { it.hauptkategorie == "Sonstige Einnahmen" }
 
@@ -323,16 +342,18 @@ internal fun buildAnnualTaxSummary(
     val incomeBuckets = listOf(
         TaxBucket(
             "Mieten & umlagefähige Nebenkosten",
-            regularRental.sumOf { it.bruttobetrag },
+            regularRental.sumOf(rent::betrag) + rentPayments.sumOf { it.betrag },
             regularRental,
-            "Kautionen ausgeschlossen"
+            if (rentPayments.isEmpty()) "Kautionen ausgeschlossen"
+            else "Kautionen ausgeschlossen. Mit Bankbuchungen verknüpfte Belege zählen nicht doppelt.",
+            payments = rentPayments
         ),
         TaxBucket(
             "Sonstige Einnahmen aus Vermietung",
-            otherRental.sumOf { it.bruttobetrag },
+            otherRental.sumOf(rent::betrag),
             otherRental
         )
-    ).filter { it.amount != 0.0 || it.receipts.isNotEmpty() }
+    ).filter { it.amount != 0.0 || it.receipts.isNotEmpty() || it.payments.isNotEmpty() }
 
     val expenseBuckets = mutableListOf(
         TaxBucket(
@@ -395,6 +416,16 @@ internal fun buildAnnualTaxSummary(
             "${rentWithoutUnit.size} Miet-/Nebenkostenbeleg(e) ohne konkrete Wohneinheit.",
             TaxIssueSeverity.YELLOW,
             rentWithoutUnit
+        )
+    }
+
+    val possibleDoubles = rent.moeglicheDubletten(rentalReceipts)
+    if (possibleDoubles.isNotEmpty()) {
+        issues += TaxIssue(
+            "Miete möglicherweise doppelt erfasst",
+            "${possibleDoubles.size} Mietbeleg(e) stimmen mit einer zugeordneten Bankbuchung überein, sind aber nicht damit verknüpft. Beide zählen derzeit.",
+            TaxIssueSeverity.YELLOW,
+            possibleDoubles
         )
     }
 
@@ -553,10 +584,12 @@ internal fun buildAnnualClosingChecks(
         ),
         AnnualClosingCheck(
             "Miet-/Belegzuordnungen vollständig",
-            if ("Miete ohne Wohneinheit" !in titles)
-                "Keine erfasste Mietzahlung ohne Wohneinheit erkannt."
-            else "Mindestens eine Miet-/Nebenkostenzahlung ist keiner Wohneinheit zugeordnet.",
-            if ("Miete ohne Wohneinheit" !in titles) ClosingCheckState.OK else ClosingCheckState.REVIEW
+            when {
+                "Miete ohne Wohneinheit" in titles -> "Mindestens eine Miet-/Nebenkostenzahlung ist keiner Wohneinheit zugeordnet."
+                "Miete möglicherweise doppelt erfasst" in titles -> "Mietbeleg und Bankbuchung könnten dieselbe Zahlung sein; bitte verknüpfen."
+                else -> "Keine erfasste Mietzahlung ohne Wohneinheit erkannt."
+            },
+            if ("Miete ohne Wohneinheit" !in titles && "Miete möglicherweise doppelt erfasst" !in titles) ClosingCheckState.OK else ClosingCheckState.REVIEW
         ),
         AnnualClosingCheck(
             "Keine Dubletten",
@@ -583,7 +616,8 @@ internal fun buildAnlageVPreview(
 
     fun sourceFor(bucket: TaxBucket): String = when (bucket.title) {
         "Mieten & umlagefähige Nebenkosten", "Sonstige Einnahmen aus Vermietung" ->
-            "${bucket.receipts.size} erfasste Einnahmebeleg(e); Kautionen ausgeschlossen"
+            "${bucket.receipts.size} erfasste Einnahmebeleg(e)" +
+                (if (bucket.payments.isEmpty()) "" else " und ${bucket.payments.size} zugeordnete Bankzahlung(en)") + "; Kautionen ausgeschlossen"
         "Schuldzinsen" ->
             "${bucket.receipts.size} zugeordnete Zinsbeleg(e) + Vermietungsanteil des Darlehens"
         "AfA Gebäude" ->
@@ -632,10 +666,11 @@ internal fun buildAdvisorAnnualSummary(
     receipts: List<Receipt>,
     metadata: PropertyMetadata,
     loans: List<Loan>,
-    units: List<WohneinheitStatus>
+    units: List<WohneinheitStatus>,
+    bank: Bankmieten = Bankmieten.LEER
 ): com.example.util.AdvisorAnnualSummary {
-    val summary = buildAnnualTaxSummary(context, year, receipts, metadata, loans)
-    val rentRows = buildAnnualRentRows(context, year, receipts, units, metadata.propertyId)
+    val summary = buildAnnualTaxSummary(context, year, receipts, metadata, loans, bank)
+    val rentRows = buildAnnualRentRows(context, year, receipts, units, metadata.propertyId, bank)
     val closingChecks = buildAnnualClosingChecks(summary, rentRows, metadata, receipts)
     val preview = buildAnlageVPreview(summary, closingChecks)
     val dataFingerprint = annualApprovalFingerprint(
@@ -852,11 +887,13 @@ internal fun buildAdvisorPortfolioAnnualSummary(
     receipts: List<Receipt>,
     properties: List<PropertyMetadata>,
     loans: List<Loan>,
-    unitsByProperty: Map<String, List<WohneinheitStatus>>
+    unitsByProperty: Map<String, List<WohneinheitStatus>>,
+    bank: Bankmieten = Bankmieten.LEER
 ): com.example.util.AdvisorAnnualSummary {
     val scopedProperties = properties.filter { property ->
         receipts.any { it.propertyId == property.propertyId } ||
-            loans.any { it.propertyId == property.propertyId }
+            loans.any { it.propertyId == property.propertyId } ||
+            bank.zuordnungen.any { it.propertyId == property.propertyId }
     }.ifEmpty { properties.take(1) }
 
     val summaries = scopedProperties.map { property ->
@@ -866,7 +903,8 @@ internal fun buildAdvisorPortfolioAnnualSummary(
             receipts = receipts.filter { it.propertyId == property.propertyId },
             metadata = property,
             loans = loans.filter { it.propertyId == property.propertyId },
-            units = unitsByProperty[property.propertyId].orEmpty()
+            units = unitsByProperty[property.propertyId].orEmpty(),
+            bank = bank
         )
     }
     if (summaries.size == 1) return summaries.single()

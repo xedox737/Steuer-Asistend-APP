@@ -29,7 +29,7 @@ class OfflineBackupCredentialSectionTest {
             val header = OfflineBackupArchiveHeader.read(section.copyOfRange(8, section.size).inputStream())
             OfflineBackupKeyEnvelope.recover(header.recovery, "synthetic-recovery-password".toCharArray()).use { recovered ->
                 val opened = OfflineBackupCredentialSection.open(recovered, section)
-                assertEquals(3, opened.values.size)
+                assertEquals(5, opened.values.size)
                 opened.values.values.forEach { assertArrayEquals(secret(), it) }
                 opened.close()
                 assertTrue(opened.values.values.all { value -> value.all { it == '\u0000' } })
@@ -108,5 +108,14 @@ class OfflineBackupCredentialSectionTest {
                 } finally { key.fill(0); plain.fill(0) }
             }
         }
+    }
+
+    /** Die Kennungen stehen in gespeicherten Sicherungen und dürfen sich nie ändern. */
+    @Test fun providerIdsStayStableForOlderBackups() =
+        assertEquals(mapOf("OPENAI" to 1, "GEMINI" to 2, "GOOGLE_ROUTES" to 3, "CLAUDE" to 4, "GROK" to 5), OfflineBackupCredentialSection.Provider.entries.associate { it.name to it.id })
+
+    @Test fun largestAllowedKeysOfAllProvidersFit() = generation().use { g ->
+        val section = requireNotNull(OfflineBackupCredentialSection.seal(g, OfflineBackupCredentialSection.Provider.entries.associateWith { CharArray(4096) { 'x' } }, consent))
+        assertTrue(section.size < 128 * 1024); OfflineBackupCredentialSection.open(g, section).use { assertEquals(5, it.values.size) }
     }
 }

@@ -2,6 +2,8 @@
 
 package com.example.ui
 
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.ui.semantics.stateDescription
 import com.example.util.DateFormatUtils
 
 import androidx.compose.foundation.BorderStroke
@@ -85,6 +87,7 @@ internal fun LedgerOverview(
     var month by rememberSaveable { mutableStateOf<Int?>(null) }
     var receiptsOnly by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val yearMenu = rememberUi2Menu(); val propertyMenu = rememberUi2Menu(); val categoryMenu = rememberUi2Menu(); val periodMenu = rememberUi2Menu()
     val effectivePropertyId = scopedPropertyId ?: propertyId
     val filters = LedgerFilters(selectedYear, kind, effectivePropertyId, category, period, query, month, receiptsOnly)
     val knownPropertyIds = properties.map { it.propertyId }.toSet()
@@ -114,10 +117,9 @@ internal fun LedgerOverview(
                     Text(propertyOptions.firstOrNull { it.first == effectivePropertyId }?.second ?: "Alle Immobilien",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                LedgerDropdown(selectedYear.toString(), "ledger_year", years.map { it to it.toString() }, Modifier.width((76 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp)) {
-                    selectedYear = it; yearChosen = true
-                }
+                LedgerDropdown(selectedYear.toString(), "ledger_year", yearMenu, Modifier.width((76 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp))
             }
+            LedgerChoices(yearMenu, "ledger_year", Ui2MenuIcons.calendar, years.map { it to it.toString() }, selectedYear) { selectedYear = it; yearChosen = true }
         }
         ledgerSection {
             Ui2SegmentedControl(LedgerView.entries.map { it.label }, view.ordinal, { view = LedgerView.entries[it] }, Modifier.testTag("ledger_view"))
@@ -135,16 +137,18 @@ internal fun LedgerOverview(
         ledgerSection {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LedgerDropdown(propertyOptions.firstOrNull { it.first == effectivePropertyId }?.second
-                    ?: if (effectivePropertyId == "") "Nicht zugeordnet" else "Immobilie", "ledger_property",
-                    if (scopedPropertyId == null) listOf(null to "Alle Immobilien", "" to "Nicht zugeordnet") + propertyOptions
-                    else propertyOptions.filter { it.first == scopedPropertyId },
-                    Modifier.weight(1f), effectivePropertyId != null) { if (scopedPropertyId == null) propertyId = it }
-                LedgerDropdown(category ?: "Kategorie", "ledger_category", listOf(null to "Alle Kategorien") + categories.map { it to it },
-                    Modifier.weight(1f), category != null) { category = it }
-                LedgerDropdown(month?.let(::ledgerMonth) ?: if (period == LedgerPeriod.YEAR) "Zeitraum" else period.label, "ledger_period",
-                    LedgerPeriod.entries.map { (it to null as Int?) to it.label } + (1..12).map { (LedgerPeriod.YEAR to it as Int?) to ledgerMonth(it) },
-                    Modifier.weight(1f), month != null || period != LedgerPeriod.YEAR) { period = it.first; month = it.second }
+                    ?: if (effectivePropertyId == "") "Nicht zugeordnet" else "Immobilie", "ledger_property", propertyMenu, Modifier.weight(1f), effectivePropertyId != null)
+                LedgerDropdown(category ?: "Kategorie", "ledger_category", categoryMenu, Modifier.weight(1f), category != null)
+                LedgerDropdown(month?.let(::ledgerMonth) ?: if (period == LedgerPeriod.YEAR) "Zeitraum" else period.label, "ledger_period", periodMenu,
+                    Modifier.weight(1f), month != null || period != LedgerPeriod.YEAR)
             }
+            LedgerChoices(propertyMenu, "ledger_property", Ui2MenuIcons.property,
+                if (scopedPropertyId == null) listOf<Pair<String?, String>>(null to "Alle Immobilien", "" to "Nicht zugeordnet") + propertyOptions
+                else propertyOptions.filter { it.first == scopedPropertyId }, effectivePropertyId) { if (scopedPropertyId == null) propertyId = it }
+            LedgerChoices(categoryMenu, "ledger_category", Ui2MenuIcons.category, listOf<Pair<String?, String>>(null to "Alle Kategorien") + categories.map { it to it }, category) { category = it }
+            LedgerChoices(periodMenu, "ledger_period", Ui2MenuIcons.calendar,
+                LedgerPeriod.entries.map { (it to null as Int?) to it.label } + (1..12).map { (LedgerPeriod.YEAR to it as Int?) to ledgerMonth(it) },
+                period to month) { period = it.first; month = it.second }
         }
         ledgerSection {
             Surface(Modifier.fillMaxWidth(), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -260,22 +264,23 @@ private fun LedgerChip(text: String, active: Boolean, tag: String, onClick: () -
 
 private fun ledgerMonth(month: Int): String = java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, Locale.GERMAN)
 
+/** Kompaktes Auswahlfeld; die Möglichkeiten zeigt [LedgerChoices] darunter in voller Breite. */
 @Composable
-private fun <T> LedgerDropdown(label: String, tag: String, options: List<Pair<T, String>>,
-    modifier: Modifier = Modifier, selected: Boolean = false, onSelect: (T) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Surface(modifier = Modifier.fillMaxWidth(), shape = Ui2.shape,
-            color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-            Row(Modifier.testTag(tag).clickable { expanded = true }.heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            }
+private fun LedgerDropdown(label: String, tag: String, menu: Ui2MenuState, modifier: Modifier = Modifier, selected: Boolean = false) =
+    Surface(modifier, shape = Ui2.shape, color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (selected || menu.open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.testTag(tag).semantics { stateDescription = if (menu.open) "Aufgeklappt" else "Zugeklappt" }
+            .clickable(role = Role.DropdownList, onClick = menu::toggle).heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(if (menu.open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(expanded, { expanded = false }) {
-            options.forEach { (value, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(value); expanded = false }) }
-        }
+    }
+
+@Composable
+private fun <T> LedgerChoices(menu: Ui2MenuState, tag: String, icon: ImageVector, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    if (menu.open) Ui2ChoiceCard(true, Modifier.padding(top = Ui2.spacing)) {
+        Ui2ChoiceList(options.map { (value, text) -> Ui2Option(value, text, icon) }, selected, tag) { menu.close(); onSelect(it) }
     }
 }
 

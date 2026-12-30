@@ -19,9 +19,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.ensureActive
 
-enum class ReceiptAnalysisProvider {
-    GEMINI,
-    OPENAI
+enum class ReceiptAnalysisProvider(val titel: String) {
+    GEMINI("Gemini"),
+    OPENAI("OpenAI"),
+    CLAUDE("Claude"),
+    GROK("Grok"),
+    /** Rechnet auf dem Gerät, siehe [LokaleKiAnschluss]. */
+    LOKAL("Lokale KI")
 }
 
 data class AiProviderState(
@@ -29,8 +33,25 @@ data class AiProviderState(
     val openAiModel: String = DEFAULT_OPENAI_MODEL,
     val hasOpenAiKey: Boolean = false,
     val hasGeminiKey: Boolean = false,
-    val hasGoogleRoutesKey: Boolean = false
+    val hasGoogleRoutesKey: Boolean = false,
+    /** Aus: Die App schickt nichts an einen KI-Anbieter, auch wenn ein Schlüssel hinterlegt ist. */
+    val aiEnabled: Boolean = true,
+    /** Das Sprachmodell der lokalen KI liegt vollständig auf dem Gerät. */
+    val localReady: Boolean = false,
+    val hasClaudeKey: Boolean = false,
+    val hasGrokKey: Boolean = false
 ) {
+    /** KI ist eingeschaltet und der gewählte Anbieter eingerichtet. */
+    val ready: Boolean get() = aiEnabled && configured(provider)
+
+    fun configured(provider: ReceiptAnalysisProvider): Boolean = when (provider) {
+        ReceiptAnalysisProvider.GEMINI -> hasGeminiKey
+        ReceiptAnalysisProvider.OPENAI -> hasOpenAiKey
+        ReceiptAnalysisProvider.CLAUDE -> hasClaudeKey
+        ReceiptAnalysisProvider.GROK -> hasGrokKey
+        ReceiptAnalysisProvider.LOKAL -> localReady
+    }
+
     companion object {
         const val DEFAULT_OPENAI_MODEL = "gpt-5.6"
     }
@@ -43,6 +64,7 @@ data class AiProviderState(
 object AiProviderSettings {
     private const val PREFS_NAME = "ai_provider_settings"
     private const val KEY_PROVIDER = "receipt_analysis_provider"
+    private const val KEY_ENABLED = "ai_enabled"
     private const val KEY_MODEL = "openai_model"
     private const val KEY_CIPHERTEXT = "openai_key_ciphertext"
     private const val KEY_IV = "openai_key_iv"
@@ -54,6 +76,9 @@ object AiProviderSettings {
     private const val GEMINI_KEYSTORE_ALIAS = "steuer_assistent_gemini_key_v1"
     private const val GOOGLE_ROUTES_KEYSTORE_ALIAS = "steuer_assistent_google_routes_key_v1"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private class KeySlot(val title: String, val ciphertext: String, val iv: String, val alias: String)
+    private val CLAUDE_SLOT = KeySlot("Claude", "claude_key_ciphertext", "claude_key_iv", "steuer_assistent_claude_key_v1")
+    private val GROK_SLOT = KeySlot("Grok", "grok_key_ciphertext", "grok_key_iv", "steuer_assistent_grok_key_v1")
 
     fun loadState(context: Context): AiProviderState {
         val prefs = com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
@@ -73,8 +98,17 @@ object AiProviderSettings {
             openAiModel = model,
             hasOpenAiKey = hasStoredOpenAiKey(context),
             hasGeminiKey = hasStoredGeminiKey(context),
-            hasGoogleRoutesKey = hasStoredGoogleRoutesKey(context)
+            hasGoogleRoutesKey = hasStoredGoogleRoutesKey(context),
+            aiEnabled = prefs.getBoolean(KEY_ENABLED, true),
+            localReady = LokaleKiAnschluss.bereit(context),
+            hasClaudeKey = hasStoredKey(context, CLAUDE_SLOT),
+            hasGrokKey = hasStoredKey(context, GROK_SLOT)
         )
+    }
+
+    fun saveEnabled(context: Context, enabled: Boolean): AiProviderState {
+        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        return loadState(context)
     }
 
     fun saveSelection(
@@ -82,11 +116,13 @@ object AiProviderSettings {
         provider: ReceiptAnalysisProvider,
         model: String
     ): AiProviderState {
-        require(
-            (provider != ReceiptAnalysisProvider.OPENAI || hasStoredOpenAiKey(context)) &&
-                (provider != ReceiptAnalysisProvider.GEMINI || hasStoredGeminiKey(context))
-        ) {
-            "Für OpenAI muss zuerst ein API-Schlüssel gespeichert werden."
+        when (provider) {
+            ReceiptAnalysisProvider.OPENAI -> require(hasStoredOpenAiKey(context)) { "Für OpenAI muss zuerst ein API-Schlüssel gespeichert werden." }
+            ReceiptAnalysisProvider.GEMINI -> require(hasStoredGeminiKey(context)) { "Für Gemini muss zuerst ein API-Schlüssel gespeichert werden." }
+            ReceiptAnalysisProvider.CLAUDE -> require(hasStoredKey(context, CLAUDE_SLOT)) { "Für Claude muss zuerst ein API-Schlüssel gespeichert werden." }
+            ReceiptAnalysisProvider.GROK -> require(hasStoredKey(context, GROK_SLOT)) { "Für Grok muss zuerst ein API-Schlüssel gespeichert werden." }
+            // Darf schon vor dem Ende des Downloads gewählt sein; bis dahin ist keine KI aktiv.
+            ReceiptAnalysisProvider.LOKAL -> require(LokaleKiAnschluss.modul != null) { "Die lokale KI ist in dieser App nicht enthalten." }
         }
         val normalizedModel = model.trim().ifBlank { AiProviderState.DEFAULT_OPENAI_MODEL }
         com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
@@ -215,12 +251,70 @@ object AiProviderSettings {
         }
     }
 
+    fun storeClaudeKey(context: Context, rawKey: CharArray) = storeKey(context, rawKey, CLAUDE_SLOT)
+    fun storeGrokKey(context: Context, rawKey: CharArray) = storeKey(context, rawKey, GROK_SLOT)
+    fun getClaudeKey(context: Context): CharArray? = getKey(context, CLAUDE_SLOT)
+    fun getGrokKey(context: Context): CharArray? = getKey(context, GROK_SLOT)
+    /** Die Auswahl bleibt stehen: Ohne Schlüssel ist dann keine KI aktiv, statt dass eine andere einspringt. */
+    fun clearClaudeKey(context: Context): AiProviderState = clearKey(context, CLAUDE_SLOT)
+    fun clearGrokKey(context: Context): AiProviderState = clearKey(context, GROK_SLOT)
+
+    private fun storeKey(context: Context, rawKey: CharArray, slot: KeySlot) {
+        try {
+            com.example.data.OfflineBackupCoordinator.shared.beginWrite().use {
+                val key = rawKey.concatToString().trim()
+                require(isPlausibleApiKey(key)) { "Der ${slot.title}-API-Schlüssel hat kein gültiges Format." }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getSecretKey(slot) ?: createSecretKey(slot))
+                val encrypted = cipher.doFinal(key.toByteArray(StandardCharsets.UTF_8))
+                com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME).edit()
+                    .putString(slot.ciphertext, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .putString(slot.iv, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                    .apply()
+            }
+        } finally {
+            rawKey.fill('\u0000')
+        }
+    }
+
+    private fun getKey(context: Context, slot: KeySlot): CharArray? {
+        val prefs = com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
+        val ciphertext = prefs.getString(slot.ciphertext, null) ?: return null
+        val iv = prefs.getString(slot.iv, null) ?: return null
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getSecretKey(slot), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP)), StandardCharsets.UTF_8).toCharArray()
+        }.getOrElse {
+            clearKey(context, slot)
+            null
+        }
+    }
+
+    private fun clearKey(context: Context, slot: KeySlot): AiProviderState {
+        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME).edit().remove(slot.ciphertext).remove(slot.iv).apply()
+        return loadState(context)
+    }
+
+    private fun hasStoredKey(context: Context, slot: KeySlot): Boolean =
+        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME).let { it.contains(slot.ciphertext) && it.contains(slot.iv) }
+
+    private fun getSecretKey(slot: KeySlot): SecretKey? =
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.getKey(slot.alias, null) as? SecretKey
+
+    private fun createSecretKey(slot: KeySlot): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
+        init(KeyGenParameterSpec.Builder(slot.alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+    }.generateKey()
+
     fun clearOpenAiKey(context: Context): AiProviderState {
-        com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
-            .edit()
+        val prefs = com.example.data.PersistentPreferenceInventory.open(context, PREFS_NAME)
+        prefs.edit()
             .remove(KEY_CIPHERTEXT)
             .remove(KEY_IV)
-            .putString(KEY_PROVIDER, ReceiptAnalysisProvider.GEMINI.name)
+            // Eine andere gewählte KI bleibt gewählt; sonst ginge der nächste Auftrag unbemerkt an Gemini.
+            .apply { if (prefs.getString(KEY_PROVIDER, null) in setOf(null, ReceiptAnalysisProvider.OPENAI.name)) putString(KEY_PROVIDER, ReceiptAnalysisProvider.GEMINI.name) }
             .apply()
         return loadState(context)
     }
@@ -250,6 +344,10 @@ object AiProviderSettings {
     internal fun isPlausibleGeminiKey(value: String): Boolean =
         value.length >= 16 && value.none(Char::isWhitespace)
 
+    /** Claude und Grok: nur offensichtlich Falsches ablehnen, die Vorsilben der Schlüssel können sich ändern. */
+    internal fun isPlausibleApiKey(value: String): Boolean =
+        value.length >= 16 && value.none(Char::isWhitespace)
+
     internal fun isPlausibleGoogleRoutesKey(value: String): Boolean =
         value.length >= 16 && value.none(Char::isWhitespace)
 
@@ -269,6 +367,9 @@ object AiProviderSettings {
             }
             readBackupKey(snapshot, KEY_GOOGLE_ROUTES_CIPHERTEXT, KEY_GOOGLE_ROUTES_IV, ::getGoogleRoutesSecretKey)?.let {
                 values[OfflineBackupCredentialSection.Provider.GOOGLE_ROUTES] = it
+            }
+            backupSlots.forEach { (provider, slot) ->
+                readBackupKey(snapshot, slot.ciphertext, slot.iv) { getSecretKey(slot) }?.let { values[provider] = it }
             }
             return OfflineBackupCredentialSection.seal(generation, values, consent, trigger)
         } catch (_: GeneralSecurityException) { backupCredentialFailure() }
@@ -308,6 +409,8 @@ object AiProviderSettings {
                                     OfflineBackupCredentialSection.Provider.OPENAI -> storeOpenAiKey(context, value)
                                     OfflineBackupCredentialSection.Provider.GEMINI -> storeGeminiKey(context, value)
                                     OfflineBackupCredentialSection.Provider.GOOGLE_ROUTES -> storeGoogleRoutesKey(context, value)
+                                    OfflineBackupCredentialSection.Provider.CLAUDE -> storeClaudeKey(context, value)
+                                    OfflineBackupCredentialSection.Provider.GROK -> storeGrokKey(context, value)
                                 }
                             }
                             // The existing setters use apply(); a synchronous commit flushes the resulting state.
@@ -365,6 +468,7 @@ object AiProviderSettings {
             readBackupKey(snapshot, KEY_CIPHERTEXT, KEY_IV, ::getSecretKey)?.fill('\u0000')
             readBackupKey(snapshot, KEY_GEMINI_CIPHERTEXT, KEY_GEMINI_IV, ::getGeminiSecretKey)?.fill('\u0000')
             readBackupKey(snapshot, KEY_GOOGLE_ROUTES_CIPHERTEXT, KEY_GOOGLE_ROUTES_IV, ::getGoogleRoutesSecretKey)?.fill('\u0000')
+            backupSlots.values.forEach { slot -> readBackupKey(snapshot, slot.ciphertext, slot.iv) { getSecretKey(slot) }?.fill('\u0000') }
         } catch (_: GeneralSecurityException) { rollbackCredentialFailure() }
         catch (_: CharacterCodingException) { rollbackCredentialFailure() }
         catch (_: IllegalArgumentException) { rollbackCredentialFailure() }
@@ -404,10 +508,12 @@ object AiProviderSettings {
     }
     private fun rollbackWriteFailure(): Nothing = throw OfflineBackupValidationException(
         "Der Rückfall der API-Schlüssel konnte nicht abgeschlossen werden. Der Rückfall bleibt gesperrt und kann erneut versucht werden.")
+    private val backupSlots = mapOf(OfflineBackupCredentialSection.Provider.CLAUDE to CLAUDE_SLOT, OfflineBackupCredentialSection.Provider.GROK to GROK_SLOT)
     private fun rollbackFields() = mapOf(
         OfflineBackupCredentialSection.Provider.OPENAI to (KEY_CIPHERTEXT to KEY_IV),
         OfflineBackupCredentialSection.Provider.GEMINI to (KEY_GEMINI_CIPHERTEXT to KEY_GEMINI_IV),
-        OfflineBackupCredentialSection.Provider.GOOGLE_ROUTES to (KEY_GOOGLE_ROUTES_CIPHERTEXT to KEY_GOOGLE_ROUTES_IV))
+        OfflineBackupCredentialSection.Provider.GOOGLE_ROUTES to (KEY_GOOGLE_ROUTES_CIPHERTEXT to KEY_GOOGLE_ROUTES_IV)) +
+        backupSlots.mapValues { (_, slot) -> slot.ciphertext to slot.iv }
     private fun rollbackCredentialFailure(): Nothing = throw OfflineBackupValidationException(
         "Die vorhandenen API-Schlüssel können nicht sicher für einen Rückfall geprüft werden. Die Schlüssel wurden nicht verändert.")
 

@@ -403,15 +403,7 @@ class DrivePersistenceRepository(
     fun List<LearnedVendorRule>.toRulesJson(): String {
         val array = JSONArray()
         for (rule in this) {
-            val obj = JSONObject().apply {
-                put("aussteller", rule.aussteller)
-                put("hauptkategorie", rule.hauptkategorie)
-                put("unterkategorie", rule.unterkategorie)
-                put("kontoNr", rule.kontoNr)
-                put("wohneinheit", rule.wohneinheit)
-                put("count", rule.count)
-            }
-            array.put(obj)
+            array.put(LearnedVendorRuleCodec.toJson(rule))
         }
         return JSONObject().apply {
             put("rules", array)
@@ -423,17 +415,7 @@ class DrivePersistenceRepository(
         val root = JSONObject(jsonStr)
         val array = root.optJSONArray("rules") ?: JSONArray()
         for (i in 0 until array.length()) {
-            val obj = array.getJSONObject(i)
-            list.add(
-                LearnedVendorRule(
-                    aussteller = obj.getString("aussteller"),
-                    hauptkategorie = obj.getString("hauptkategorie"),
-                    unterkategorie = obj.getString("unterkategorie"),
-                    kontoNr = obj.getString("kontoNr"),
-                    wohneinheit = obj.optString("wohneinheit", ""),
-                    count = obj.optInt("count", 1)
-                )
-            )
+            list.add(LearnedVendorRuleCodec.fromJson(array.getJSONObject(i)))
         }
         return list
     }

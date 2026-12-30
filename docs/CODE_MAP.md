@@ -12,7 +12,11 @@ Stand: 07.10.2026. Dieser Wegweiser nennt die wichtigsten Einstiegspunkte; vor �
 
 ## Belege und Dokumente
 
-- `ui/ReceiptDetailScreen.kt`, `ui/ReceiptViewModel.kt`
+- Eigenes Modul: Regeln und Aktionen in `app/belege/`, Anmeldung über `BelegeModul` in `ui/BelegeModul.kt`
+- `ui/ReceiptsScreen.kt` (Übersicht), `ui/ReceiptDetailScreen.kt` (Ablauf der Details), `ui/ReceiptDetailLayout.kt` (Aufbau der Details), `ui/ReceiptDetailSteps.kt` (offene Schritte, DATEV-Freigabe), `ui/ReceiptFullScreen.kt` (Vollbild mit allen Seiten), `ui/ReceiptViewModel.kt`
+- E-Rechnungen (ZUGFeRD, XRechnung): Angaben in `app/belege/ERechnung.kt`, Anhang aus dem PDF und XML als PDF in `data/ERechnungDatei.kt`
+- `app/belege/BelegOffen.kt` – was an einem Beleg noch fehlt und wann die DATEV-Freigabe erlaubt ist
+- `app/belege/Belegliste.kt` – Monatsgruppen, Sortierung und passende Bankbuchungen zum Beleg
 - `ui/DocumentFeature.kt`, `ui/DocumentPresentation.kt`
 - `data/Beleg.kt`, `data/ReceiptEntity.kt`, `data/ReceiptDatabase.kt`
 - `data/DocumentModels.kt`, `data/ManagedDocumentService.kt`
@@ -82,9 +86,19 @@ Keine Dubletten, keine falschen Überschreibungen, Tombstones/IDs/Dateiverweise 
 
 ## KI und Anbieter
 
-- `api/AiProviderSettings.kt`
-- `api/GeminiClient.kt`
-- `api/OpenAiClient.kt`
+- `ui/KiAnschluss.kt`: einzige Stelle, an der die App das KI-Modul kennt (`KiVertrag`: lesen, auswerten, formulieren, Einstellungen, Belegsuche, Zentrale). `null` = App ohne KI
+- `ki/`: das KI-Modul. Anbieter und Auswahl (`KiAnbieter.kt`, `GeminiClient.kt`; `CloudClient.kt` ist die Basis für `OpenAiClient.kt` (OpenAI und Grok) und `ClaudeClient.kt`), KI-Einstellungen (`KiEinstellungen.kt`), Belegsuche, KI-Zentrale. Entfernen: Ordner (auch bei den Tests) löschen, `KiAnschluss.modul` auf `null`
+- `api/LokaleKi.kt`: einzige Stelle, an der die App die lokale KI kennt (`LokaleKiVertrag`: Stand, laden, entfernen, Anbieter). Das Modul liegt im Ordner `lokaleki/` (eigenes Gradle-Modul, Rechendienst in eigenem Prozess); ohne den Ordner oder mit `-Pimmopilot.lokaleKi=false` baut die App ohne sie
+- `api/KiVertrag.kt`: Schnittstellen `AiProvider`, `AiEvaluation` und ihre Ergebnisse; bleibt auch ohne KI-Modul
+- `api/AiProviderSettings.kt`: Schlüsselspeicher und gewählter Anbieter; gehört zur App, weil Google Routes und die Sicherung ihn brauchen. Schlüsselseiten `ui/ApiKeyPages.kt`
+- Gehirn-Modul (in der App „Gedächtnis“): Anschluss `GehirnModul` in `ui/GehirnScreen.kt`, kennt die KI nicht. `ModulGrenzenTest` prüft alle Grenzen
+- `app/gehirn/`: was die App gelernt hat (`Gehirn.kt`: lernen, bestätigen, feste Regel, vergessen) und mitgeliefertes Wissen (`Vorwissen.kt`, muss zu `BelegKategorien` passen); Speicher `data/GehirnPrefsSpeicher.kt`, Seite `ui/GehirnScreen.kt`; Hinweis am Beleg: `Vorwissen.zumBeleg`, angezeigt über `GehirnModul.Belegwissen`
+- Assistent: `app/assistent/Frage.kt` versteht die Frage mit festen Regeln, `FrageDeuten.kt` stellt den Auftrag an eine KI zusammen und prüft ihre Antwort, `Platzhalter.kt` ersetzt darin für die Cloud Namen und Nummern, `Assistent.kt` antwortet und rechnet (nur LESEN). Änderungen: `Auftrag.kt` erkennt Aufträge, `Vorschlag.kt` schlägt je Beleg etwas vor, `Buchungsvorschlag.kt` je Bankbuchung (gespeichert wird über die Aktionen in `app/bank/Bankbuchungen.kt`, Wissen und Anschluss in `ui/AssistentBuchungen.kt`), `Protokoll.kt` übernimmt Bestätigtes und nimmt es zurück (AENDERN); Gründe liefert `BelegErkennen.zuordnen`, gespeichert wird in `data/ProtokollPrefsSpeicher.kt` beim Gedächtnis, Karten und Protokoll zeigt `ui/AssistentVorschlaege.kt`. Alles in `app/assistent/` kennt weder KI-Modul noch Oberfläche. Die KI hilft nur über `KiAnschluss.fuerFragen`: die lokale sofort, eine Cloud-KI erst nach Vorschau und Antippen. `ui/AssistentBestand.kt` liefert die Daten und hält das Gespräch (`ReceiptViewModel.assistent`), `ui/AssistentScreen.kt` ist der Anschluss (`AssistentModul`: Knopf und Bereich)
+- Direkt auf eine Einstellungsseite springen: `ReceiptViewModel.openSettingsPage("ki")`
+- Eigene Notizen: `app/gehirn/Notiz.kt`, Seite und Karte am Beleg in `ui/NotizenScreen.kt`, gespeichert als `notiz_<ID>` in `ki_learned_rules_prefs`; gehen nicht in `getUserLearnedRulesPromptContext`
+- Regelmäßige Ausgaben: Regeln in `app/gehirn/Wiederkehrend.kt`, Datenfluss `ReceiptViewModel.wiederkehrend`, Seite, Text für „Zu erledigen“ und Hinweis am Beleg in `ui/WiederkehrendScreen.kt`. „Nicht mehr erinnern“ liegt als `ruhe_…` in `ki_learned_rules_prefs`
+- `app/belege/BelegErkennen.kt`: Beleg ohne KI lesen und zuordnen (Zeilen aus `BelegText`, Werte aus `BelegAngabenLesen`, Kategorievorschlag aus `BelegKategorien`); Texterkennung in `data/ReceiptTextReader.kt`
+- `verbesserungen/`: Verbesserungsvorschläge, nur in der Test-App (`-Pimmopilot.testApp=true`). Anschluss `ui/VerbesserungenAnschluss.kt`; Aufbau und Entfernen in `verbesserungen/README.md`
 - `api/ManagedDocumentAi.kt`
 - `ui/AppSettingsScreen.kt`
 
@@ -97,12 +111,12 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | AppScreen | Composable | Datei unter `ui/` |
 |---|---|---|
 | DASHBOARD | `DashboardScreen` | DashboardScreen.kt; Aufbereitung DashboardPresentation.kt, Monatsauswertung app/uebersicht/Monatsuebersicht.kt |
-| RECEIPTS_LIST | `ReceiptsListScreen`; Zeilen, Raster, Tabelle und Vorschau in derselben Datei, KI-Suche in `ReceiptAiSearch.kt` | ReceiptsScreen.kt |
-| RECEIPT_DETAIL | `ReceiptDetailScreen`; „Beleg prüfen“ in `ReceiptReviewScreen.kt`, Regeln in `app/belege/BelegPruefung.kt` | ReceiptDetailScreen.kt |
+| RECEIPTS_LIST | `BelegeModul` → `ReceiptsListScreen`; Zeilen, Raster, Tabelle und Vorschau in derselben Datei, KI-Suche in `ReceiptAiSearch.kt` | ReceiptsScreen.kt |
+| RECEIPT_DETAIL | `BelegeModul` → `ReceiptDetailScreen`, Aufbau in `ReceiptDetailLayout.kt`; „Beleg prüfen“ in `ReceiptReviewScreen.kt`, Regeln in `app/belege/BelegPruefung.kt` | ReceiptDetailScreen.kt |
 | ADD_RECEIPT | `AddReceiptScreen` | ReceiptCaptureScreen.kt |
 | LEDGER | `LedgerScreen`; Seite in `LedgerOverview.kt`, Aufbereitung in `LedgerPresentation.kt` | ReceiptAppUi.kt |
 | RENT_OVERVIEW | `RentIncomeWithTenantHistoryScreen`; Monat in `RentMonthScreen.kt`, Jahr in `RentIncomeFeature.kt`, Mietverlauf in `RentPlanScreen.kt` | RentTenantWrapper.kt |
-| TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt` | TaxScreens.kt |
+| TAX_CALCULATOR | `TaxCalculatorScreen`; Assistent in `AnnualTaxAssistantFeature.kt`, Mieten aus Belegen und Bank in `app/steuer/Mieteinnahmen.kt` | TaxScreens.kt |
 | PROPERTIES | `ImmobilienManagerScreen` | ImmobilienManagerFeature.kt |
 | MORE | `MoreScreen` | MoreScreen.kt |
 | BANK | `BankModul` → `BankScreen`; Zeilen und Summen in `BankListPresentation.kt`, „Gelernte Regeln“ in `BankRulesFeature.kt`, Buchungsdetails in `BankTransactionDetailScreen.kt`, Aufteilen in `BankTransactionSplitFeature.kt` | BankFeature.kt |
@@ -110,8 +124,8 @@ Die Navigation läuft über `enum AppScreen` in `ui/ReceiptViewModel.kt` und das
 | LOGBOOK | `LogbookScreen`; Fahrten und Standardrouten in `LogbookManagement.kt`, Vorschläge in `app/fahrtenbuch/Fahrtvorschlaege.kt` | LogbookFeature.kt |
 | DATEV_EXPORT | `DatevExportScreen`; Prüfprotokoll in `DatevAuditHistory.kt` | DatevExportScreen.kt |
 
-Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`, Sondertilgung in `app/darlehen/Sondertilgung.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt` (weitere Angaben: Formular `PropertyDetailsEditScreen.kt`, Felder und Prüfung `app/objekt/Objektangaben.kt`), Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Nebenkostenabrechnung `UtilityStatementScreen.kt` (Berechnung, Verbrauch und Anschreiben in `app/nebenkosten/Nebenkostenabrechnung.kt`, gespeicherte Abrechnungen in `app/nebenkosten/Abrechnungsablage.kt`), Wiederherstellungsstatus `RestoreStatusScreen.kt`.
+Weitere Screens: Einstellungen `AppSettingsScreen.kt` (Bilder und Vorschauen in `app/darstellung/Darstellung.kt`; „App zurücksetzen“ `AppResetPage.kt` mit `app/einstellungen/AppZuruecksetzen.kt`), Datenpflege und Papierkorb `DataCareScreens.kt`, Hilfe/Über `HelpInfoScreen.kt`, Einheiten `UnifiedUnitsFeature.kt`, Steuerassistent `AnnualTaxAssistantFeature.kt`, AfA `AfaPortfolioFeature.kt`, Darlehen `LoansScreen.kt` mit `LoanEditScreen.kt` (Vorschau der Restschuld in `app/darlehen/RestschuldVorschau.kt`, Sondertilgung in `app/darlehen/Sondertilgung.kt`), Mieteinnahmen `RentIncomeFeature.kt`, Objektseite und Stammdaten `PropertyDetailScreens.kt` (weitere Angaben: Formular `PropertyDetailsEditScreen.kt`, Felder und Prüfung `app/objekt/Objektangaben.kt`), Sanierung `RenovationReviewFeature.kt`, Aufgaben `PropertyTaskFeature.kt`, Nebenkostenabrechnung `UtilityStatementScreen.kt` (Berechnung, Verbrauch und Anschreiben in `app/nebenkosten/Nebenkostenabrechnung.kt`, gespeicherte Abrechnungen in `app/nebenkosten/Abrechnungsablage.kt`), Wiederherstellungsstatus `RestoreStatusScreen.kt`.
 
-Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog` (gelernte Händler-Regeln: `LearnedKnowledgeScreen.kt`), Drive-Dialoge `DriveRestore*Dialog`.
+Noch in `ReceiptAppUi.kt`: Objektformular `PropertyMetadataFormDialog`, Kamera `CameraActiveView`, Beleg-Editor `ReceiptInlineEditor`, KI-Dialoge `KiPowerCenterDialog` (gelernte Händler-Regeln: `GehirnScreen.kt`), Drive-Dialoge `DriveRestore*Dialog`.
 
 `ReceiptViewModel.kt` (ab `class ReceiptViewModel`) bündelt Zustand und Aktionen aller Bereiche; gezielt nach dem Funktionsnamen suchen.

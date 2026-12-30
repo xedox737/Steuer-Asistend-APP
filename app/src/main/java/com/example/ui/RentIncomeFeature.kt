@@ -98,7 +98,7 @@ fun RentIncomeOverviewScreen(
         RentOverviewPresentation.years(context, groups, scopedReceipts, bankAssignments = bankAssignments)
     }
     var selectedYear by rememberSaveable(if (propertyScoped) metadata?.propertyId else "all") { mutableIntStateOf(LocalDate.now().year) }
-    var yearsOpen by remember { mutableStateOf(false) }
+    val yearMenu = rememberUi2Menu()
     val overview = remember(
         groups, scopedReceipts, selectedYear, prefsVersion, historyVersion,
         bankAssignments, bankLinks, bankTransactions, bankSuggestions
@@ -206,24 +206,23 @@ fun RentIncomeOverviewScreen(
         storeError?.let { error -> item { Text(error, color = Ui2Tone.Danger.colors.content) } }
         item { header() }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { selectedYear-- }, modifier = Modifier.testTag("rent_year_previous")) {
-                    Icon(Icons.Default.ChevronLeft, "Vorheriges Mietjahr", tint = MaterialTheme.colorScheme.primary)
-                }
-                Box {
-                    OutlinedButton(onClick = { yearsOpen = true }, shape = Ui2.shape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selectedYear-- }, modifier = Modifier.testTag("rent_year_previous")) {
+                        Icon(Icons.Default.ChevronLeft, "Vorheriges Mietjahr", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    OutlinedButton(onClick = { yearMenu.toggle() }, shape = Ui2.shape,
+                        border = BorderStroke(1.dp, if (yearMenu.open) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant), colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.testTag("rent_year"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)) {
                         Text(selectedYear.toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(if (yearMenu.open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(yearsOpen, { yearsOpen = false }) {
-                        years.forEach { year -> DropdownMenuItem(text = { Text(year.toString()) },
-                            onClick = { selectedYear = year; yearsOpen = false }) }
+                    IconButton(onClick = { selectedYear++ }, modifier = Modifier.testTag("rent_year_next")) {
+                        Icon(Icons.Default.ChevronRight, "Nächstes Mietjahr", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                IconButton(onClick = { selectedYear++ }, modifier = Modifier.testTag("rent_year_next")) {
-                    Icon(Icons.Default.ChevronRight, "Nächstes Mietjahr", tint = MaterialTheme.colorScheme.primary)
+                if (yearMenu.open) Ui2ChoiceCard(true) {
+                    Ui2ChoiceList(years.map { Ui2Option(it, it.toString(), Ui2MenuIcons.calendar) }, selectedYear, "rent_year") { yearMenu.close(); selectedYear = it }
                 }
             }
         }

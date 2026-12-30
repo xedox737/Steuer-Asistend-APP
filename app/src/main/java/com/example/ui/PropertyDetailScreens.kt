@@ -124,28 +124,17 @@ private fun PropertyOccupancyCard(units: List<WohneinheitStatus>) = Ui2Section("
     }
 }
 
-/** Objektkarte über einer Seite; bei mehreren aktiven Immobilien öffnet ein Tipp die Auswahl. */
+/** Objektkarte über einer Seite; bei mehreren aktiven Immobilien klappt ein Tipp die Auswahl darunter auf. */
 @Composable
 internal fun PropertyPickerCard(
     viewModel: ReceiptViewModel, property: PropertyMetadata, units: List<WohneinheitStatus>, tag: String, onSelect: (String) -> Unit
 ) {
     val properties by viewModel.properties.collectAsStateWithLifecycle()
     val choices = properties.filter { it.status != IMMOBILIE_ARCHIVIERT || it.propertyId == property.propertyId }
-    var open by remember { mutableStateOf(false) }
     val let = units.count { unitIsLet(it.status) }
-    Box {
-        Ui2Card {
-            Ui2ListRow(property.name.ifBlank { "Keine Immobilie" }, Modifier.testTag(tag),
-                if (units.isEmpty()) "Noch keine Einheiten" else "${count(units.size, "Einheit", "Einheiten")} · $let vermietet, ${units.size - let} leer",
-                Icons.Outlined.Apartment, onClick = { open = true }.takeIf { choices.size > 1 },
-                trailing = if (choices.size < 2) null else ({ Icon(Icons.Default.ExpandMore, "Immobilie wählen") }))
-        }
-        DropdownMenu(open, { open = false }) {
-            choices.forEach { choice ->
-                DropdownMenuItem({ Text(choice.name.ifBlank { choice.propertyId }) }, { open = false; onSelect(choice.propertyId) })
-            }
-        }
-    }
+    Ui2PropertyPicker(property.name.ifBlank { "Keine Immobilie" },
+        if (units.isEmpty()) "Noch keine Einheiten" else "${count(units.size, "Einheit", "Einheiten")} · $let vermietet, ${units.size - let} leer",
+        choices.map { it.propertyId to it.name.ifBlank { it.propertyId } }, property.propertyId, tag, onSelect)
 }
 
 /** „Stammdaten“ nach Vorlage. Gezeigt wird nur, was die App tatsächlich speichert. */

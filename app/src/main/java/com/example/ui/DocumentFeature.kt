@@ -28,8 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -82,11 +80,9 @@ fun DocumentManagementScreen(
     // Nur Ansichtsfilter: Die in der App gewählte Immobilie bleibt unverändert.
     var filterPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var importPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var importPropertyMenuOpen by remember { mutableStateOf(false) }
     val importProperty = properties.firstOrNull { it.propertyId == importPropertyId }
     val importUnits = importProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty()
     var importUnitId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var importUnitMenuOpen by remember { mutableStateOf(false) }
     var assignmentRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var selectedDocumentId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -148,7 +144,7 @@ fun DocumentManagementScreen(
     }
 
     preparedReceiptId?.let { id ->
-        ReceiptDetailScreen(viewModel, id, onBack = { preparedReceiptId = null })
+        BelegeModul.Details(viewModel, id) { preparedReceiptId = null }
         return
     }
     val selectedDocument = selectedDocumentId?.let { id -> documents.firstOrNull { it.documentId == id } }
@@ -198,7 +194,7 @@ fun DocumentManagementScreen(
             scopedProperty == null -> if (propertyDocuments.size == 1) "1 Dokument" else "${propertyDocuments.size} Dokumente"
             else -> "${viewModel.getWohneinheitenForProperty(scopedProperty).size} Einheiten · ${propertyDocuments.size} Dokumente"
         },
-        properties = if (propertyScoped) emptyList() else properties,
+        properties = if (propertyScoped) emptyList() else properties, propertyId = filterPropertyId,
         onProperty = { filterPropertyId = it },
         query = query, onQuery = { query = it }, filter = activeFilter, onFilter = { activeFilter = it },
         status = operationStatus, documents = shown, hasDocuments = propertyDocuments.isNotEmpty(),
@@ -222,28 +218,13 @@ fun DocumentManagementScreen(
             shape = Ui2.shape,
             title = { Text("Dokument zuordnen") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { importPropertyMenuOpen = true }, modifier = Modifier.fillMaxWidth().testTag("document_import_property"), shape = Ui2.controlShape) {
-                        Text("Immobilie: ${importProperty?.name ?: "auswählen"}")
-                    }
-                    DropdownMenu(expanded = importPropertyMenuOpen, onDismissRequest = { importPropertyMenuOpen = false }) {
-                        properties.filter { !propertyScoped || it.propertyId == property?.propertyId }.forEach { target ->
-                            DropdownMenuItem(text = { Text(target.name.ifBlank { target.adresse }) }, onClick = {
-                                importPropertyId = target.propertyId; importUnitId = ""; importPropertyMenuOpen = false
-                            })
-                        }
-                    }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Ui2Dropdown("Immobilie", importProperty, properties.filter { !propertyScoped || it.propertyId == property?.propertyId }, { it.name.ifBlank { it.adresse } },
+                        "document_import_property", Ui2MenuIcons.property) { importPropertyId = it.propertyId; importUnitId = "" }
                     Text("Wähle, ob das Dokument zum Gesamtobjekt oder zu einer Wohnung gehört.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { importUnitMenuOpen = true }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) {
-                        Text(if (importUnitId.isBlank()) "Gesamtobjekt" else importUnits.firstOrNull { PropertyUnitScopedData.stableUnitId(importPropertyId, it) == importUnitId }?.label ?: "Wohneinheit")
-                    }
-                    DropdownMenu(expanded = importUnitMenuOpen, onDismissRequest = { importUnitMenuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Gesamtobjekt") }, onClick = { importUnitId = ""; importUnitMenuOpen = false })
-                        importUnits.forEach { unit ->
-                            val stableId = PropertyUnitScopedData.stableUnitId(importPropertyId, unit)
-                            DropdownMenuItem(text = { Text(unit.label.ifBlank { unit.name }) }, onClick = { importUnitId = stableId; importUnitMenuOpen = false })
-                        }
-                    }
+                    val importChoices = listOf("" to "Gesamtobjekt") + importUnits.map { PropertyUnitScopedData.stableUnitId(importPropertyId, it) to it.label.ifBlank { it.name } }
+                    Ui2Dropdown("Zuordnung", importChoices.firstOrNull { it.first == importUnitId }, importChoices, { it.second },
+                        "document_import_unit", Ui2MenuIcons.unit) { importUnitId = it.first }
                 }
             },
             confirmButton = {
@@ -312,7 +293,7 @@ internal fun DocumentDetailDialog(document: ManagedDocument, viewModel: ReceiptV
                 if (document.extractedFieldsJson.isNotBlank()) { HorizontalDivider(); Text("Extrahierte Daten", fontWeight = FontWeight.Bold); Text(DateFormatUtils.displayText(document.extractedFieldsJson), fontSize = 12.sp, lineHeight = 16.sp) }
                 if (document.ocrText.isNotBlank()) { HorizontalDivider(); Text("Erkannter Text", fontWeight = FontWeight.Bold); Text(document.ocrText.take(4000), fontSize = 12.sp, lineHeight = 16.sp) }
                 OutlinedButton(onClick = { viewModel.runDocumentOcr(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("OCR erneut ausführen") }
-                Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
+                if (KiAnschluss.vorhanden) Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
                 OutlinedButton(onClick = {
                     val file = document.localUri.takeIf(String::isNotBlank)?.let {
                         runCatching { com.example.data.LocalOriginalPath.resolve(context, it) }.getOrNull()
@@ -372,11 +353,8 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
         ManagedDocumentType.PV_UNTERLAGE -> "Photovoltaik-Unterlage"
         ManagedDocumentType.SONSTIGES -> "Sonstiges"
     }
-    var typeMenu by remember { mutableStateOf(false) }
-    var unitMenu by remember { mutableStateOf(false) }
     val validUnitIds = units.map { PropertyUnitScopedData.stableUnitId(document.propertyId, it) }
     val selectedUnit = units.firstOrNull { PropertyUnitScopedData.stableUnitId(document.propertyId, it) == selectedUnitId }
-    val displayedUnit = selectedUnit?.let { "${it.name} · ${it.label}" } ?: "Keine Wohneinheit"
     AlertDialog(
         onDismissRequest = { viewModel.dismissDocumentAiReview(document.documentId) },
         shape = Ui2.shape,
@@ -385,19 +363,11 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reviewState.messages[document.documentId]?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.fillMaxWidth().testTag("document_review_message")) }
                 Text("KI-Vorschlag ${(result.confidence * 100).toInt()} %. Nichts wird ohne Auswahl übernommen.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Dokumenttyp: ${typeLabel(selectedType)}") }
-                DropdownMenu(typeMenu, { typeMenu = false }) { ManagedDocumentType.entries.forEach { type -> DropdownMenuItem({ Text(typeLabel(type)) }, { selectedType = type; typeMenu = false }) } }
+                Ui2Dropdown("Dokumenttyp", selectedType, ManagedDocumentType.entries, ::typeLabel, "document_review_type", Ui2MenuIcons.document) { selectedType = it }
                 AppDateField(value = selectedDate, onValueChange = { selectedDate = it }, label = "Dokumentdatum", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("selectedDate", it) })
-                OutlinedButton(onClick = { unitMenu = true }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Wohneinheit: $displayedUnit") }
-                DropdownMenu(unitMenu, { unitMenu = false }) {
-                    DropdownMenuItem({ Text("Keine Wohneinheit") }, { selectedUnitId = ""; unitMenu = false })
-                    units.forEach { unit ->
-                        DropdownMenuItem({ Text("${unit.name} · ${unit.label}") }, {
-                            selectedUnitId = PropertyUnitScopedData.stableUnitId(document.propertyId, unit)
-                            unitMenu = false
-                        })
-                    }
-                }
+                val unitChoices = listOf("" to "Keine Wohneinheit") + units.map { PropertyUnitScopedData.stableUnitId(document.propertyId, it) to "${it.name} · ${it.label}" }
+                Ui2Dropdown("Wohneinheit", unitChoices.firstOrNull { it.first == selectedUnitId } ?: unitChoices.first(), unitChoices, { it.second },
+                    "document_review_unit", Ui2MenuIcons.unit) { selectedUnitId = it.first }
                 proposals.forEachIndexed { index, proposal ->
                     Card(Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape = Ui2.shape) {
                         Column(Modifier.padding(Ui2.padding), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {

@@ -226,15 +226,17 @@ private fun SplitPart(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         )
         if (expanded) {
-            SplitChoice("Kategorie: ${BankSplitPaymentType.label(part.paymentType)}",
-                BankSplitPaymentType.all.filter { BankSplitPaymentType.directionAllowed(it, transaction) }, BankSplitPaymentType::label) { type ->
+            Ui2Dropdown("Kategorie", part.paymentType, BankSplitPaymentType.all.filter { BankSplitPaymentType.directionAllowed(it, transaction) },
+                BankSplitPaymentType::label, "bank_split_category_$index", Ui2MenuIcons.category) { type ->
                 onChange(part.copy(paymentType = type, receiptId = part.receiptId.takeIf { type == BankSplitPaymentType.RECEIPT }))
             }
-            SplitChoice("Immobilie: ${propertyName(properties, part.propertyId) ?: "auswählen"}", properties, { it.name.ifBlank { it.adresse } }) {
+            Ui2Dropdown("Immobilie", properties.firstOrNull { it.propertyId == part.propertyId }, properties, { it.name.ifBlank { it.adresse } },
+                "bank_split_property_$index", Ui2MenuIcons.property) {
                 onChange(part.copy(propertyId = it.propertyId, unitId = "", receiptId = null))
             }
             if (part.paymentType in BankSplitPaymentType.rentScoped) {
-                SplitChoice("Wohneinheit: ${unit ?: "auswählen"}", units, { it.label.ifBlank { it.name } }) { onChange(part.copy(unitId = it.unitId)) }
+                Ui2Dropdown("Wohneinheit", units.firstOrNull { it.unitId == part.unitId }, units, { it.label.ifBlank { it.name } },
+                    "bank_split_unit_$index", Ui2MenuIcons.unit) { onChange(part.copy(unitId = it.unitId)) }
                 OutlinedTextField(part.tenant, { onChange(part.copy(tenant = it)) }, Modifier.fillMaxWidth(),
                     label = { Text("Mieter / Mietverhältnis") }, shape = Ui2.controlShape)
             }
@@ -243,17 +245,6 @@ private fun SplitPart(
             OutlinedTextField(part.note, { onChange(part.copy(note = it)) }, Modifier.fillMaxWidth(),
                 label = { Text("Notiz (optional)") }, shape = Ui2.controlShape)
             onRemove?.let { TextButton(it, Modifier.testTag("bank_split_remove_$index")) { Text("Teil entfernen", color = MaterialTheme.colorScheme.error) } }
-        }
-    }
-}
-
-@Composable
-private fun <T> SplitChoice(text: String, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
-        Ui2SecondaryButton(text, { open = true }, Modifier.fillMaxWidth())
-        DropdownMenu(open, { open = false }) {
-            options.forEach { option -> DropdownMenuItem({ Text(label(option)) }, { open = false; onSelect(option) }) }
         }
     }
 }

@@ -179,7 +179,7 @@ class SettingsPagesComposeTest {
     @Test fun recycleBinOpensFromReceiptsAndKeepsTheirFilter() {
         seed()
         ui.runOnIdle { vm.setScreen(AppScreen.RECEIPTS_LIST) }; waitFor("receipt_item_804")
-        ui.onNodeWithTag("receipts_status_CONFIRMED").performClick()
+        ui.onNodeWithTag("receipts_status").performClick(); ui.onNode(hasText("Bestätigt") and hasAnyAncestor(hasTestTag("receipts_status_choices"))).performClick()
         ui.onNodeWithContentDescription("Papierkorb").performClick(); waitFor("recycle_806")
         back(); waitFor("receipt_item_804")
         assertEquals(ReceiptReviewFilter.CONFIRMED, vm.receiptReviewFilter.value); assertEquals(AppScreen.RECEIPTS_LIST, vm.currentScreen.value)
@@ -190,8 +190,8 @@ class SettingsPagesComposeTest {
         seed(); ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu"); capture("tablet-mehr")
         fun left(tag: String) = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.left
         assertTrue(left("more_group_Verwaltung") > left("more_group_Finanzen"))
-        settings(); capture("tablet-einstellungen"); assertTrue(left("settings_row_display") > left("settings_row_OPENAI"))
-        tap("settings_row_GEMINI"); capture("tablet-anbieter"); back()
+        settings(); capture("tablet-einstellungen"); assertTrue(left("settings_row_privacy") > left("settings_row_ki"))
+        tap("settings_row_ki"); capture("tablet-ki"); tap("settings_row_keys"); tap("settings_row_GEMINI"); capture("tablet-anbieter"); back(); back(); back()
         tap("settings_row_display"); capture("tablet-darstellung"); back()
         tap("settings_row_colors"); capture("tablet-farbschema"); back()
         tap("settings_row_management"); waitFor("originals_missing"); capture("tablet-datenpflege")
@@ -205,7 +205,7 @@ class SettingsPagesComposeTest {
         ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme(darkTheme = true) {
             CompositionLocalProvider(LocalDensity provides Density(2f, 2f)) { ReceiptAppUi(vm) } } } }
         ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu"); ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen")); capture("klein-dunkel-mehr")
-        settings(); capture("klein-dunkel-einstellungen"); tap("settings_row_GEMINI"); capture("klein-dunkel-anbieter"); back()
+        settings(); capture("klein-dunkel-einstellungen"); tap("settings_row_ki"); capture("klein-dunkel-ki"); tap("settings_row_keys"); tap("settings_row_GEMINI"); capture("klein-dunkel-anbieter"); back(); back(); back()
         tap("settings_row_display"); ui.onNodeWithTag("display_size_GROSS").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-darstellung"); back()
         tap("settings_row_colors"); ui.onNodeWithTag("color_scheme_DUNKEL").performScrollTo().assertIsDisplayed(); capture("klein-dunkel-farbschema"); back()
         tap("settings_row_management"); waitFor("originals_missing"); ui.onNodeWithTag("replace_original_805").performScrollTo(); capture("klein-dunkel-datenpflege")

@@ -153,10 +153,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -248,7 +245,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
         modifier = Modifier.weight(1f)
             .then(if (useRail) Modifier.consumeWindowInsets(navigationRailConsumedInsets) else Modifier),
         topBar = {
-            AppHeader(tablet = useRail)
+            AppHeader(tablet = useRail) { AssistentModul.Knopf(viewModel, tablet = useRail) }
         },
         bottomBar = {
             if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
@@ -272,10 +269,12 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             // Ordinary local navigation and ViewModel-owned saves keep their lifecycle.
             androidx.compose.runtime.key(primaryNavigationReset.generation) {
             val screenState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            // Jeder Beleg beginnt frisch: Sonst öffnet ein bestätigter Beleg die Prüfseite des zuvor geöffneten.
+            LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.RECEIPT_DETAIL) screenState.removeState(AppScreen.RECEIPT_DETAIL.name) }
             screenState.SaveableStateProvider(currentScreen.name) {
             when (currentScreen) {
                 AppScreen.DASHBOARD -> DashboardScreen(viewModel)
-                AppScreen.RECEIPTS_LIST -> ReceiptsListScreen(viewModel)
+                AppScreen.RECEIPTS_LIST -> BelegeModul.Seite(viewModel)
                 AppScreen.ADD_RECEIPT -> AddReceiptScreen(viewModel)
                 AppScreen.LOGBOOK -> LogbookScreen(viewModel)
                 AppScreen.LEDGER -> LedgerScreen(viewModel)
@@ -288,7 +287,8 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
                 AppScreen.RECEIPT_DETAIL -> {
                     val receiptId = selectedReceiptDetailId
                     if (receiptId != null) {
-                        ReceiptDetailScreen(viewModel = viewModel, receiptId = receiptId, onBack = { viewModel.closeReceiptDetail() })
+                        // Der Assistent kann von einem Beleg direkt zum nächsten führen; Eingaben gehören nur zu ihrem Beleg.
+                        androidx.compose.runtime.key(receiptId) { BelegeModul.Details(viewModel, receiptId, viewModel::closeReceiptDetail) }
                     } else {
                         LaunchedEffect(Unit) { viewModel.closeReceiptDetail() }
                     }
@@ -300,6 +300,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             }
         }
     }
+    AssistentModul.Bereich(viewModel, configuration.screenWidthDp, useRail)
     }
 }
 
@@ -364,8 +365,8 @@ fun ReceiptThumbnailBox(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Overlay Badge for Scan & Zoom
-                Surface(
+                // Overlay Badge for Scan & Zoom; im kleinen Bild nur, wenn es mehrere Seiten gibt.
+                if (!compact || attachmentCount > 1) Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp),
@@ -377,7 +378,7 @@ fun ReceiptThumbnailBox(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
+                        if (!compact) Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Zoom",
                             tint = Color.White,
@@ -804,14 +805,10 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
     }
     var positionWriteError by remember(receipt) { mutableStateOf(if (storedPositionsReadable) null else com.example.data.ReceiptItemConverter.WRITE_ERROR) }
 
-    var mainCategoryExpanded by remember { mutableStateOf(false) }
-    var subCategoryExpanded by remember { mutableStateOf(false) }
-    var wohneinheitExpanded by remember { mutableStateOf(false) }
 
     val availableProperties by viewModel.properties.collectAsStateWithLifecycle()
     var editPropertyId by remember(receipt) { mutableStateOf(receipt.propertyId) }
     var editUnitId by remember(receipt) { mutableStateOf(receipt.unitId) }
-    var propertyExpanded by remember { mutableStateOf(false) }
     var amountError by remember { mutableStateOf(false) }
     var dateError by remember { mutableStateOf(false) }
     val metadata = availableProperties.firstOrNull { it.propertyId == editPropertyId } ?: PropertyMetadata()
@@ -851,65 +848,17 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                         modifier = Modifier.fillMaxWidth().testTag("edit_receipt_betrag")
                     )
 
-                    ExposedDropdownMenuBox(
-                        expanded = mainCategoryExpanded,
-                        onExpandedChange = { mainCategoryExpanded = !mainCategoryExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = editHauptkategorie,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Hauptkategorie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = mainCategoryExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_hauptkategorie")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = mainCategoryExpanded,
-                            onDismissRequest = { mainCategoryExpanded = false }
-                        ) {
-                            ReceiptCategories.mainCategories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category) },
-                                    onClick = {
-                                        editHauptkategorie = category
-                                        val firstSub = ReceiptCategories.subCategoriesMap[category]?.firstOrNull() ?: ""
-                                        editUnterkategorie = firstSub
-                                        editKontoNr = ReceiptCategories.getSuggestedKonto(category, firstSub)
-                                        mainCategoryExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    Ui2Dropdown("Hauptkategorie", editHauptkategorie, ReceiptCategories.mainCategories, { it }, "edit_receipt_hauptkategorie", Ui2MenuIcons.category) { category ->
+                        editHauptkategorie = category
+                        val firstSub = ReceiptCategories.subCategoriesMap[category]?.firstOrNull() ?: ""
+                        editUnterkategorie = firstSub
+                        editKontoNr = ReceiptCategories.getSuggestedKonto(category, firstSub)
                     }
 
                     val currentSubs = ReceiptCategories.subCategoriesMap[editHauptkategorie] ?: emptyList()
-                    ExposedDropdownMenuBox(
-                        expanded = subCategoryExpanded,
-                        onExpandedChange = { subCategoryExpanded = !subCategoryExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = editUnterkategorie,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Unterkategorie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subCategoryExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_unterkategorie")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = subCategoryExpanded,
-                            onDismissRequest = { subCategoryExpanded = false }
-                        ) {
-                            currentSubs.forEach { sub ->
-                                DropdownMenuItem(
-                                    text = { Text(sub) },
-                                    onClick = {
-                                        editUnterkategorie = sub
-                                        editKontoNr = ReceiptCategories.getSuggestedKonto(editHauptkategorie, sub)
-                                        subCategoryExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    Ui2Dropdown("Unterkategorie", editUnterkategorie, currentSubs, { it }, "edit_receipt_unterkategorie", Ui2MenuIcons.category) { sub ->
+                        editUnterkategorie = sub
+                        editKontoNr = ReceiptCategories.getSuggestedKonto(editHauptkategorie, sub)
                     }
 
                     OutlinedTextField(
@@ -940,59 +889,21 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
                         modifier = Modifier.fillMaxWidth().testTag("edit_receipt_payment_method")
                     )
 
-                    ExposedDropdownMenuBox(expanded = propertyExpanded, onExpandedChange = { propertyExpanded = !propertyExpanded }) {
-                        OutlinedTextField(
-                            value = availableProperties.firstOrNull { it.propertyId == editPropertyId }?.name ?: "Nicht zugeordnet",
-                            onValueChange = {}, readOnly = true, label = { Text("Immobilie") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(propertyExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_property")
-                        )
-                        ExposedDropdownMenu(expanded = propertyExpanded, onDismissRequest = { propertyExpanded = false }) {
-                            availableProperties.forEach { property ->
-                                DropdownMenuItem(text = { Text(property.name) }, onClick = {
-                                    if (editPropertyId != property.propertyId) {
-                                        editWohneinheit = "Gesamtobjekt / Allgemein"
-                                        editUnitId = ""
-                                    }
-                                    editPropertyId = property.propertyId
-                                    propertyExpanded = false
-                                })
-                            }
+                    val editProperty = availableProperties.firstOrNull { it.propertyId == editPropertyId }
+                    Ui2Dropdown("Immobilie", editProperty, availableProperties, { it.name }, "edit_receipt_property", Ui2MenuIcons.property,
+                        title = editProperty?.name ?: "Nicht zugeordnet") { property ->
+                        if (editPropertyId != property.propertyId) {
+                            editWohneinheit = "Gesamtobjekt / Allgemein"
+                            editUnitId = ""
                         }
+                        editPropertyId = property.propertyId
                     }
 
-                    ExposedDropdownMenuBox(
-                        expanded = wohneinheitExpanded,
-                        onExpandedChange = { wohneinheitExpanded = !wohneinheitExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = unitSelection.name.ifBlank { "Gesamtobjekt / Allgemein" },
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Zugeordnete Wohneinheit") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = wohneinheitExpanded) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth().testTag("edit_receipt_wohneinheit_dropdown")
-                        )
-                        ExposedDropdownMenu(
-                            expanded = wohneinheitExpanded,
-                            onDismissRequest = { wohneinheitExpanded = false }
-                        ) {
-                            unitsList.forEach { unit ->
-                                DropdownMenuItem(
-                                    text = { Text(unit.name) },
-                                    onClick = {
-                                        editWohneinheit = unit.name
-                                        editUnitId = unit.unitId
-                                        wohneinheitExpanded = false
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(text = { Text("Gesamtobjekt / Allgemein") }, onClick = {
-                                editWohneinheit = "Gesamtobjekt / Allgemein"
-                                editUnitId = ""
-                                wohneinheitExpanded = false
-                            })
-                        }
+                    val unitChoices = unitsList.map { it.unitId to it.name } + ("" to "Gesamtobjekt / Allgemein")
+                    Ui2Dropdown("Zugeordnete Wohneinheit", unitChoices.firstOrNull { it.first == unitSelection.unitId }, unitChoices, { it.second },
+                        "edit_receipt_wohneinheit_dropdown", Ui2MenuIcons.unit, title = unitSelection.name.ifBlank { "Gesamtobjekt / Allgemein" }) { (id, name) ->
+                        editWohneinheit = name
+                        editUnitId = id
                     }
 
                     Row(
@@ -1079,437 +990,58 @@ internal fun ReceiptInlineEditor(receipt: Receipt, viewModel: ReceiptViewModel, 
     }
 }
 
+/** Erscheint nur, wenn zwei Belege dieselbe ID tragen, und trennt sie anhand ihrer Originale. */
 @Composable
-internal fun ReceiptAdditionalData(receipt: Receipt, viewModel: ReceiptViewModel) {
-    val categoryColor = when (receipt.hauptkategorie) {
-        "Anschaffungskosten" -> MaterialTheme.colorScheme.primary
-        "Finanzierung, Kredite & Versicherungen" -> Ui2Tone.Warning.colors.content
-        "Renovierungs- / Reparaturkosten & Investitionen" -> Ui2Tone.Success.colors.content
-        else -> Ui2Tone.Danger.colors.content
-    }
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val allReceipts by viewModel.receipts.collectAsStateWithLifecycle()
-        val pair = allReceipts.filter { receipt.internalId.isNotBlank() && it.internalId == receipt.internalId }.sortedBy { it.id }
-        if (pair.size == 2) {
-            var choosing by remember(receipt.id) { mutableStateOf(false) }
-            var enlarged by remember { mutableStateOf<Bitmap?>(null) }
-            enlarged?.let { FullScreenReceiptPreviewDialog(it) { enlarged = null } }
-            var picking by remember { mutableIntStateOf(0) }
-            var sources by remember(receipt.id) { mutableStateOf(emptyMap<Int, android.net.Uri>()) }
-            var busy by remember { mutableStateOf(false) }
-            var problem by remember { mutableStateOf("") }
-            val scope = rememberCoroutineScope()
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) sources = sources + (picking to uri)
-            }
-            Button(onClick = { choosing = true }) { Text("Doppelte Beleg-ID prüfen") }
-            if (choosing) AlertDialog(onDismissRequest = { if (!busy) choosing = false },
-                title = { Text("Originale den beiden Belegen zuordnen") },
-                text = { Column {
-                    Text("Prüfe beide Originale. Bei Bedarf kannst du für jeden Datensatz die passende Datei auswählen. Der über Drive bestätigte Beleg behält seine ID. Der andere erhält eine neue ID.")
-                    pair.forEach { row ->
-                        Text("Datensatz ${row.id} · ${row.getEffectiveDisplayId()}")
-                        val uri = sources[row.id]
-                        if (uri == null) ReceiptThumbnailBox(row.imageUrl, row, Modifier.size(72.dp)) { enlarged = it }
-                        else Text(uri.lastPathSegment?.substringAfterLast('/') ?: "Ausgewähltes Original")
-                        TextButton(enabled = !busy, onClick = { picking = row.id; picker.launch(arrayOf("image/*", "application/pdf")) }) {
-                            Text("Original auswählen")
-                        }
-                    }
-                    if (problem.isNotBlank()) Text(problem)
-                } },
-                confirmButton = { TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try { viewModel.separateReceiptOriginals(pair, sources); choosing = false }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { problem = e.localizedMessage ?: "Zuordnung konnte nicht geprüft werden." }
-                        finally { busy = false }
-                    }
-                }) { Text(if (busy) "Prüfung läuft …" else "Prüfen und getrennt speichern") } },
-                dismissButton = { TextButton(enabled = !busy, onClick = { choosing = false }) { Text("Abbrechen") } })
+internal fun ReceiptDuplicateIdHint(receipt: Receipt, viewModel: ReceiptViewModel) {
+    val allReceipts by viewModel.receipts.collectAsStateWithLifecycle()
+    val pair = allReceipts.filter { receipt.internalId.isNotBlank() && it.internalId == receipt.internalId }.sortedBy { it.id }
+    if (pair.size == 2) {
+        var choosing by remember(receipt.id) { mutableStateOf(false) }
+        var enlarged by remember { mutableStateOf<Bitmap?>(null) }
+        enlarged?.let { FullScreenReceiptPreviewDialog(it) { enlarged = null } }
+        var picking by remember { mutableIntStateOf(0) }
+        var sources by remember(receipt.id) { mutableStateOf(emptyMap<Int, android.net.Uri>()) }
+        var busy by remember { mutableStateOf(false) }
+        var problem by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) sources = sources + (picking to uri)
         }
-                    // 2. Extrahiertes Metadaten Grid / Detail-Tabelle
-                    Text(
-                        text = "Extrahierte Belegdaten",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .padding(12.dp)
-                    ) {
-                        DetailRow(label = "Aussteller", value = receipt.aussteller)
-                        HorizontalDivider()
-                        if (receipt.mieter.isNotEmpty()) {
-                            DetailRow(label = "Mieter / Zahler", value = receipt.mieter)
-                            HorizontalDivider()
-                        }
-                        DetailRow(label = "Zugeordnete Wohneinheit", value = if (receipt.wohneinheit.isNotEmpty()) receipt.wohneinheit else "Gesamtobjekt / Allgemein")
-                        HorizontalDivider()
-                        DetailRow(label = "Datum & Uhrzeit", value = "${DateFormatUtils.safeFormat(receipt.datum)} ${if (receipt.uhrzeit.isNotEmpty()) receipt.uhrzeit + " Uhr" else ""}")
-                        HorizontalDivider()
-                        DetailRow(label = "Bruttobetrag", value = NumberFormatter.format(receipt.bruttobetrag), highlight = true)
-                        HorizontalDivider()
-                        DetailRow(label = "Hauptkategorie", value = receipt.hauptkategorie)
-                        HorizontalDivider()
-                        DetailRow(label = "Unterkategorie", value = receipt.unterkategorie)
-                        HorizontalDivider()
-                        DetailRow(label = "Eigenleistung Sanierung?", value = if (receipt.isEigenleistungSanierung) "Ja (Sanierungsphase)" else "Nein")
-                        if (receipt.beschreibung.isNotEmpty()) {
-                            HorizontalDivider()
-                            DetailRow(label = "Beschreibung / Zweck", value = receipt.beschreibung)
-                        }
+        Button(onClick = { choosing = true }) { Text("Doppelte Beleg-ID prüfen") }
+        if (choosing) AlertDialog(onDismissRequest = { if (!busy) choosing = false },
+            title = { Text("Originale den beiden Belegen zuordnen") },
+            text = { Column {
+                Text("Prüfe beide Originale. Bei Bedarf kannst du für jeden Datensatz die passende Datei auswählen. Der über Drive bestätigte Beleg behält seine ID. Der andere erhält eine neue ID.")
+                pair.forEach { row ->
+                    Text("Datensatz ${row.id} · ${row.getEffectiveDisplayId()}")
+                    val uri = sources[row.id]
+                    if (uri == null) ReceiptThumbnailBox(row.imageUrl, row, Modifier.size(72.dp)) { enlarged = it }
+                    else Text(uri.lastPathSegment?.substringAfterLast('/') ?: "Ausgewähltes Original")
+                    TextButton(enabled = !busy, onClick = { picking = row.id; picker.launch(arrayOf("image/*", "application/pdf")) }) {
+                        Text("Original auswählen")
                     }
-
-                    // 2.2 Google Drive Synchronisationsstatus
-                    var showDriveDetails by remember { mutableStateOf(false) }
-
-                    Text(
-                        text = "Google Drive Status",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                when (receipt.syncStatus) {
-                                    "SYNCED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.08f)
-                                    "ERROR" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.08f)
-                                    else -> Ui2Tone.Warning.colors.content.copy(alpha = 0.08f)
-                                }
-                            )
-                            .border(
-                                1.dp,
-                                when (receipt.syncStatus) {
-                                    "SYNCED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.3f)
-                                    "ERROR" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.3f)
-                                    else -> Ui2Tone.Warning.colors.content.copy(alpha = 0.3f)
-                                },
-                                RoundedCornerShape(8.dp)
-                            )
-                            .padding(12.dp)
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    when (receipt.syncStatus) {
-                                        "SYNCED" -> {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Ui2Tone.Success.colors.content, modifier = Modifier.size(18.dp))
-                                            Text("✓ Beleg und Daten gespeichert", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Success.colors.content)
-                                        }
-                                        "ERROR" -> {
-                                            Icon(Icons.Default.Warning, contentDescription = null, tint = Ui2Tone.Danger.colors.content, modifier = Modifier.size(18.dp))
-                                            Text("✕ Synchronisationsfehler", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Danger.colors.content)
-                                        }
-                                        else -> {
-                                            Icon(Icons.Default.Info, contentDescription = null, tint = Ui2Tone.Warning.colors.content, modifier = Modifier.size(18.dp))
-                                            Text("⚠ Metadaten noch nicht gespeichert", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Warning.colors.content)
-                                        }
-                                    }
-                                }
-
-                                if (receipt.syncStatus != "SYNCED") {
-                                    Button(
-                                        onClick = { viewModel.syncReceiptManually(receipt) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(32.dp).testTag("retry_sync_button_${receipt.id}"),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Text("Erneut versuchen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.surface)
-                                    }
-                                }
-                            }
-
-                            if (receipt.syncStatus == "ERROR" && !receipt.syncError.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(receipt.syncError!!, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
-                            }
-
-                            if (receipt.syncStatus == "SYNCED" && !receipt.lastSyncedAt.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text("Letzter Sync: ${DateFormatUtils.displayText(receipt.lastSyncedAt.orEmpty())}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            TextButton(
-                                onClick = { showDriveDetails = !showDriveDetails },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.height(24.dp)
-                            ) {
-                                Text(
-                                    if (showDriveDetails) "Technische IDs verbergen" else "Technische IDs (Diagnose)",
-                                    fontSize = 12.sp, lineHeight = 16.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            if (showDriveDetails) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
-                                        .padding(8.dp)
-                                ) {
-                                    Text("Interne ID: ${receipt.internalId.ifEmpty { "-" }}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
-                                    Text("Anzeige ID: ${receipt.displayId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
-                                    Text("Drive Datei ID: ${receipt.driveFileId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
-                                    Text("Drive Metadaten ID: ${receipt.driveMetadataFileId ?: "-"}", fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-
-                    // 2.5 Einzelne Posten & DATEV-Exportvorschau Pipeline
-                    val positionenList = receipt.getPositionenList()
-                    val activeProfileState by viewModel.activeDatevProfile.collectAsStateWithLifecycle()
-                    val allocations = remember(receipt, activeProfileState) {
-                        com.example.util.DatevMappingService.buildAllocationsFromReceipt(receipt, activeProfileState)
-                    }
-                    val datevRows = remember(receipt, activeProfileState) {
-                        com.example.util.DatevMappingService.buildDatevBookingRows(receipt, activeProfileState)
-                    }
-
-                    Text(
-                        text = "DATEV Export-Vorschau & Transformation",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        if (receipt.freigabestatus == "FREIGEGEBEN") "DATEV-Freigabe: Freigegeben"
-                        else if (receipt.pruefstatus == "ZU_PRUEFEN") "DATEV-Freigabe: Erneut zu prüfen"
-                        else "DATEV-Freigabe: Offen",
-                        fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.testTag("receipt_approval_status")
-                    )
-                    val currentBankLinks by viewModel.bankReceiptLinks.collectAsStateWithLifecycle()
-                    val currentTransactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
-                    val bankConflicts = com.example.data.BankLinkedReceiptDatevPolicy.exclusions(receipt, currentBankLinks, currentTransactions)
-                    bankConflicts.forEach { conflict ->
-                        Text("Bankzuordnung prüfen: ${conflict.message}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content,
-                            modifier = Modifier.testTag("receipt_bank_classification_conflict"))
-                    }
-
-                    // Pipeline Summary Badge Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("${if (positionenList.isEmpty()) 1 else positionenList.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                            Text("OCR-Positionen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2)
-                        }
-                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("${allocations.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Aufteilungen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2)
-                        }
-                        Text("→", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, modifier = Modifier.width(12.dp), textAlign = TextAlign.Center)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("${datevRows.size}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Success.colors.content)
-                            Text("DATEV-Zeilen", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content, textAlign = TextAlign.Center, maxLines = 2)
-                        }
-                    }
-
-                    if (positionenList.isNotEmpty()) {
-                        Text(
-                            text = "Erkannte Positionen (${positionenList.size})",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp, lineHeight = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                                .padding(10.dp)
-                        ) {
-                            positionenList.forEachIndexed { index, item ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.bezeichnung.ifEmpty { "Position #${index + 1}" },
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp, lineHeight = 16.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "${item.menge}x @ ${NumberFormatter.format(item.einzelpreis)}",
-                                            fontSize = 12.sp, lineHeight = 16.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = NumberFormatter.format(item.gesamtpreis),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp, lineHeight = 16.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                if (index < positionenList.size - 1) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 2.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. Voraussichtliche DATEV-Buchungszeilen
-                    Text(
-                        text = "Voraussichtliche DATEV-Buchungen (${datevRows.size})",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        datevRows.forEachIndexed { idx, row ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(categoryColor.copy(alpha = 0.08f))
-                                    .border(1.dp, categoryColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                                    .padding(10.dp)
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Zeile ${idx + 1}: ${row.beschreibung}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp, lineHeight = 16.sp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = NumberFormatter.format(row.bruttobetrag),
-                                            fontWeight = FontWeight.Black,
-                                            fontSize = 13.sp,
-                                            color = categoryColor
-                                        )
-                                    }
-                                    HorizontalDivider(color = categoryColor.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 2.dp))
-                                    Column(
-                              modifier = Modifier.fillMaxWidth(),
-                              verticalArrangement = Arrangement.spacedBy(2.dp)
-                          ) {
-                              Text(
-                                  "Kostenart: ${row.hauptkategorie}",
-                                  fontSize = 12.sp,
-                                  lineHeight = 16.sp,
-                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                  maxLines = 2,
-                                  overflow = TextOverflow.Ellipsis
-                              )
-                              Text(
-                                  "Kostenstelle: ${row.wohneinheitId.ifBlank { "Gesamt" }}",
-                                  fontSize = 12.sp,
-                                  lineHeight = 16.sp,
-                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                  maxLines = 2,
-                                  overflow = TextOverflow.Ellipsis
-                              )
-                          }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (receipt.freigabestatus == "FREIGEGEBEN") {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Ui2Tone.Success.colors.container),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                "Diese DATEV-Aufteilung wurde ausdrücklich freigegeben.",
-                                modifier = Modifier.padding(12.dp),
-                                color = Ui2Tone.Success.colors.content,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp, lineHeight = 16.sp
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                com.example.util.DatevMappingService
-                                    .confirmDatevPreview(receipt, datevRows)
-                                    ?.let { confirmedReceipt ->
-                                        viewModel.updateReceipt(confirmedReceipt)
-                                    }
-                            },
-                            enabled = datevRows.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content)
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("DATEV-Aufteilung ausdrücklich freigeben", fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            "Erst nach dieser Bestätigung wird der Beleg in einen DATEV-Export aufgenommen.",
-                            fontSize = 12.sp, lineHeight = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-        var diagnosticsExpanded by remember { mutableStateOf(false) }
-        TextButton(onClick = { diagnosticsExpanded = !diagnosticsExpanded }) {
-            Text(if (diagnosticsExpanded) "Dokumentdiagnose schließen" else "Dokumentdiagnose / alle Seiten")
-        }
-        if (diagnosticsExpanded) ReceiptPreviewSection(receipt, viewModel)
+                }
+                if (problem.isNotBlank()) Text(problem)
+            } },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { viewModel.separateReceiptOriginals(pair, sources); choosing = false }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { problem = e.localizedMessage ?: "Zuordnung konnte nicht geprüft werden." }
+                    finally { busy = false }
+                }
+            }) { Text(if (busy) "Prüfung läuft …" else "Prüfen und getrennt speichern") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { choosing = false }) { Text("Abbrechen") } })
     }
 }
 
 @Composable
-fun FullScreenReceiptPreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
-    var scale by remember { mutableStateOf(1f) }
-    var rotation by remember { mutableStateOf(0f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+fun FullScreenReceiptPreviewDialog(bitmap: Bitmap?, emptyText: String = "", footer: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}, onDismiss: () -> Unit) {
+    // Jede Seite beginnt wieder ungezoomt.
+    var scale by remember(bitmap) { mutableStateOf(1f) }
+    var rotation by remember(bitmap) { mutableStateOf(0f) }
+    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1519,7 +1051,7 @@ fun FullScreenReceiptPreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.9f))
-                .pointerInput(Unit) {
+                .pointerInput(bitmap) {
                     detectTransformGestures { _, pan, zoom, rotationChange ->
                         scale *= zoom
                         rotation += rotationChange
@@ -1527,7 +1059,8 @@ fun FullScreenReceiptPreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
                     }
                 }
         ) {
-            Image(
+            if (bitmap == null) Text(emptyText, Modifier.align(Alignment.Center).padding(24.dp), color = Color.White)
+            else Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = "Vollbild Beleg",
                 modifier = Modifier
@@ -1546,6 +1079,7 @@ fun FullScreenReceiptPreviewDialog(bitmap: Bitmap, onDismiss: () -> Unit) {
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Schließen", tint = Color.White)
             }
+            footer()
         }
     }
 }
@@ -2324,7 +1858,7 @@ internal fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
 @Composable
 fun AiAnalysisLoadingContent(
     modifier: Modifier = Modifier,
-    statusSubtitle: String = "Gemini KI analysiert Ihr Dokument..."
+    statusSubtitle: String = "Die KI prüft deinen Beleg …"
 ) {
     var activeStep by remember { mutableIntStateOf(0) }
 
@@ -4344,742 +3878,6 @@ fun exportBankStatementToCsv(
         android.widget.Toast.makeText(context, "Fehler beim CSV-Export: ${e.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
     }
     }
-}
-
-@Composable
-fun KiPowerCenterDialog(
-    viewModel: ReceiptViewModel,
-    onDismiss: () -> Unit
-) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Steuer, 1: Bankabgleich, 2: Nebenkosten, 3: Mietpreis, 4: Mängel, 5: Verträge
-
-    // State bindings
-    val taxReport by viewModel.taxPlausibilityReport.collectAsStateWithLifecycle()
-    val isAnalyzingTax by viewModel.isAnalyzingTaxPlausibility.collectAsStateWithLifecycle()
-
-    val bankStatementResult by viewModel.bankStatementResult.collectAsStateWithLifecycle()
-    val isMatchingBankStatement by viewModel.isMatchingBankStatement.collectAsStateWithLifecycle()
-    val bankStatementResetVersion by viewModel.bankStatementResetVersion.collectAsStateWithLifecycle()
-
-    val rentReport by viewModel.rentYieldReport.collectAsStateWithLifecycle()
-    val isOptimizingRent by viewModel.isOptimizingRentYield.collectAsStateWithLifecycle()
-
-    val damageAssessment by viewModel.damageAssessment.collectAsStateWithLifecycle()
-    val isAssessingDamage by viewModel.isAssessingDamage.collectAsStateWithLifecycle()
-
-    val contractAnalysis by viewModel.contractAnalysis.collectAsStateWithLifecycle()
-    val isAnalyzingContract by viewModel.isAnalyzingContract.collectAsStateWithLifecycle()
-
-    val context = LocalContext.current
-
-    // Inputs for Bankabgleich
-    var bankStatementText by remember(bankStatementResetVersion) { mutableStateOf("") }
-
-    val bankCsvPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val content = context.contentResolver.openInputStream(it)?.use { stream ->
-                    stream.bufferedReader(Charsets.UTF_8).readText()
-                } ?: ""
-                if (content.isNotBlank()) {
-                    bankStatementText = content
-                    android.widget.Toast.makeText(context, "Bank CSV/Kontoauszug erfolgreich importiert!", android.widget.Toast.LENGTH_SHORT).show()
-                    viewModel.runBankStatementMatching(content)
-                } else {
-                    android.widget.Toast.makeText(context, "Die gewählte Datei ist leer.", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(context, "Fehler beim Lesen der Datei: ${e.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    // Inputs for Mietpreis
-    var locationText by remember { mutableStateOf("München / Deutschland") }
-
-    // Inputs for Mängel
-    var damageDescription by remember { mutableStateOf("Feuchtigkeitsfleck an der Badezimmerdecke mit leichtem Schimmelansatz.") }
-
-    // Inputs for Verträge
-    var contractText by remember { mutableStateOf("Mietvertrag § 5: Die Kaltmiete beträgt 650€. Wertsicherungsklausel nach VPI (Indexmiete). Schönheitsreparaturen sind bei Auszug auszuführen.") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-                Column {
-                    Text("Gemini KI-Zentrale", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("Intelligente Assistenten für deine Immobilien & Finanzen", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 530.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Tab Selection Bar
-                ScrollableTabRow(
-                    selectedTabIndex = selectedTab,
-                    edgePadding = 0.dp,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("⚖️ Steuer", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("🏦 Bankabgleich", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                val alertCount = (bankStatementResult?.missingReceiptsCount ?: 0) + (bankStatementResult?.rentArrearsCount ?: 0)
-                                if (alertCount > 0) {
-                                    Surface(
-                                        color = Ui2Tone.Danger.colors.content,
-                                        shape = CircleShape
-                                    ) {
-                                        Text(
-                                            text = "$alertCount",
-                                            color = MaterialTheme.colorScheme.surface,
-                                            fontSize = 12.sp, lineHeight = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text("📄 Nebenkosten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                    )
-                    Tab(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        text = { Text("📈 Mietpreis", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                    )
-                    Tab(
-                        selected = selectedTab == 4,
-                        onClick = { selectedTab = 4 },
-                        text = { Text("🛠️ Mängel-Foto", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                    )
-                    Tab(
-                        selected = selectedTab == 5,
-                        onClick = { selectedTab = 5 },
-                        text = { Text("📜 Verträge", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    when (selectedTab) {
-                        // --- TAB 0: STEUER- & PLAUSIBILITÄTSPRÜFER ---
-                        0 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Surface(
-                                    color = Ui2Tone.Info.colors.container,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                                ) {
-                                    Text(
-                                        text = "Überprüft alle Belege auf die 15%-Grenze (§6 EStG), Handwerkerleistungen (§35a EStG) und Unstimmigkeiten vor Abgabe der Steuererklärung.",
-                                        fontSize = 12.sp, lineHeight = 16.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-
-                                Button(
-                                    onClick = { viewModel.runTaxPlausibilityCheck() },
-                                    enabled = !isAnalyzingTax,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isAnalyzingTax) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Gemini prüft Steuerkonformität...", fontSize = 12.sp, lineHeight = 16.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Jetzt Steuer-Prüfung starten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                taxReport?.let { report ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Status:", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                                                Surface(
-                                                    color = when (report.overallStatus) {
-                                                        "KRITISCH" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.2f)
-                                                        "WARNUNG" -> Ui2Tone.Warning.colors.content.copy(alpha = 0.2f)
-                                                        else -> Ui2Tone.Success.colors.content.copy(alpha = 0.2f)
-                                                    },
-                                                    shape = CircleShape
-                                                ) {
-                                                    Text(
-                                                        text = report.overallStatus,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 12.sp, lineHeight = 16.sp,
-                                                        color = when (report.overallStatus) {
-                                                            "KRITISCH" -> Ui2Tone.Danger.colors.content
-                                                            "WARNUNG" -> Ui2Tone.Warning.colors.content
-                                                            else -> Ui2Tone.Success.colors.content
-                                                        }
-                                                    )
-                                                }
-                                            }
-
-                                            Text("15%-Grenze Sanierung:", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-                                            LinearProgressIndicator(
-                                                progress = { (report.sanierungLimitPercentage / 100.0).toFloat().coerceIn(0f, 1f) },
-                                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                                color = if (report.is15PercentLimitExceeded) Ui2Tone.Danger.colors.content else Ui2Tone.Success.colors.content,
-                                                trackColor = MaterialTheme.colorScheme.outlineVariant
-                                            )
-                                            Text(
-                                                text = "${report.sanierungCostSum} € / Limit: ${report.sanierungCostLimit} € (${report.sanierungLimitPercentage}%)",
-                                                fontSize = 10.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text("Erkenntnisse (${report.findings.size}):", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-                                            report.findings.forEach { finding ->
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.surface,
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp)) {
-                                                        Text(finding.title, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                                        Text(finding.description, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        if (finding.actionRecommendation.isNotBlank()) {
-                                                            Text("💡 Empfehlung: ${finding.actionRecommendation}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Text(report.summaryText, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // --- TAB 1: KI KONTOAUSZUGS-MATCHING (BANKABGLEICH) ---
-                        1 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Surface(
-                                    color = Ui2Tone.Success.colors.container,
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.3f))
-                                ) {
-                                    Text(
-                                        text = "Importiere deine Bank-Kontoauszug-Datei (CSV/Text) oder füge den Inhalt ein. Die KI gleicht automatisch Mieteinnahmen & Ausgaben mit Belegen ab & erkennt fehlende Belege oder Mietrückstände.",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(10.dp),
-                                        lineHeight = 16.sp
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            bankCsvPickerLauncher.launch(arrayOf("*/*"))
-                                        },
-                                        modifier = Modifier.weight(1.1f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("📂 Bank CSV importieren", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { exportBankStatementToCsv(context, bankStatementText, bankStatementResult) },
-                                        modifier = Modifier.weight(0.9f),
-                                        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Ui2Tone.Success.colors.content)
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("📥 CSV Export", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = bankStatementText,
-                                    onValueChange = { bankStatementText = it },
-                                    label = { Text("Kontoauszug / Transaktionen (Text oder CSV)", fontSize = 12.sp, lineHeight = 16.sp) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 4
-                                )
-
-                                Button(
-                                    onClick = { viewModel.runBankStatementMatching(bankStatementText) },
-                                    enabled = !isMatchingBankStatement,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Success.colors.content),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isMatchingBankStatement) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Gemini prüft Transaktionen...", fontSize = 12.sp, lineHeight = 16.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("🏦 KI Bankabgleich durchführen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                bankStatementResult?.let { res ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = BorderStroke(1.dp, Ui2Tone.Success.colors.content.copy(alpha = 0.4f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text("Bankabgleich Ergebnis (${res.period})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                                OutlinedButton(
-                                                    onClick = { exportBankStatementToCsv(context, bankStatementText, res) },
-                                                    modifier = Modifier.height(28.dp),
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                    border = BorderStroke(1.dp, Ui2Tone.Success.colors.content),
-                                                    shape = RoundedCornerShape(6.dp)
-                                                ) {
-                                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(12.dp), tint = Ui2Tone.Success.colors.content)
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text("CSV Export", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = Ui2Tone.Success.colors.content)
-                                                }
-                                            }
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Surface(
-                                                    color = Ui2Tone.Success.colors.content.copy(alpha = 0.15f),
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Zugeordnet", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        Text("${res.matchedCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Success.colors.content)
-                                                    }
-                                                }
-                                                Surface(
-                                                    color = Ui2Tone.Warning.colors.content.copy(alpha = 0.15f),
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Fehlende Belege", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        Text("${res.missingReceiptsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Warning.colors.content)
-                                                    }
-                                                }
-                                                Surface(
-                                                    color = Ui2Tone.Danger.colors.content.copy(alpha = 0.15f),
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                        Text("Mietrückstände", fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        Text("${res.rentArrearsCount}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ui2Tone.Danger.colors.content)
-                                                    }
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text("Abgeglichene Umsätze (${res.items.size}):", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
-
-                                            res.items.forEach { item ->
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.surface,
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Text("${DateFormatUtils.safeFormat(item.date)} • ${item.counterparty}", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                                            Surface(
-                                                                color = when (item.status) {
-                                                                    "MATCHED" -> Ui2Tone.Success.colors.content.copy(alpha = 0.15f)
-                                                                    "MISSING_RECEIPT" -> Ui2Tone.Warning.colors.content.copy(alpha = 0.15f)
-                                                                    "RENT_ARREARS" -> Ui2Tone.Danger.colors.content.copy(alpha = 0.15f)
-                                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
-                                                                },
-                                                                shape = CircleShape
-                                                            ) {
-                                                                Text(
-                                                                    text = when (item.status) {
-                                                                        "MATCHED" -> "✅ Zugeordnet"
-                                                                        "MISSING_RECEIPT" -> "⚠️ Fehlender Beleg"
-                                                                        "RENT_ARREARS" -> "🚨 Mietrückstand"
-                                                                        else -> "Ungeklärt"
-                                                                    },
-                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                                    fontSize = 12.sp, lineHeight = 16.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = when (item.status) {
-                                                                        "MATCHED" -> Ui2Tone.Success.colors.content
-                                                                        "MISSING_RECEIPT" -> Ui2Tone.Warning.colors.content
-                                                                        "RENT_ARREARS" -> Ui2Tone.Danger.colors.content
-                                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                                    }
-                                                                )
-                                                            }
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.SpaceBetween
-                                                        ) {
-                                                            Text(item.purpose, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                                            Text(
-                                                                text = "${if (item.isIncome) "+" else "-"}${item.amount} €",
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 11.5.sp,
-                                                                color = if (item.isIncome) Ui2Tone.Success.colors.content else MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                        }
-                                                        if (item.notes.isNotBlank()) {
-                                                            Text(
-                                                                text = "💡 ${item.notes}",
-                                                                fontSize = 12.sp,
-                                                                color = if (item.status == "MISSING_RECEIPT") Ui2Tone.Warning.colors.content else if (item.status == "RENT_ARREARS") Ui2Tone.Danger.colors.content else MaterialTheme.colorScheme.primary,
-                                                                lineHeight = 16.sp
-                                                            )
-                                                        }
-
-                                                        if (item.status == "MISSING_RECEIPT") {
-                                                            Button(
-                                                                onClick = {
-                                                                    onDismiss()
-                                                                    viewModel.setScreen(AppScreen.ADD_RECEIPT)
-                                                                },
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .padding(top = 4.dp),
-                                                                colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Warning.colors.content),
-                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                                shape = RoundedCornerShape(6.dp)
-                                                            ) {
-                                                                Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(13.dp))
-                                                                Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("Beleg für ${item.counterparty} (${item.amount} €) jetzt scannen", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                                                            }
-                                                        } else if (item.status == "RENT_ARREARS") {
-                                                            OutlinedButton(
-                                                                onClick = {
-                                                                    val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                                                        data = Uri.parse("mailto:")
-                                                                        putExtra(Intent.EXTRA_SUBJECT, "Zahlungserinnerung Miete")
-                                                                        putExtra(Intent.EXTRA_TEXT, "Hallo ${item.counterparty},\n\nbeim Bankabgleich wurde für den aktuellen Monat ein Fehlbetrag / Mietrückstand festgestellt.\n\nBitte überweise den ausstehenden Betrag.\n\nVielen Dank!")
-                                                                    }
-                                                                    context.startActivity(Intent.createChooser(intent, "Mahnung senden"))
-                                                                },
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .padding(top = 4.dp),
-                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                                border = BorderStroke(1.dp, Ui2Tone.Danger.colors.content),
-                                                                shape = RoundedCornerShape(6.dp)
-                                                            ) {
-                                                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(13.dp), tint = Ui2Tone.Danger.colors.content)
-                                                                Spacer(modifier = Modifier.width(4.dp))
-                                                                Text("Mahnung / Zahlungserinnerung senden", fontSize = 10.5.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Text(res.summary, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 14.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // --- TAB 2: NEBENKOSTENABRECHNUNG ---
-                        2 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Die Abrechnung wird ohne KI aus deinen geprüften Belegen, Wohnflächen und Vorauszahlungen gerechnet.",
-                                    style = MaterialTheme.typography.bodyMedium)
-                                Ui2PrimaryButton("Nebenkostenabrechnung öffnen", { onDismiss(); viewModel.openUtilityStatement() },
-                                    Modifier.fillMaxWidth().testTag("ki_open_utility_statement"))
-                            }
-                        }
-
-                        // --- TAB 3: MIETPREIS & RENDITE ---
-                        3 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = locationText,
-                                    onValueChange = { locationText = it },
-                                    label = { Text("Standort / Ort") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-
-                                Button(
-                                    onClick = { viewModel.runRentYieldOptimization(propertyLocation = locationText) },
-                                    enabled = !isOptimizingRent,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Info.colors.content),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isOptimizingRent) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Rendite wird berechnet...", fontSize = 12.sp, lineHeight = 16.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Mietpreis- & Renditepotenzial analysieren", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                rentReport?.let { report ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = BorderStroke(1.dp, Ui2Tone.Info.colors.content.copy(alpha = 0.4f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column {
-                                                    Text("Aktuelle Kaltmiete: ${report.currentTotalRentNet} €", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text("Soll-Miete: ${report.recommendedTotalRentNet} €", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Success.colors.content)
-                                                }
-                                                Column(horizontalAlignment = Alignment.End) {
-                                                    Text("Brutto-Rendite: ${report.currentGrossYieldPct}%", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text("Potenzial: ${report.potentialGrossYieldPct}%", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.primary)
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text("Empfehlungen pro Wohneinheit:", fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
-                                            report.unitOptimizations.forEach { opt ->
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.surface,
-                                                    shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(modifier = Modifier.padding(8.dp)) {
-                                                        Text("${opt.unitName}: ${opt.currentRent} € ➔ ${opt.suggestedRent} €", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                                        Text("Begründung: ${opt.reasoning}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        Text("Rechtsgrundlage: ${opt.legalBasis}", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                                    }
-                                                }
-                                            }
-
-                                            Text(report.summaryText, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // --- TAB 4: MÄNGEL- & SCHADENS-FOTO ---
-                        4 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Fotografiere oder beschreibe einen Schaden in der Mietwohnung:", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                                OutlinedTextField(
-                                    value = damageDescription,
-                                    onValueChange = { damageDescription = it },
-                                    label = { Text("Schadensbeschreibung") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 2
-                                )
-
-                                Button(
-                                    onClick = {
-                                        val sampleBitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
-                                        val canvas = android.graphics.Canvas(sampleBitmap)
-                                        canvas.drawColor(android.graphics.Color.LTGRAY)
-                                        val paint = android.graphics.Paint().apply {
-                                            color = android.graphics.Color.DKGRAY
-                                            textSize = 30f
-                                        }
-                                        canvas.drawText("Wasserschaden-Muster", 20f, 150f, paint)
-
-                                        viewModel.analyzeDamagePhoto(sampleBitmap, damageDescription)
-                                    },
-                                    enabled = !isAssessingDamage,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Ui2Tone.Warning.colors.content),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isAssessingDamage) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Gemini analysiert Schaden...", fontSize = 12.sp, lineHeight = 16.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Foto-Schadensanalyse starten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                damageAssessment?.let { dmg ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = BorderStroke(1.dp, Ui2Tone.Warning.colors.content.copy(alpha = 0.4f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(dmg.damageTitle, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Schweregrad: ${dmg.severity} • Dringlichkeit: ${dmg.urgency}", fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content, fontWeight = FontWeight.Bold)
-                                            Text("Geschätzte Kosten: ${dmg.estimatedRepairCostRange}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("Steuerliche Kategorie: ${dmg.taxCategory}", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                            Text("Empfohlene Aktion: ${dmg.recommendedAction}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
-
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text("Handwerker-Anfrage Schreiben:", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.surface,
-                                                shape = RoundedCornerShape(6.dp),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                            ) {
-                                                Text(
-                                                    text = dmg.craftsmanDraftLetter,
-                                                    fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.padding(8.dp),
-                                                    lineHeight = 16.sp
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // --- TAB 5: VERTRAGS- & FRISTEN-ANALYSATOR ---
-                        5 -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = contractText,
-                                    onValueChange = { contractText = it },
-                                    label = { Text("Vertragstext / Auszug") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 3
-                                )
-
-                                Button(
-                                    onClick = { viewModel.analyzeContractDocument(textContent = contractText) },
-                                    enabled = !isAnalyzingContract,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    if (isAnalyzingContract) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Vertrag wird geprüft...", fontSize = 12.sp, lineHeight = 16.sp)
-                                    } else {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Vertrag & Fristen durchleuchten", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-
-                                contractAnalysis?.let { contract ->
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("${contract.contractType} (${contract.parties})", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Beginn: ${DateFormatUtils.safeFormat(contract.startDate)} • Kündigungsfrist: ${contract.noticePeriod}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("Mietanpassung: ${contract.rentAdjustmentClause}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Text("Kaution: ${contract.depositTerms}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                                            if (contract.riskFlags.isNotEmpty()) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text("⚠️ Rechtliche Risiken / Fallstricke:", fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp, color = Ui2Tone.Danger.colors.content)
-                                                contract.riskFlags.forEach { flag ->
-                                                    Text("• $flag", fontSize = 10.5.sp, color = Ui2Tone.Danger.colors.content)
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text("Zusammenfassung: ${contract.summary}", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Schließen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    )
 }
 
 @Composable

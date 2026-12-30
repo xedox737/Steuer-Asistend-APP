@@ -51,7 +51,7 @@ class Phase6AConsistencyEmulatorTest : EmulatorTestSupport() {
     private fun edit() = ui.onNodeWithTag("edit_receipt_button").performScrollTo().performClick()
     private fun selectUnit(name: String) {
         ui.onNodeWithTag("edit_receipt_wohneinheit_dropdown").performScrollTo().performClick()
-        ui.onNode(hasText(name) and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText(name) and hasAnyAncestor(hasTestTag("edit_receipt_wohneinheit_dropdown_choices"))).performScrollTo().performClick()
         ui.onNodeWithTag("edit_receipt_wohneinheit_dropdown").assertTextContains(name)
     }
     private fun save() = ui.onNodeWithTag("save_edited_receipt_button").performScrollTo().assertIsEnabled().performClick()
@@ -100,7 +100,7 @@ class Phase6AConsistencyEmulatorTest : EmulatorTestSupport() {
         ui.onNodeWithTag("receipt_approval_status").performScrollTo().assertTextEquals("DATEV-Freigabe: Freigegeben")
         edit()
         ui.onNodeWithTag("edit_receipt_property").performScrollTo().performClick()
-        ui.onNode(hasText("Parkstraße") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("Parkstraße") and hasAnyAncestor(hasTestTag("edit_receipt_property_choices"))).performScrollTo().performClick()
         save()
         val model = vm
         ui.waitUntil(10_000) { model.receipts.value.single().propertyId == propertyB && model.receipts.value.single().freigabestatus == "OFFEN" }

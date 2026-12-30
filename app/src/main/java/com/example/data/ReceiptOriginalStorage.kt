@@ -60,7 +60,7 @@ class ReceiptOriginalStorage(private val context: Context) {
     fun importOriginal(uri: Uri, filename: String? = null): ManagedDocument {
         OfflineBackupCoordinator.shared.beginWrite().use {
             val resolver = context.contentResolver
-            val name = filename ?: runCatching {
+            var name = filename ?: runCatching {
                 resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
@@ -87,8 +87,15 @@ class ReceiptOriginalStorage(private val context: Context) {
                     }
                 } ?: error("Die ausgewählte Belegdatei konnte nicht gelesen werden.")
                 check(staging.length() > 0) { "Die ausgewählte Belegdatei ist leer." }
+                if (DatevOriginalAttachmentPolicy.detect(staging) == null && ERechnungDatei.istXml(staging)) {
+                    // Sicherung, Drive und DATEV nehmen nur PDF und Bilder an. Die XML steckt unverändert im PDF.
+                    val pdf = ERechnungDatei.alsPdf(staging) ?: error("Diese XML-Datei ist keine lesbare E-Rechnung.")
+                    FileOutputStream(staging).use { output -> output.write(pdf); output.fd.sync() }
+                    digest.reset(); digest.update(pdf)
+                    name = name.replace(Regex("(?i)\\.xml$"), "") + ".pdf"
+                }
                 val format = DatevOriginalAttachmentPolicy.detect(staging)
-                    ?: error("Bitte einen Beleg als PDF, JPG, PNG oder WEBP auswählen.")
+                    ?: error("Bitte einen Beleg als PDF, JPG, PNG, WEBP oder E-Rechnung (XML) auswählen.")
                 val id = UUID.randomUUID().toString()
                 val file = File(directory, "$id.${format.second}")
                 check(staging.renameTo(file)) { "Das Original konnte nicht dauerhaft gespeichert werden. Bitte erneut auswählen." }

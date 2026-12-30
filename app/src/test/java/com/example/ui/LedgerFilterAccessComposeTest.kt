@@ -37,10 +37,15 @@ class LedgerFilterAccessComposeTest {
         val metric = ui.onNodeWithTag("ledger_metric_Einnahmen").fetchSemanticsNode().boundsInRoot
         assertTrue("Filters and search must precede the summary cards", search.bottom <= metric.top)
         ui.onNodeWithTag("ledger_property").performClick()
-        ui.onNode(hasText("Haus B") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("Haus B") and hasAnyAncestor(hasTestTag("ledger_property_choices"))).performClick()
         ui.onNodeWithTag("ledger_property").assertTextContains("Haus B", substring = true)
         ui.onNodeWithTag("ledger_overview").performScrollToNode(hasTestTag("ledger_receipt_2"))
         ui.onNodeWithTag("ledger_receipt_2").assertIsDisplayed()
         ui.onNodeWithTag("ledger_receipt_1").assertDoesNotExist()
+        // Es ist immer nur ein Menü offen, und es steht unter seinem Feld.
+        ui.onNodeWithTag("ledger_overview").performScrollToNode(hasTestTag("ledger_category"))
+        ui.onNodeWithTag("ledger_category").performClick(); ui.onNodeWithTag("ledger_category_choices").assertExists()
+        ui.onNodeWithTag("ledger_period").performClick(); ui.onNodeWithTag("ledger_category_choices").assertDoesNotExist()
+        assertTrue(ui.onNodeWithTag("ledger_period_choices").fetchSemanticsNode().boundsInRoot.top >= ui.onNodeWithTag("ledger_period").fetchSemanticsNode().boundsInRoot.bottom)
     }
 }

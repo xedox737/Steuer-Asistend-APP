@@ -92,11 +92,13 @@ class BankOverviewComposeTest {
         ui.onNodeWithTag("${tag}_choices").assertDoesNotExist()
     }
 
-    /** Die Regeln stehen nur noch an einer Stelle: Mehr → KI & Regeln. */
+    /** Die Regeln stehen nur noch an einer Stelle: Mehr → Einstellungen → Gehirn. */
     private fun openRules() {
         ui.runOnIdle { vm.setScreen(AppScreen.MORE) }; waitFor("more_menu")
-        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_Gelernte Regeln"))
-        ui.onNodeWithTag("more_item_Gelernte Regeln").performClick(); waitFor("bank_rule_r1")
+        ui.onNodeWithTag("more_menu").performScrollToNode(hasTestTag("more_item_App-Einstellungen"))
+        ui.onNodeWithTag("more_item_App-Einstellungen").performClick(); waitFor("settings_overview")
+        ui.onNodeWithTag("settings_row_gehirn").performScrollTo().performClick(); waitFor("gehirn_bank_rules")
+        ui.onNodeWithTag("gehirn_bank_rules").performScrollTo().performClick(); waitFor("bank_rule_r1")
     }
 
     @Test fun sortingTurnsTheListAroundAndSurvivesRotation() {
@@ -175,7 +177,8 @@ class BankOverviewComposeTest {
     @Test fun selectionBoxStaysWhileScrollingAndBackEndsOnlyTheSelection() {
         seed()
         runBlocking { db.bankDao().insertTransactions((10..60).map { BankTransaction("n$it", "k1", "2026-10-${10 + it % 10}", amount = -1.0 * it, counterparty = "Laden $it") }) }
-        ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.size == 57 }
+        // Die Liste wird im Hintergrund berechnet; erst die Summenzeile zeigt, dass sie vollständig ist.
+        ui.waitUntilAndroidState(15_000) { ui.onAllNodes(hasTestTag("bank_summary") and hasText("57 Umsätze", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         toRow("n30"); ui.onNodeWithTag("bank_row_n30").performTouchInput { longClick() }; ui.waitForIdle()
         ui.onNodeWithTag("bank_row_n30").assertIsDisplayed().assertIsSelected()
         val top = ui.onNodeWithTag("bank_selection").getUnclippedBoundsInRoot().top
@@ -265,8 +268,29 @@ class BankOverviewComposeTest {
         with(vm.bankLearningRules.value.single()) {
             assertEquals("Mieter WE02", counterpartyPattern); assertEquals("k1", accountId); assertEquals("haus-a", propertyId); assertEquals("Miete", receiptCategoryTarget)
         }
-        back(); waitFor("more_menu")
+        back(); waitFor("gehirn"); back(); waitFor("settings_overview"); back(); waitFor("more_menu")
         assertEquals("Regeln ändern keine Buchung", payments.toSet(), runBlocking { db.bankDao().getAllTransactions() }.toSet())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.LEGACY) fun ruleScopeOpensBelowTheFieldAndResetsTheUnit() {
+        seed()
+        ui.runOnIdle { vm.createProperty(PropertyMetadata(id = 72, propertyId = "haus-b", name = "Haus B"),
+            listOf(WohneinheitStatus("WE07", "WE07", "Leer", "", 0.0, 40.0, "", "we-7"))) }
+        ui.waitUntilAndroidState(15_000) { vm.properties.value.any { it.propertyId == "haus-b" } }
+        openRules()
+        ui.onNodeWithText("Bearbeiten").performScrollTo().performClick(); ui.mainClock.advanceTimeByFrame()
+        // Der Dialog braucht unter Robolectric eine feste Fenstergröße, sonst wächst sein Inhalt endlos.
+        ui.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.setLayout(720, 1400) }
+        waitFor("bank_rule_editor")
+        fun pick(tag: String, option: String) {
+            ui.onNodeWithTag(tag).performScrollTo().performClick(); waitFor("${tag}_choices"); assertMenuBelow(tag)
+            ui.onNode(hasText(option) and hasAnyAncestor(hasTestTag("${tag}_choices"))).performScrollTo().performClick(); ui.waitForIdle()
+            ui.onNodeWithTag(tag).assertTextContains(option)
+        }
+        ui.onNodeWithTag("bank_rule_property").performScrollTo().assertTextContains("Haus A")
+        pick("bank_rule_property", "Haus B"); pick("bank_rule_unit", "WE07")
+        pick("bank_rule_property", "Alle Immobilien"); ui.onNodeWithTag("bank_rule_unit").assertTextContains("Alle Einheiten")
+        pick("bank_rule_account", "Alle Konten")
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun tabletShowsControlsNextToTheList() {

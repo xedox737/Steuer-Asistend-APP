@@ -31,13 +31,13 @@ neuen, nicht klassifizierten `getSharedPreferences`-Aufrufen fehl.
 | unit_rental_detail_prefs | Zahlungsart, Fälligkeit, Kaution und Zimmer je Objekt/Einheit | BACKUP |
 | utility_statement_prefs | Gespeicherte Nebenkostenabrechnungen und Verbrauchswerte je Objekt, Jahr und Mietverhältnis | BACKUP |
 | bank_transaction_notes | Notizen unter unveränderter transactionId | BACKUP |
-| ki_learned_rules_prefs | Gelernte fachliche Vendor-Regeln | BACKUP (zusätzlich zum bisherigen Stammdatenpfad) |
+| ki_learned_rules_prefs | Gelernte fachliche Vendor-Regeln (`rule_…`), regelmäßige Ausgaben ohne Erinnerung (`ruhe_…`), eigene Notizen (`notiz_…`) | BACKUP (zusätzlich zum bisherigen Stammdatenpfad) |
 | logbook_drafts | Lokale Fahrtenentwürfe und Wiederholkennungen | BACKUP |
 | ai_provider_settings | Anbieterauswahl und Modell; verschlüsselte API-Schlüssel und IVs | BACKUP: ausschließlich receipt_analysis_provider und openai_model; alle Credentials SECRET |
 | google_drive_prefs | Gewähltes Objekt, automatische Sicherung; Verbindung und Token | BACKUP: ausschließlich selected_property_id und auto_backup; Token SECRET; Anmeldung/Verbindungsstatus LOCAL_ONLY |
 | category_folder_mappings_prefs | Drive-Ordnerauflösung der aktuellen Verbindung | CACHE, auf Drive bereits in category-folder-mappings.json; beim Auflösen wieder gelesen |
 | app_installation_prefs | Kennung der lokalen Installation | LOCAL_ONLY |
-| display_prefs | Bilder und Vorschaugröße dieses Geräts | LOCAL_ONLY |
+| display_prefs | Bilder, Vorschaugröße, Farbschema und Knopf des Assistenten auf diesem Gerät | LOCAL_ONLY |
 | restore_journal_prefs | Zustand einer lokalen Wiederherstellungsoperation | LOCAL_ONLY |
 | duplicate_cleanup_journals | Fortsetzbare, explizit autorisierte Bereinigungsoperationen | LOCAL_ONLY, keine alten Löschoperationen auf Neuinstallation übertragen |
 | metadata_duplicate_cleanup_audit | Lokales technisches Bereinigungsjournal | LOCAL_ONLY |

@@ -156,7 +156,7 @@ class PropertyPagesComposeTest {
         click("renovation_line_beleg-913"); ui.waitUntilAndroidState(15_000) { vm.currentScreen.value == AppScreen.RECEIPT_DETAIL }
         back(); waitFor("renovation_measure_detail"); back(); waitFor("renovation_overview")
         // Objektwechsel bleibt im Bereich und zeigt nur Daten der anderen Immobilie.
-        click("renovation_property"); ui.onNode(hasText("Haus B") and hasClickAction() and hasAnyAncestor(isPopup())).performClick(); ui.waitForIdle()
+        click("renovation_property"); capture("handy-sanierung-objektwahl"); ui.onNode(hasText("Haus B") and hasClickAction() and hasAnyAncestor(hasTestTag("renovation_property_choices"))).performClick(); ui.waitForIdle()
         waitFor("renovation_no_cases"); ui.onNodeWithText("Badmodernisierung").assertDoesNotExist(); assertEquals("haus-72", vm.selectedPropertyId.value)
         back(); ui.onNodeWithTag("property_object").assertExists(); ui.onNodeWithText("Haus B").assertExists()
     }

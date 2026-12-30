@@ -102,12 +102,12 @@ internal fun BankRentAssignDialog(viewModel: ReceiptViewModel, transaction: Bank
         title = { Text("Miete zuordnen") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag("bank_rent_assign"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BankChoice("Immobilie: ${property?.let { it.name.ifBlank { it.adresse } } ?: "auswählen"}", properties, { it.name.ifBlank { it.adresse } }) {
+                Ui2Dropdown("Immobilie", property, properties, { it.name.ifBlank { it.adresse } }, "bank_rent_property", Ui2MenuIcons.property) {
                     propertyId = it.propertyId; unitId = ""
                 }
-                BankChoice("Einheit: ${unit?.name ?: "auswählen"}", units, { it.name }) { unitId = PropertyUnitScopedData.stableUnitId(propertyId, it) }
+                Ui2Dropdown("Einheit", unit, units, { it.name }, "bank_rent_unit", Ui2MenuIcons.unit) { unitId = PropertyUnitScopedData.stableUnitId(propertyId, it) }
                 UnitMonthPicker(month) { monthValue = it.toString() }
-                if (tenants.size > 1) BankChoice("Mieter: ${chosenTenant?.name ?: "auswählen"}", tenants, { it.name.ifBlank { "Ohne Namen" } }) { tenant = it.referenz }
+                if (tenants.size > 1) Ui2Dropdown("Mieter", chosenTenant, tenants, { it.name.ifBlank { "Ohne Namen" } }, "bank_rent_tenant", Ui2MenuIcons.person) { tenant = it.referenz }
                 else chosenTenant?.name?.takeIf(String::isNotBlank)?.let { Ui2FactRow("Mieter", it) }
                 target?.let {
                     if (it.soll > 0.01) Ui2FactRow("Miete im Monat", NumberFormatter.format(it.soll))
@@ -126,15 +126,6 @@ internal fun BankRentAssignDialog(viewModel: ReceiptViewModel, transaction: Bank
         },
         dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } }
     )
-}
-
-@Composable
-private fun <T> BankChoice(text: String, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Ui2SecondaryButton(text, { open = true }, Modifier.fillMaxWidth(), enabled = options.isNotEmpty())
-        DropdownMenu(open, { open = false }) { options.forEach { option -> DropdownMenuItem({ Text(label(option)) }, { open = false; onSelect(option) }) } }
-    }
 }
 
 private fun loanName(loan: Loan?, id: Int): String = loan?.let { it.bezeichnung.ifBlank { it.bank } }?.ifBlank { null } ?: "Darlehen $id"

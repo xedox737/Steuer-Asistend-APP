@@ -16,12 +16,9 @@ import android.os.ParcelFileDescriptor
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.api.ExtractedReceipt
-import com.example.api.GeminiClient
 import com.example.api.GoogleDriveClient
 import com.example.api.AiProviderSettings
 import com.example.api.AiProviderState
-import com.example.api.OpenAiAnalysisException
-import com.example.api.OpenAiClient
 import com.example.api.ReceiptAnalysisProvider
 import com.example.data.AppDatabase
 import com.example.data.Receipt
@@ -76,7 +73,10 @@ enum class AppScreen {
 sealed interface ScanUiState {
     object Idle : ScanUiState
     object Loading : ScanUiState
-    data class Success(val receipt: ExtractedReceipt, val localImagePaths: String = "") : ScanUiState
+    /** Der Beleg wird auf dem Gerät gelesen, ohne KI. */
+    object Reading : ScanUiState
+    /** [suggestion] ist gesetzt, wenn der Beleg ohne KI gelesen wurde; dann gilt es statt [receipt]. */
+    data class Success(val receipt: ExtractedReceipt, val localImagePaths: String = "", val suggestion: com.example.app.belege.BelegVorschlag? = null) : ScanUiState
     data class Error(val message: String) : ScanUiState
 }
 
@@ -99,14 +99,7 @@ data class WohneinheitStatus(
     val unitId: String = ""
 )
 
-data class LearnedVendorRule(
-    val aussteller: String,
-    val hauptkategorie: String,
-    val unterkategorie: String,
-    val kontoNr: String,
-    val wohneinheit: String = "",
-    val count: Int = 1
-)
+typealias LearnedVendorRule = com.example.app.gehirn.GehirnEintrag
 
 class ReceiptViewModel(application: Application) : AndroidViewModel(application) {
     private val driveSession = java.util.concurrent.atomic.AtomicLong()
@@ -201,7 +194,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         model: String,
         newOpenAiKey: String,
         newGeminiKey: String,
-        newGoogleRoutesKey: String = ""
+        newGoogleRoutesKey: String = "",
+        newClaudeKey: String = "",
+        newGrokKey: String = ""
     ): String? {
         return try {
             com.example.data.OfflineBackupCoordinator.shared.beginWrite().use {
@@ -223,8 +218,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                         newGoogleRoutesKey.toCharArray()
                     )
                 }
+                if (newClaudeKey.isNotBlank()) AiProviderSettings.storeClaudeKey(getApplication(), newClaudeKey.toCharArray())
+                if (newGrokKey.isNotBlank()) AiProviderSettings.storeGrokKey(getApplication(), newGrokKey.toCharArray())
                 val onlyGoogleUpdate = newGoogleRoutesKey.isNotBlank() &&
-                    newOpenAiKey.isBlank() && newGeminiKey.isBlank() &&
+                    newOpenAiKey.isBlank() && newGeminiKey.isBlank() && newClaudeKey.isBlank() && newGrokKey.isBlank() &&
                     selectedProviderIsUnavailable(provider)
                 if (onlyGoogleUpdate) {
                     _aiProviderState.value = AiProviderSettings.loadState(getApplication())
@@ -244,26 +241,31 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun selectedProviderIsUnavailable(provider: ReceiptAnalysisProvider): Boolean {
-        val state = AiProviderSettings.loadState(getApplication())
-        return when (provider) {
-            ReceiptAnalysisProvider.OPENAI -> !state.hasOpenAiKey
-            ReceiptAnalysisProvider.GEMINI -> !state.hasGeminiKey
-        }
+    fun setAiEnabled(enabled: Boolean) {
+        _aiProviderState.value = AiProviderSettings.saveEnabled(getApplication(), enabled)
     }
 
-    private suspend fun <T> withGeminiKey(block: suspend (CharArray) -> T): T? {
-        val key = AiProviderSettings.getGeminiKey(getApplication()) ?: return null
-        return try {
-            block(key)
-        } finally {
-            key.fill('\u0000')
+    private fun selectedProviderIsUnavailable(provider: ReceiptAnalysisProvider): Boolean =
+        !AiProviderSettings.loadState(getApplication()).configured(provider)
+
+    // Der Download der lokalen KI läuft im Hintergrund; ist er fertig, wird sie überall ohne Neustart angeboten.
+    init {
+        com.example.api.LokaleKiAnschluss.modul?.let { lokal ->
+            viewModelScope.launch {
+                lokal.stand(application).collect { stand ->
+                    val bereit = stand == com.example.api.LokaleKiStand.Bereit
+                    if (_aiProviderState.value.localReady != bereit) _aiProviderState.value = _aiProviderState.value.copy(localReady = bereit)
+                }
+            }
         }
     }
 
     fun deleteOpenAiKey() {
         _aiProviderState.value = AiProviderSettings.clearOpenAiKey(getApplication())
     }
+
+    fun deleteClaudeKey() { _aiProviderState.value = AiProviderSettings.clearClaudeKey(getApplication()) }
+    fun deleteGrokKey() { _aiProviderState.value = AiProviderSettings.clearGrokKey(getApplication()) }
 
     fun deleteGoogleRoutesKey() {
         _aiProviderState.value = AiProviderSettings.clearGoogleRoutesKey(getApplication())
@@ -273,10 +275,14 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         _aiProviderState.value = AiProviderSettings.clearGeminiKey(getApplication())
     }
     private val learnedRulesPrefs = com.example.data.PersistentPreferenceInventory.open(application, "ki_learned_rules_prefs")
+    private val gehirn = com.example.data.GehirnPrefsSpeicher(learnedRulesPrefs)
 
     // KI Adaptive Learning Rules State
     private val _learnedRules = MutableStateFlow<List<LearnedVendorRule>>(emptyList())
     val learnedRules: StateFlow<List<LearnedVendorRule>> = _learnedRules.asStateFlow()
+    private val ohneErinnerung = MutableStateFlow<Set<String>>(emptySet())
+    private val _notizen = MutableStateFlow<List<com.example.app.gehirn.Notiz>>(emptyList())
+    val notizen: StateFlow<List<com.example.app.gehirn.Notiz>> = _notizen.asStateFlow()
 
     val learnedRulesCount: StateFlow<Int> = _learnedRules.map { it.size }.stateIn(
         scope = viewModelScope,
@@ -295,6 +301,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     val utilityStatementRequested = _utilityStatementRequested.asStateFlow()
     fun openUtilityStatement() { _utilityStatementRequested.value = true; setScreen(AppScreen.PROPERTIES) }
     fun utilityStatementShown() { _utilityStatementRequested.value = false }
+
+    private val _settingsPageRequested = MutableStateFlow<String?>(null)
+    /** Die Einstellungen sollen direkt diese Unterseite öffnen, z. B. „ki“ oder „gehirn“. */
+    internal val settingsPageRequested = _settingsPageRequested.asStateFlow()
+    internal fun openSettingsPage(page: String) { _settingsPageRequested.value = page; setScreen(AppScreen.MORE) }
+    internal fun settingsPageShown() { _settingsPageRequested.value = null }
 
     private val _rentYieldReport = MutableStateFlow<com.example.api.RentYieldOptimizationReport?>(null)
     val rentYieldReport = _rentYieldReport.asStateFlow()
@@ -360,13 +372,14 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
 
     /** Fachliche Aktionen des Bankmoduls; hier werden nur die Meldungen formuliert. */
     private val bankimport by lazy { com.example.app.bank.Bankimport(database) }
-    internal val bankbuchungen by lazy {
-        com.example.app.bank.Bankbuchungen(database, object : com.example.app.bank.Belegbestand {
-            override suspend fun beleg(id: Int) = repository.getReceiptById(id)
-            override suspend fun speichern(beleg: Receipt) { repository.insert(beleg) }
-            override fun unitId(beleg: Receipt) = resolveReceiptUnitId(beleg.propertyId, beleg.wohneinheit, beleg.unitId)
-        })
+    private val bankbelege = object : com.example.app.bank.Belegbestand {
+        override suspend fun beleg(id: Int) = repository.getReceiptById(id)
+        override suspend fun speichern(beleg: Receipt) { repository.insert(beleg) }
+        override fun unitId(beleg: Receipt) = resolveReceiptUnitId(beleg.propertyId, beleg.wohneinheit, beleg.unitId)
     }
+    internal val bankbuchungen by lazy { com.example.app.bank.Bankbuchungen(database, bankbelege) }
+    /** Die Buchung, deren Details gerade zu sehen sind. */
+    internal val shownBankTransactionId = MutableStateFlow<String?>(null)
 
     /** Ergebnis der letzten Bankaktion; die Bankseite blendet es kurz ein. */
     private val _bankMessage = MutableStateFlow(BankUndoNotice())
@@ -644,6 +657,54 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             com.example.data.RenovationReviewCalculator.calculate(property, currentReceipts, review, documents) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    /** Regelmäßige Ausgaben aus Belegen und Buchungen; Regeln in `app/gehirn/Wiederkehrend.kt`. */
+    val wiederkehrend: StateFlow<List<com.example.app.gehirn.Wiederkehrend>> = combine(
+        combine(receipts, bankTransactions, bankReceiptLinks) { belege, buchungen, links -> Triple(belege, buchungen, links) },
+        bankRentAssignments, bankLoanAssignments, properties, ohneErinnerung
+    ) { (belege, buchungen, links), mieten, raten, immobilien, ruhend ->
+        wiederkehrendes(belege, buchungen, links, mieten, raten, immobilien, ruhend)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private suspend fun wiederkehrendes(belege: List<Receipt>, buchungen: List<com.example.data.BankTransaction>, links: List<com.example.data.BankReceiptLink>,
+        mieten: List<com.example.data.BankRentAssignment>, raten: List<com.example.data.BankLoanAssignment>, immobilien: List<PropertyMetadata>, ruhend: Set<String>
+    ): List<com.example.app.gehirn.Wiederkehrend> {
+        val nachId = belege.associate { it.id to it.internalId }
+        return com.example.app.gehirn.WiederkehrendErkennen().ausfuehren(com.example.app.gehirn.WiederkehrendErkennen.Eingabe(belege, buchungen,
+            links.map { it.transactionId to it.receiptInternalId.ifBlank { nachId[it.receiptId].orEmpty() } }, (mieten.map { it.transactionId } + raten.map { it.transactionId }).toSet(),
+            immobilien.filter { it.status == com.example.app.immobilien.IMMOBILIE_ARCHIVIERT }.map { it.propertyId }.toSet(), ruhend, java.time.LocalDate.now()))
+    }
+
+    internal val assistentAenderungen by lazy {
+        AssistentAenderungen(viewModelScope, object : com.example.app.assistent.Belegablage {
+            override suspend fun beleg(id: Int, internalId: String) =
+                (if (internalId.isBlank()) repository.getReceiptById(id) else repository.getReceiptByInternalId(internalId))?.takeIf { it.deletionStatus != "DELETED" && it.deletionStatus != "DELETE_PENDING" }
+            override suspend fun speichern(beleg: Receipt) {
+                repository.insert(beleg)
+                // Die Änderung gilt, auch wenn das Hochladen scheitert.
+                com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
+                    if (FirestoreService.isCloudActive()) FirestoreService.saveReceipt(beleg)
+                    if (_isDriveConnected.value && _autoDriveBackup.value && !beleg.isArchivedToDrive) uploadReceiptToDriveInternal(beleg)
+                }
+            }
+        }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn, BankVorschlagsablage(database, bankbuchungen, bankbelege) {
+            // „Rückgängig“ auf der Bankseite würde sonst diese Änderung mit überschreiben.
+            _bankUndoNotice.value = BankUndoNotice(); bankUndoSnapshot = emptyList()
+        }) { _learnedRules.value = gehirn.alle() }
+    }
+
+    internal val assistent by lazy {
+        AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value },
+            { Offenes(selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }, shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }) }, assistentAenderungen) {
+            assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
+                wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
+            }
+        }
+    }
+
+    fun wiederkehrendErinnern(schluessel: String, erinnern: Boolean) = gehirnAendern {
+        com.example.app.gehirn.WiederkehrendErinnern(gehirn).ausfuehren(com.example.app.gehirn.WiederkehrendErinnern.Eingabe(schluessel, erinnern))
+    }
+
     fun clearRenovationError() = renovations.clearRenovationError()
 
     fun saveRenovationMeasure(measure: com.example.data.RenovationMeasure, onSaved: () -> Unit = {}) =
@@ -779,78 +840,55 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         loadLearnedRules()
     }
 
-    // --- KI ADAPTIVE LEARNING SYSTEM ---
+    // --- Gehirn: Regeln in app/gehirn ---
     fun loadLearnedRules() {
         viewModelScope.launch(Dispatchers.IO) {
-            val rulesList = mutableListOf<LearnedVendorRule>()
-            val allPrefs = learnedRulesPrefs.all
-            for ((key, value) in allPrefs) {
-                if (key.startsWith("rule_") && value is String) {
-                    runCatching { com.example.data.LearnedVendorRuleCodec.decode(value) }
-                        .onSuccess { rulesList.add(it) }
-                        .onFailure { _driveSyncStatus.value = it.message }
-
-                }
-            }
-            _learnedRules.value = rulesList.sortedByDescending { it.count }
+            _learnedRules.value = gehirn.alle { _driveSyncStatus.value = it }
+            ohneErinnerung.value = gehirn.ruhende()
+            _notizen.value = gehirn.notizen { _driveSyncStatus.value = it }
         }
     }
 
-    fun learnVendorRule(
-        aussteller: String,
-        hauptkategorie: String,
-        unterkategorie: String,
-        kontoNr: String,
-        wohneinheit: String = ""
-    ) {
-        val cleanAussteller = aussteller.trim()
-        if (cleanAussteller.isEmpty() || cleanAussteller.lowercase().contains("unbekannt")) return
-
+    private fun gehirnAendern(aktion: suspend () -> Unit) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val normalizedKey = "rule_" + cleanAussteller.lowercase().replace(Regex("[^a-z0-9]"), "_")
-            val existingString = learnedRulesPrefs.getString(normalizedKey, null)
-            val previous = existingString?.let { raw ->
-                runCatching { com.example.data.LearnedVendorRuleCodec.decode(raw) }.getOrElse {
-                    _driveSyncStatus.value = it.message; return@launch
-                }
-            }
-            if (previous != null && !previous.aussteller.equals(cleanAussteller, true)) {
-                _driveSyncStatus.value = "Der Händlername kollidiert mit einer vorhandenen Regel. Die bestehende Regel bleibt erhalten."
-                return@launch
-            }
-            val serialized = com.example.data.LearnedVendorRuleCodec.encode(LearnedVendorRule(cleanAussteller,
-                hauptkategorie, unterkategorie, kontoNr, wohneinheit, (previous?.count ?: 0) + 1))
-            learnedRulesPrefs.edit().putString(normalizedKey, serialized).apply()
-
-            loadLearnedRules()
+            try { aktion() } catch (e: IllegalStateException) { _driveSyncStatus.value = e.message }
+            _learnedRules.value = gehirn.alle()
+            ohneErinnerung.value = gehirn.ruhende()
+            _notizen.value = gehirn.notizen()
         }
     }
 
-    fun deleteLearnedRule(aussteller: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val normalizedKey = "rule_" + aussteller.trim().lowercase().replace(Regex("[^a-z0-9]"), "_")
-            learnedRulesPrefs.edit().remove(normalizedKey).apply()
-            loadLearnedRules()
-        }
+    fun learnVendorRule(aussteller: String, hauptkategorie: String, unterkategorie: String, kontoNr: String, wohneinheit: String = "", zaehlen: Boolean = true) =
+        gehirnAendern { com.example.app.gehirn.GehirnLernen(gehirn).ausfuehren(
+            com.example.app.gehirn.GehirnLernen.Eingabe(aussteller, hauptkategorie, unterkategorie, kontoNr, wohneinheit, zaehlen)) }
+
+    fun gehirnEntscheiden(aussteller: String, stimmt: Boolean) =
+        gehirnAendern { com.example.app.gehirn.GehirnEntscheiden(gehirn).ausfuehren(com.example.app.gehirn.GehirnEntscheiden.Eingabe(aussteller, stimmt)) }
+
+    /** [onResult] erhält eine Fehlermeldung oder null bei Erfolg. */
+    fun gehirnSpeichern(eintrag: com.example.app.gehirn.GehirnEintrag, neu: Boolean, onResult: (String?) -> Unit) = gehirnAendern {
+        val fehler = com.example.app.gehirn.GehirnSpeichern(gehirn).ausfuehren(com.example.app.gehirn.GehirnSpeichern.Eingabe(eintrag, neu))
+        _learnedRules.value = gehirn.alle()
+        kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(fehler) }
     }
 
-    fun clearAllLearnedRules() {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val editor = learnedRulesPrefs.edit()
-            learnedRulesPrefs.all.keys.forEach { k ->
-                if (k.startsWith("rule_")) editor.remove(k)
-            }
-            editor.apply()
-            loadLearnedRules()
-        }
+    /** [onResult] erhält eine Fehlermeldung oder null bei Erfolg; die Liste ist dann schon aktuell. */
+    fun notizSpeichern(notiz: com.example.app.gehirn.Notiz, onResult: (String?) -> Unit) = notizAendern(onResult) { com.example.app.gehirn.NotizSpeichern(gehirn).ausfuehren(notiz) }
+    fun notizLoeschen(id: String, onResult: (String?) -> Unit) = notizAendern(onResult) { com.example.app.gehirn.NotizLoeschen(gehirn).ausfuehren(id) }
+    private fun notizAendern(onResult: (String?) -> Unit, aktion: suspend () -> String?) = gehirnAendern {
+        val fehler = aktion()
+        _notizen.value = gehirn.notizen()
+        kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(fehler) }
     }
+
+    fun gehirnVergessen(aussteller: Set<String>) = gehirnAendern { com.example.app.gehirn.GehirnVergessen(gehirn).ausfuehren(aussteller) }
 
     fun getUserLearnedRulesPromptContext(): String {
         val explicitRules = _learnedRules.value
         val sb = StringBuilder()
 
         if (explicitRules.isNotEmpty()) {
-            explicitRules.take(20).forEach { r ->
+            explicitRules.filterNot { it.abgelehnt }.sortedByDescending { it.eigene }.take(20).forEach { r ->
                 sb.append("- Händler \"${r.aussteller}\": Hauptkategorie \"${r.hauptkategorie}\", Unterkategorie \"${r.unterkategorie}\", Konto \"${r.kontoNr}\"")
                 if (r.wohneinheit.isNotEmpty() && r.wohneinheit != "Gesamtobjekt / Allgemein") {
                     sb.append(", Wohneinheit \"${r.wohneinheit}\"")
@@ -1465,6 +1503,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     }
 
     internal fun offlineBackupControllerForUi() = offlineBackupController
+
+    /** Setzt die App vollständig zurück. Bei Erfolg beendet Android die App; eine laufende Sicherung geht vor. */
+    internal suspend fun appZuruecksetzen(bestaetigung: String): com.example.app.einstellungen.ZuruecksetzenErgebnis =
+        if (offlineBackupController.state.value.busy) com.example.app.einstellungen.ZuruecksetzenErgebnis.BESCHAEFTIGT
+        else com.example.app.einstellungen.AppZuruecksetzen(getApplication()).ausfuehren(bestaetigung)
 
     /** Returns a Drive target for the offline backup archive, or null when Drive is not usable. */
     internal suspend fun offlineBackupDriveTarget(expectedAccount: String): com.example.data.OfflineBackupArchiveEngine.Target? {
@@ -2693,12 +2736,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
                 com.example.data.BankRuleState.REJECTED -> {
-                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → KI & Regeln geprüft werden.")
+                    showBankMessage("Eine passende Regel wurde früher abgelehnt. Sie kann unter Mehr → Einstellungen → Gedächtnis → Bankregeln geprüft werden.")
                     return@launch
                 }
             }
             dao.upsertRule(rule)
-            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → KI & Regeln ausdrücklich aktiviert werden.")
+            showBankMessage("Regelvorschlag gespeichert. Er ist deaktiviert und muss unter Mehr → Einstellungen → Gedächtnis → Bankregeln ausdrücklich aktiviert werden.")
         }
     }
 
@@ -2873,9 +2916,7 @@ data class AiSearchUiState(
         viewModelScope.launch {
             _aiSearchState.value = AiSearchUiState(isLoading = true, query = trimmed)
             val currentList = receipts.value
-            var result = withGeminiKey { key ->
-                com.example.api.GeminiClient.answerNaturalLanguageQuery(trimmed, currentList, apiKeyOverride = key)
-            }
+            var result = KiAnschluss.auswerten(getApplication()).answerQuestion(trimmed, currentList)
 
             // Local fallback calculation if Gemini API returns null or key is missing
             if (result == null && currentList.isNotEmpty()) {
@@ -3140,14 +3181,16 @@ data class AiSearchUiState(
         currentReceipts: List<Receipt> = propertyReceipts.value,
         currentMetadata: PropertyMetadata = propertyMetadata.value ?: PropertyMetadata(),
         currentLoans: List<com.example.data.Loan> = loans.value,
-        currentUnits: List<WohneinheitStatus> = _wohneinheitenStatus.value
+        currentUnits: List<WohneinheitStatus> = _wohneinheitenStatus.value,
+        currentBank: com.example.app.steuer.Bankmieten = com.example.app.steuer.Bankmieten(bankRentAssignments.value, bankReceiptLinks.value, bankTransactions.value)
     ): com.example.util.AdvisorAnnualSummary = buildAdvisorAnnualSummary(
         context = context.applicationContext,
         year = year,
         receipts = currentReceipts,
         metadata = currentMetadata,
         loans = currentLoans,
-        units = currentUnits
+        units = currentUnits,
+        bank = currentBank
     )
 
     suspend fun executeWizardExport(
@@ -3178,6 +3221,12 @@ data class AiSearchUiState(
             property.propertyId to getWohneinheitenForProperty(property)
         }
         val exportReceipts = _wizardIncludedReceipts.value
+        // Dieselben Mietzahlungen wie in der Steuerübersicht, soweit der gewählte Umfang sie einschließt.
+        val exportUnit = _wizardUnitFilter.value
+        val exportBank = if (_wizardCategoryTypeFilter.value == "AUSGABEN") com.example.app.steuer.Bankmieten.LEER
+            else com.example.app.steuer.Bankmieten(
+                database.bankRentAssignmentDao().getAll().filter { exportUnit == "ALLE" || it.unitId == exportUnit },
+                database.bankDao().getAllLinks(), database.bankDao().getAllTransactions())
         val packageResult = if (outputFormat == "EXTF_CSV") {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
                 com.example.util.DatevCsvOutput.create(context, records, profile, report, outputPeriod)
@@ -3199,7 +3248,8 @@ data class AiSearchUiState(
                     receipts = exportReceipts,
                     properties = allProperties,
                     loans = allLoans,
-                    unitsByProperty = unitsByProperty
+                    unitsByProperty = unitsByProperty,
+                    bank = exportBank
                 )
             }
         )
@@ -3711,6 +3761,13 @@ data class AiSearchUiState(
         }
     }
 
+    /** Neue Dokumente liest nur das Gerät. An eine KI gehen sie erst über [analyzeManagedDocument]. */
+    private suspend fun readImportedDocument(documentId: String): Boolean = try {
+        managedDocumentService.runOcr(documentId)?.ocrStatus == com.example.data.DocumentProcessingStatus.ERFOLGREICH.name
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) { false }
+
     fun importManagedDocument(uri: android.net.Uri, unitId: String? = null, propertyId: String? = null) {
         // Freeze the chosen scope before asynchronous IO; a later global selection must not move the import.
         val targetPropertyId = propertyId ?: propertyMetadata.value?.propertyId.orEmpty()
@@ -3723,22 +3780,11 @@ data class AiSearchUiState(
             }
             when (val result = managedDocumentService.prepareImport(uri, property, unitId)) {
                 is com.example.data.ManagedDocumentImportResult.Imported -> {
-                    _documentOperationStatus.value = "Dokument importiert. OCR und KI-Zuordnung laufen …"
-                    val analyzed = analyzeDocumentForReview(result.document.documentId)
+                    _documentOperationStatus.value = "Dokument importiert. Texterkennung läuft …"
+                    val read = readImportedDocument(result.document.documentId)
                     val driveSynced = tryAutoSyncManagedDocument(result.document.documentId)
-                    if (analyzed) {
-                        _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument in Drive gesichert. Erkannte Daten müssen vor der Übernahme geprüft werden."
-                        } else {
-                            "Erkannte Daten müssen vor der Übernahme geprüft werden."
-                        }
-                    } else {
-                        _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument und OCR-Text gespeichert und in Drive gesichert. KI-Analyse derzeit nicht verfügbar."
-                        } else {
-                            "Dokument und OCR-Text gespeichert. KI-Analyse derzeit nicht verfügbar."
-                        }
-                    }
+                    _documentOperationStatus.value = (if (read) "Dokument und erkannter Text gespeichert" else "Dokument gespeichert, Text nicht erkannt") +
+                        if (driveSynced) " und in Drive gesichert." else "."
                 }
                 is com.example.data.ManagedDocumentImportResult.ExactDuplicate ->
                     _documentOperationStatus.value = "Identisches Original bereits vorhanden: ${result.existing.title}"
@@ -3765,12 +3811,12 @@ data class AiSearchUiState(
                 keepSeparate && uri != null -> {
                     val result = managedDocumentService.persistPossibleDuplicate(pending.first, uri)
                     if (result is com.example.data.ManagedDocumentImportResult.Imported) {
-                        analyzeDocumentForReview(result.document.documentId)
+                        readImportedDocument(result.document.documentId)
                         val driveSynced = tryAutoSyncManagedDocument(result.document.documentId)
                         _documentOperationStatus.value = if (driveSynced) {
-                            "Dokument separat importiert, in Drive gesichert und zur Prüfung vorbereitet."
+                            "Dokument separat importiert und in Drive gesichert."
                         } else {
-                            "Dokument separat importiert und zur Prüfung vorbereitet."
+                            "Dokument separat importiert."
                         }
                     } else _documentOperationStatus.value = "Separater Import fehlgeschlagen."
                 }
@@ -3929,6 +3975,10 @@ data class AiSearchUiState(
             if (document == null) {
                 documentAiReviewStore.remove(documentId)
                 documentReviewMessage(documentId, "Das Dokument ist nicht mehr verfügbar. Die Analyse wurde beendet.")
+                return false
+            }
+            if (!KiAnschluss.vorhanden || !_aiProviderState.value.aiEnabled) {
+                documentReviewMessage(documentId, com.example.api.AiDisabledException().userMessage)
                 return false
             }
             val property = repository.getPropertyByPropertyId(document.propertyId)
@@ -4239,7 +4289,51 @@ data class AiSearchUiState(
         }
     }
 
-    // Trigger Gemini Receipt Analysis
+    /** Texterkennung auf dem Gerät; in Tests ersetzbar, weil sie Google-Play-Dienste braucht. */
+    internal var readReceiptText: suspend (List<com.example.data.ReceiptTextSource>) -> List<List<com.example.app.belege.BelegTextStueck>> =
+        com.example.data.ReceiptTextReader()::read
+    private val belegErkennen = com.example.app.belege.BelegErkennen(ReceiptCategories::getSuggestedKonto)
+
+    /** Liest den Beleg ohne KI und ordnet ihn zu; das Ergebnis ist ein Vorschlag. */
+    fun recognizeReceipt(files: List<SelectedFile>) {
+        if (_scanState.value is ScanUiState.Reading) return
+        _scanState.value = ScanUiState.Reading
+        viewModelScope.launch {
+            _scanState.value = try {
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    val invoices = files.filter { it.isPdf }.flatMap { file -> file.uri.path?.let { com.example.data.ERechnungDatei.lesen(File(it)) }.orEmpty() }.distinct()
+                    // Mehrere Rechnungen ergäben einen Beleg mit falschem Betrag.
+                    if (invoices.size > 1) return@withContext ScanUiState.Error("Du hast ${invoices.size} E-Rechnungen ausgewählt. Bitte erfasse jede Rechnung als eigenen Beleg.")
+                    val invoice = invoices.singleOrNull()
+                    val lines = invoice?.texte ?: readReceiptText(files.map { com.example.data.ReceiptTextSource(it.uri.path?.let(::File), it.isPdf, it.bitmaps) })
+                        .flatMap(com.example.app.belege.BelegText::zeilen)
+                    if (invoice == null && lines.isEmpty()) ScanUiState.Error("Auf dem Beleg wurde kein Text erkannt. Fotografiere ihn noch einmal bei gutem Licht oder gib die Daten von Hand ein.")
+                    else ScanUiState.Success(ExtractedReceipt(), suggestion = belegErkennen.ausfuehren(com.example.app.belege.BelegErkennen.Eingabe(
+                        zeilen = lines, heute = java.time.LocalDate.now(),
+                        regeln = _learnedRules.value.map { it.alsBelegRegel() },
+                        belege = repository.getAllReceiptsList(),
+                        objekte = properties.value.filter { it.status != "Archiviert" }.map { property ->
+                            com.example.app.belege.BelegObjekt(property.propertyId, property.name, property.adresse, property.wohnort,
+                                getWohneinheitenForProperty(property).map { com.example.app.belege.BelegEinheit(it.unitId, it.name, it.label, it.mieter) })
+                        },
+                        buchungen = bankTransactions.value,
+                        eigeneIbans = bankAccounts.value.map { it.iban.filterNot(Char::isWhitespace).uppercase() }.toSet(),
+                        ausBuchung = _pendingBankTransactionId.value?.let { id -> bankTransactions.value.firstOrNull { it.transactionId == id } },
+                        rechnung = invoice
+                    )))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DiagnosticLog.e("ReceiptViewModel", "On-device receipt recognition failed")
+                ScanUiState.Error(if ((e as? com.google.mlkit.common.MlKitException)?.errorCode == com.google.mlkit.common.MlKitException.UNAVAILABLE)
+                    "Die Texterkennung wird einmalig von Google Play geladen. Bitte kurz mit Internet verbunden bleiben und noch einmal versuchen."
+                    else "Der Beleg konnte nicht gelesen werden. Versuche es noch einmal oder gib die Daten von Hand ein.")
+            }
+        }
+    }
+
+    // Beleg mit dem gewählten KI-Anbieter lesen; das Ergebnis ist ein Vorschlag.
     fun analyzeReceipt(text: String, bitmap: Bitmap? = null, bitmaps: List<Bitmap>? = null) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
             _scanState.value = ScanUiState.Loading
@@ -4247,55 +4341,18 @@ data class AiSearchUiState(
                 // The picker already owns the byte-exact originals. Crops and rendered PDF
                 // pages are analysis inputs only, including when a user retries analysis.
                 val learnedContext = getUserLearnedRulesPromptContext()
-                val providerState = _aiProviderState.value
-                val result = when (providerState.provider) {
-                    ReceiptAnalysisProvider.GEMINI -> {
-                        val key = AiProviderSettings.getGeminiKey(getApplication())
-                        try {
-                            GeminiClient.analyzeReceipt(
-                                receiptText = text,
-                                bitmap = bitmap,
-                                bitmaps = bitmaps,
-                                userLearnedRulesContext = learnedContext,
-                                apiKeyOverride = key
-                            )
-                        } finally {
-                            key?.fill('\u0000')
-                        }
-                    }
-                    ReceiptAnalysisProvider.OPENAI -> {
-                        val key = AiProviderSettings.getOpenAiKey(getApplication())
-                            ?: throw OpenAiAnalysisException(
-                                "Bitte in den KI-Anbieter-Einstellungen einen OpenAI-API-Schlüssel speichern.",
-                                "KEY_MISSING"
-                            )
-                        try {
-                            OpenAiClient.analyzeReceipt(
-                                apiKey = key,
-                                model = providerState.openAiModel,
-                                receiptText = text,
-                                bitmap = bitmap,
-                                bitmaps = bitmaps,
-                                userLearnedRulesContext = learnedContext
-                            )
-                        } finally {
-                            key.fill('\u0000')
-                        }
-                    }
-                }
+                val result = KiAnschluss.lesen(getApplication(), _aiProviderState.value)
+                    .readReceipt(text, listOfNotNull(bitmap) + bitmaps.orEmpty(), learnedContext)
                 if (result != null) {
                     _scanState.value = ScanUiState.Success(result)
                 } else {
                     _scanState.value = ScanUiState.Error("Fehler bei der Belegs-Extraktion. Bitte versuche es erneut.")
                 }
-            } catch (e: com.example.api.GeminiAnalysisException) {
-                DiagnosticLog.e("ReceiptViewModel", "Gemini analysis custom exception caught: category=")
-                _scanState.value = ScanUiState.Error(e.userMessage)
-            } catch (e: OpenAiAnalysisException) {
-                DiagnosticLog.e("ReceiptViewModel", "OpenAI receipt analysis failed: code=")
+            } catch (e: com.example.api.AiAnalysisException) {
+                DiagnosticLog.e("ReceiptViewModel", "Receipt analysis failed: provider error")
                 _scanState.value = ScanUiState.Error(e.userMessage)
             } catch (e: Exception) {
-                DiagnosticLog.e("ReceiptViewModel", "Unexpected exception during Gemini analysis")
+                DiagnosticLog.e("ReceiptViewModel", "Unexpected exception during receipt analysis")
                 _scanState.value = ScanUiState.Error("Netzwerkfehler oder unerwartetes Problem: ${e.localizedMessage}")
             }
         }
@@ -4407,18 +4464,7 @@ data class AiSearchUiState(
                 Beispiele: "Kauf von Wandfarbe inklusive Versandkosten", "Maklerprovision für Immobilienkauf", "Elektroarbeiten Wohnung OG links".
                 Wenn der Zweck nicht zuverlässig erkennbar ist, lasse beschreibung leer.
             """.trimIndent()
-            val extracted = when (_aiProviderState.value.provider) {
-                ReceiptAnalysisProvider.GEMINI -> {
-                    val key = AiProviderSettings.getGeminiKey(getApplication())
-                    try { GeminiClient.analyzeReceipt(receiptText = prompt, bitmaps = bitmaps, userLearnedRulesContext = learned, apiKeyOverride = key) }
-                    finally { key?.fill('\u0000') }
-                }
-                ReceiptAnalysisProvider.OPENAI -> {
-                    val key = AiProviderSettings.getOpenAiKey(getApplication()) ?: return null
-                    try { OpenAiClient.analyzeReceipt(apiKey = key, model = _aiProviderState.value.openAiModel, receiptText = prompt, bitmaps = bitmaps, userLearnedRulesContext = learned) }
-                    finally { key.fill('\u0000') }
-                }
-            }
+            val extracted = KiAnschluss.lesen(getApplication(), _aiProviderState.value).readReceipt(prompt, bitmaps, learned)
             val candidate = extracted?.beschreibung.orEmpty().trim()
             val candidateNorm = normalizeDescriptionCompare(candidate)
             val oldNorm = normalizeDescriptionCompare(receipt.beschreibung)
@@ -4569,18 +4615,8 @@ data class AiSearchUiState(
         if (bitmaps.isEmpty()) return null
         return try {
             val learned = getUserLearnedRulesPromptContext()
-            val extracted = when (_aiProviderState.value.provider) {
-                ReceiptAnalysisProvider.GEMINI -> {
-                    val key = AiProviderSettings.getGeminiKey(getApplication())
-                    try { GeminiClient.analyzeReceipt(receiptText = "Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps = bitmaps, userLearnedRulesContext = learned, apiKeyOverride = key) }
-                    finally { key?.fill('\u0000') }
-                }
-                ReceiptAnalysisProvider.OPENAI -> {
-                    val key = AiProviderSettings.getOpenAiKey(getApplication()) ?: return null
-                    try { OpenAiClient.analyzeReceipt(apiKey = key, model = _aiProviderState.value.openAiModel, receiptText = "Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps = bitmaps, userLearnedRulesContext = learned) }
-                    finally { key.fill('\u0000') }
-                }
-            }
+            val extracted = KiAnschluss.lesen(getApplication(), _aiProviderState.value)
+                .readReceipt("Bestimme insbesondere die Zahlungsart. Bei Unsicherheit Unbekannt.", bitmaps, learned)
             val method = normalizePaymentMethod(extracted?.zahlungsart)
             if (method == "Unbekannt") null else method to "KI_NACHERKANNT"
         } finally {
@@ -4634,7 +4670,9 @@ data class AiSearchUiState(
         positionenJson: String = "",
         originals: List<com.example.data.ManagedDocument> = emptyList(),
         propertyId: String? = null,
-        selectedUnitId: String? = null
+        selectedUnitId: String? = null,
+        /** Vom Nutzer bestätigte Buchung, die nach dem Speichern verbunden wird. */
+        linkBankTransactionId: String? = null
     ) {
         if (runCatching { com.example.data.ReceiptItemConverter.validateJsonForWrite(positionenJson) }.isFailure) {
             _scanState.value = ScanUiState.Error(com.example.data.ReceiptItemConverter.WRITE_ERROR)
@@ -4712,7 +4750,7 @@ data class AiSearchUiState(
                 return@launch
             }
 
-            originatingBankTransactionId?.let { pendingTransactionId ->
+            (originatingBankTransactionId?.takeIf(String::isNotBlank) ?: linkBankTransactionId)?.let { pendingTransactionId ->
                 database.bankDao().getTransaction(pendingTransactionId)?.let { transaction ->
                     val linked = bankbuchungen.belegZuordnen.ausfuehren(com.example.app.bank.BelegZuordnen.Eingabe(transaction.transactionId, savedReceipt.id))
                     showBankMessage((linked as? com.example.app.bank.BankErgebnis.Abgelehnt)?.let(::bankErrorText) ?: "Buchung und Beleg sind verbunden.")
@@ -4770,14 +4808,10 @@ data class AiSearchUiState(
                 normalizedReceipt
             )
 
-            // Learn rule automatically on user corrections
-            learnVendorRule(
-                receiptToSave.aussteller,
-                receiptToSave.hauptkategorie,
-                receiptToSave.unterkategorie,
-                receiptToSave.kontoNr,
-                receiptToSave.wohneinheit
-            )
+            // Nur eine geänderte Zuordnung ist eine Korrektur; Betrag oder Freigabe sagen nichts über den Aussteller.
+            learnVendorRule(receiptToSave.aussteller, receiptToSave.hauptkategorie, receiptToSave.unterkategorie, receiptToSave.kontoNr, receiptToSave.wohneinheit,
+                zaehlen = persistedReceipt == null || persistedReceipt.aussteller.trim() != receiptToSave.aussteller.trim() ||
+                    persistedReceipt.hauptkategorie != receiptToSave.hauptkategorie || persistedReceipt.unterkategorie != receiptToSave.unterkategorie)
 
             repository.insert(receiptToSave)
 
@@ -5188,10 +5222,11 @@ data class AiSearchUiState(
 
             val editor = learnedRulesPrefs.edit()
             learnedRulesPrefs.all.keys
-                .filter { it.startsWith("rule_") }
+                .filter { it.startsWith("rule_") || it.startsWith(com.example.data.ProtokollPrefsSpeicher.PREFIX) }
                 .forEach(editor::remove)
             editor.apply()
             _learnedRules.value = emptyList()
+            assistentAenderungen.neuLaden()
             _bankStatementResult.value = null
             _isMatchingBankStatement.value = false
             _bankStatementResetVersion.value += 1
@@ -5309,12 +5344,8 @@ data class AiSearchUiState(
             val currentList = receipts.value
             val metadata = propertyMetadata.value
             val effectiveBuildingValue = buildingPurchaseValue ?: metadata?.gebaeudewert ?: 0.0
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.analyzeTaxPlausibility(
-                receipts = currentList,
-                buildingPurchaseValue = effectiveBuildingValue,
-                purchaseDate = metadata?.notariellesKaufdatum.orEmpty(),
-                apiKeyOverride = key
-            ) }
+            val result = KiAnschluss.auswerten(getApplication())
+                .checkTaxPlausibility(currentList, effectiveBuildingValue, metadata?.notariellesKaufdatum.orEmpty())
             _taxPlausibilityReport.value = result
             _isAnalyzingTaxPlausibility.value = false
         }
@@ -5335,12 +5366,7 @@ data class AiSearchUiState(
             val effectiveLocation = propertyLocation.ifBlank {
                 propertyMetadata.value?.adresse?.ifBlank { propertyMetadata.value?.wohnort.orEmpty() }.orEmpty()
             }
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.optimizeRentAndYield(
-                propertyLocation = effectiveLocation,
-                currentUnitsInfo = unitsText,
-                receipts = currentList,
-                apiKeyOverride = key
-            ) }
+            val result = KiAnschluss.auswerten(getApplication()).optimizeRent(effectiveLocation, unitsText, currentList)
             _rentYieldReport.value = result
             _isOptimizingRentYield.value = false
         }
@@ -5349,11 +5375,7 @@ data class AiSearchUiState(
     fun analyzeDamagePhoto(bitmap: android.graphics.Bitmap, userDescription: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
             _isAssessingDamage.value = true
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.assessDamagePhoto(
-                bitmap = bitmap,
-                userDescription = userDescription,
-                apiKeyOverride = key
-            ) }
+            val result = KiAnschluss.auswerten(getApplication()).assessDamage(bitmap, userDescription)
             _damageAssessment.value = result
             _isAssessingDamage.value = false
         }
@@ -5362,11 +5384,7 @@ data class AiSearchUiState(
     fun analyzeContractDocument(bitmap: android.graphics.Bitmap? = null, textContent: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             _isAnalyzingContract.value = true
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.analyzeContractDocument(
-                bitmap = bitmap,
-                textContent = textContent,
-                apiKeyOverride = key
-            ) }
+            val result = KiAnschluss.auswerten(getApplication()).analyzeContract(bitmap, textContent)
             _contractAnalysis.value = result
             _isAnalyzingContract.value = false
         }
@@ -5379,12 +5397,7 @@ data class AiSearchUiState(
             val tenantsText = _wohneinheitenStatus.value.joinToString("\n") { u ->
                 "- ${u.name}: ${u.mieter}, Kaltmiete: ${u.kaltmiete}€, Status: ${u.status}"
             }
-            val result = withGeminiKey { key -> com.example.api.GeminiClient.matchBankStatement(
-                rawStatementText = rawStatementText,
-                receipts = currentList,
-                tenantsInfo = tenantsText,
-                apiKeyOverride = key
-            ) }
+            val result = KiAnschluss.auswerten(getApplication()).matchStatement(rawStatementText, currentList, tenantsText)
             _bankStatementResult.value = result
             _isMatchingBankStatement.value = false
         }
@@ -5492,16 +5505,7 @@ data class AiSearchUiState(
         viaAddress: String,
         endAddress: String,
         routeType: String
-    ): Double? {
-        val key = AiProviderSettings.getGeminiKey(getApplication())
-        return com.example.api.GeminiClient.estimateRouteDistance(
-            startAddress = startAddress,
-            viaAddress = viaAddress,
-            endAddress = endAddress,
-            routeType = routeType,
-            apiKeyOverride = key
-        )
-    }
+    ): Double? = KiAnschluss.auswerten(getApplication()).estimateDistance(startAddress, viaAddress, endAddress, routeType)
 
     // --- Document Repair & Manual Upload ---
     private val _repairUiState = MutableStateFlow<RepairUiState>(RepairUiState.Idle)

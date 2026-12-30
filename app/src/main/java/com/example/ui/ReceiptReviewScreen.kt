@@ -43,7 +43,7 @@ internal class ReceiptReviewActions(
 /** „Beleg prüfen“ nach Vorlage: Original ansehen, Angaben durchgehen und bestätigen. */
 @Composable
 internal fun ReceiptReviewPage(receipt: Receipt, propertyName: String?, hints: List<BelegHinweis>, bitmap: Bitmap?, loading: Boolean,
-    previewMessage: String, saving: Boolean, error: String?, actions: ReceiptReviewActions) {
+    previewMessage: String, saving: Boolean, error: String?, actions: ReceiptReviewActions, knowledge: @Composable () -> Unit = {}) {
     Ui2Page("Beleg prüfen", receipt.getEffectiveDisplayId(), actions.onBack, "receipt_review") { twoColumns ->
         val left: @Composable ColumnScope.() -> Unit = {
             StepProgress(listOf("Erfassen", "Prüfen", "Speichern"), current = 1)
@@ -78,6 +78,7 @@ internal fun ReceiptReviewPage(receipt: Receipt, propertyName: String?, hints: L
                     ReviewRow(field, label, value, icon, hint?.text, actions.onEdit)
                 }
             }
+            knowledge()
             error?.let { Text(it, Modifier.testTag("receipt_review_error"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             val blocked = hints.any { it.verhindertBestaetigung }
             if (blocked) Text("Ergänze zuerst Betrag und Datum. Danach kannst du den Beleg bestätigen.",

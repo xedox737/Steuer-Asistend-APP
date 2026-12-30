@@ -60,6 +60,7 @@ internal fun Ui2Page(
 internal fun Ui2PageHeader(
     title: String, subtitle: String, onBack: () -> Unit, backTag: String, backLabel: String = "Zurück", action: (@Composable () -> Unit)? = null
 ) {
+    VerbesserungenAnschluss.modul?.Unterseite(backTag.removeSuffix("_back"))
     Row(verticalAlignment = Alignment.CenterVertically) {
         // 48 dp Tippfläche, der Pfeil selbst steht bündig am Seitenrand.
         IconButton(onBack, Modifier.offset(x = (-12).dp).size(48.dp).testTag(backTag)) {

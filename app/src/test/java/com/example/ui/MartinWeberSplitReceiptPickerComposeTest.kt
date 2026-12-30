@@ -89,7 +89,7 @@ class MartinWeberSplitReceiptPickerComposeTest {
         assertEquals(41, model.receipts.value[40].id)
         ui.onNode(hasSetTextAction() and hasText("Betrag")).performScrollTo().performTextReplacement("100,00")
         // Bei einer Ausgabe ist der Beleg vorgewählt; Mietarten sind für Ausgaben nicht zulässig.
-        ui.onNodeWithText("Kategorie: Beleg zuordnen").performScrollTo().assertExists()
+        ui.onNodeWithTag("bank_split_category_0").performScrollTo().assertTextContains("Beleg zuordnen")
         ui.onNodeWithText("Beleg: auswählen").performScrollTo().performClick()
         boundLatestDialog()
         ui.onNode(hasSetTextAction() and hasText("Belege suchen")).performTextReplacement("MW invoice 41")

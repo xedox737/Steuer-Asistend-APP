@@ -213,8 +213,11 @@ class NarrowBackupScheduleTest {
         ui.onNodeWithText("Monatlich").assertIsDisplayed().performClick()
         ui.onNodeWithText("Am 1. jedes Monats").assertExists()
         ui.onNodeWithText("Wöchentlich").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Wochentag").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Freitag").performClick()
+        ui.onNodeWithTag("schedule_day").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Zeitplan speichern").assertIsDisplayed()
+        ui.runOnUiThread { captureBackupDialog("wochentag") }
+        ui.onNodeWithText("Freitag").performScrollTo().performClick()
+        ui.onNodeWithTag("schedule_day").assertTextContains("Freitag")
         ui.onNodeWithContentDescription("Uhrzeit eingeben").assertIsDisplayed().performClick()
         ui.onNodeWithTag("schedule_time").performTextReplacement("24:00")
         ui.onNodeWithText("Zeitplan speichern").assertIsNotEnabled()

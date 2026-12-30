@@ -54,7 +54,7 @@ class Phase7BObjectLedgerEmulatorTest : EmulatorTestSupport() {
         ui.onNodeWithContentDescription("Zurück").performClick()
         scroll("ledger_property"); ui.onNodeWithTag("ledger_property").assertTextContains("Gleiches Haus")
         scroll("ledger_category"); ui.onNodeWithTag("ledger_category").performClick()
-        ui.onNode(hasText("Heizung") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("Heizung") and hasAnyAncestor(hasTestTag("ledger_category_choices"))).performClick()
         metric("Ausgaben", "500,00 €"); metric("Buchungen", "1")
         scroll("ledger_search"); ui.onNodeWithTag("ledger_search").performTextReplacement("Reparaturen")
         // Finish the search input before testing screen back; otherwise Android Back first dismisses the IME.
@@ -69,7 +69,7 @@ class Phase7BObjectLedgerEmulatorTest : EmulatorTestSupport() {
         scroll("ledger_category"); ui.onNodeWithTag("ledger_category").performClick()
         ui.onNodeWithText("Alle Kategorien").performClick()
         scroll("ledger_year"); ui.onNodeWithTag("ledger_year").performClick()
-        ui.onNode(hasText("2025") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("2025") and hasAnyAncestor(hasTestTag("ledger_year_choices"))).performClick()
         metric("Ausgaben", "50,00 €"); metric("Buchungen", "1")
         scenario.recreate()
         metric("Ausgaben", "50,00 €") // year and object remain saved
@@ -124,7 +124,7 @@ abstract class Phase7BBatchMatrix : EmulatorTestSupport() {
         field("other", first).performScrollTo().performTextReplacement("25,00")
         selectCalendarDate("rent_batch_start_$first", "01.01.2026", "1")
         ui.onNodeWithTag("rent_batch_status_$first").performScrollTo().performClick()
-        ui.onNode(hasText("Vermietet") and hasAnyAncestor(isPopup())).performClick()
+        ui.onNode(hasText("Vermietet") and hasAnyAncestor(hasTestTag("rent_batch_status_${first}_choices"))).performScrollTo().performClick()
         ui.onNodeWithTag("rent_batch_rows").performScrollToNode(hasTestTag("rent_batch_select_$last"))
         ui.onNodeWithTag("rent_batch_select_$last").performClick()
         ui.onNodeWithTag("rent_batch_rows").performScrollToNode(hasTestTag("rent_batch_select_$first"))

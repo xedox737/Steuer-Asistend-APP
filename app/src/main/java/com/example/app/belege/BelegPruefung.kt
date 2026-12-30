@@ -4,7 +4,7 @@ import com.example.data.Receipt
 import java.time.LocalDate
 
 /** Angaben, die beim Prüfen eines Belegs einzeln bestätigt oder geändert werden. */
-internal enum class BelegAngabe { AUSSTELLER, BETRAG, DATUM, OBJEKT, KATEGORIE }
+enum class BelegAngabe { AUSSTELLER, BETRAG, DATUM, OBJEKT, KATEGORIE }
 
 /** [verhindertBestaetigung]: Ohne diese Angabe kann der Beleg nicht bestätigt werden, alles andere ist nur ein Hinweis. */
 internal data class BelegHinweis(val angabe: BelegAngabe, val text: String, val verhindertBestaetigung: Boolean)
@@ -15,6 +15,9 @@ internal object BelegPruefung {
     val vorlaeufig = setOf("ENTWURF", "KI_VORSCHLAG", "ZU_PRUEFEN")
 
     fun istZuPruefen(beleg: Receipt): Boolean = beleg.pruefstatus !in geprueft || beleg.exportStatus in vorlaeufig
+
+    /** Ändert nur den Prüfstand. */
+    fun bestaetigt(beleg: Receipt) = beleg.copy(pruefstatus = "GEPRUEFT", exportStatus = if (beleg.exportStatus in vorlaeufig) "EXPORTBEREIT" else beleg.exportStatus)
 
     fun hinweise(beleg: Receipt, objektBekannt: Boolean, heute: LocalDate): List<BelegHinweis> = buildList {
         if (beleg.aussteller.isBlank()) add(BelegHinweis(BelegAngabe.AUSSTELLER, "Aussteller fehlt", false))
@@ -46,10 +49,7 @@ internal class BelegBestaetigen(
         if (!BelegPruefung.istZuPruefen(beleg)) return Ergebnis.SCHON_BESTAETIGT
         if (BelegPruefung.hinweise(beleg, objektBekannt = true, heute = LocalDate.now()).any { it.verhindertBestaetigung })
             return Ergebnis.ANGABEN_FEHLEN
-        speichern(beleg.copy(
-            pruefstatus = "GEPRUEFT",
-            exportStatus = if (beleg.exportStatus in BelegPruefung.vorlaeufig) "EXPORTBEREIT" else beleg.exportStatus
-        ))
+        speichern(BelegPruefung.bestaetigt(beleg))
         return Ergebnis.BESTAETIGT
     }
 }

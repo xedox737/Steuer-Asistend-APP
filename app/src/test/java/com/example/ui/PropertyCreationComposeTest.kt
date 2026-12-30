@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -70,6 +71,27 @@ class PropertyCreationComposeTest {
         ui.onNodeWithText("Schritt 2 von 5 · Gebäude").assertIsDisplayed(); field("Baujahr").assertTextContains("1970")
         ui.onNodeWithTag("property_wizard_previous").performClick(); ui.waitForIdle()
         field("Objektname").assertTextContains("Angefangen")
+    }
+
+    /** Geht die Tastatur auf, bleibt weniger Platz. Verliert das Feld dabei den Fokus, schließt sie sich sofort wieder. */
+    @Test fun openingTheKeyboardKeepsTheFieldFocused() {
+        val height = androidx.compose.runtime.mutableStateOf(700.dp)
+        ui.runOnUiThread { ui.activity.setContent { MyApplicationTheme {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.requiredHeight(height.value)) { PropertyCreationWizard({}, { _, _, _ -> }) }
+        } } }
+        fun keyboard(open: Boolean) { ui.runOnIdle { height.value = if (open) 300.dp else 700.dp }; ui.waitForIdle() }
+        fun check(label: String) {
+            field(label).performScrollTo().performClick(); ui.waitForIdle(); field(label).assertIsFocused()
+            keyboard(true); field(label).assertIsFocused().assertIsDisplayed()
+            if (label == "Objektname") capture("handy-tastatur")
+            keyboard(false); field(label).assertIsFocused()
+        }
+        check("Objektname"); field("Objektname").performTextInput("Haus A"); check("Straße und Hausnummer"); check("PLZ"); check("Kaufpreis €")
+        type("Straße und Hausnummer", "Weg 1"); next(); check("Baujahr"); type("Wohnfläche m²", "100"); type("Anzahl Einheiten", "2"); check("Anzahl Einheiten"); next()
+        check("Bank"); next()
+        ui.onAllNodes(hasText("Name") and hasSetTextAction())[1].performScrollTo().performClick(); ui.waitForIdle()
+        keyboard(true); ui.onNode(isFocused() and hasSetTextAction()).assertTextContains("WE 02"); keyboard(false); next()
+        ui.onNodeWithText("Schritt 5 von 5 · Steuerwerte").assertExists()
     }
 
     @Test fun missingRequiredFieldIsShownEvenWhenScrolledAway() {

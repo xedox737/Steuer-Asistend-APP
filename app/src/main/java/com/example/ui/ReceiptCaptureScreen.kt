@@ -13,16 +13,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +49,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.api.ReceiptAnalysisProvider
+import com.example.app.belege.BelegAngabe
+import com.example.app.belege.BelegBankbuchung
+import com.example.app.belege.BelegVorschlag
 import com.example.data.LocalOriginalPath
 import com.example.data.ReceiptItem
 import com.example.data.ReceiptItemConverter
@@ -62,7 +69,7 @@ import kotlinx.coroutines.withContext
 private const val GENERAL_UNIT = "Gesamtobjekt / Allgemein"
 private const val DEFAULT_CATEGORY = "Renovierungs- / Reparaturkosten & Investitionen"
 private val previewBackground = Color(0xFF1E293B)
-private val receiptMimeTypes = arrayOf("image/*", "application/pdf")
+private val receiptMimeTypes = arrayOf("image/*", "application/pdf", "application/xml", "text/xml")
 
 /**
  * Noch nicht gespeicherte Eingaben der Belegerfassung. Sie überstehen eine Drehung des
@@ -89,6 +96,17 @@ internal class ReceiptCaptureDraft : ViewModel() {
     var tenant by mutableStateOf("")
     var paymentMethod by mutableStateOf("Unbekannt")
     var items by mutableStateOf<List<ReceiptItem>>(emptyList())
+    /** Angaben, die nach dem Lesen ohne KI noch angesehen werden sollen, mit Grund. */
+    var hints by mutableStateOf<Map<BelegAngabe, String>>(emptyMap())
+    var readOnDevice by mutableStateOf(false)
+        private set
+    var fromEInvoice by mutableStateOf(false)
+        private set
+    var possibleDuplicate by mutableStateOf(false)
+        private set
+    var bankMatch by mutableStateOf<BelegBankbuchung?>(null)
+        private set
+    var linkBankMatch by mutableStateOf(false)
     /** Bereits übernommenes Analyseergebnis; ein zweites Übernehmen würde Korrekturen überschreiben. */
     private var appliedScan: ScanUiState.Success? = null
     private var generation = 0
@@ -100,11 +118,46 @@ internal class ReceiptCaptureDraft : ViewModel() {
         category = DEFAULT_CATEGORY; subcategory = "Baukosten"; account = "4830"
         purpose = ""; ownWork = false; propertyId = null; unitId = ""; unitName = GENERAL_UNIT
         tenant = ""; paymentMethod = "Unbekannt"; items = emptyList(); appliedScan = null
+        clearSuggestion()
+    }
+
+    private fun clearSuggestion() { hints = emptyMap(); readOnDevice = false; fromEInvoice = false; possibleDuplicate = false; bankMatch = null; linkBankMatch = false }
+    fun checked(field: BelegAngabe) { hints = hints - field }
+
+    /** Übernimmt nur Erkanntes; bereits eingetragene Werte bleiben sonst stehen. */
+    private fun apply(suggestion: BelegVorschlag) {
+        fun String.or(current: String) = ifBlank { current }
+        vendor = suggestion.aussteller.or(vendor)
+        date = suggestion.datum.or(date)
+        time = suggestion.uhrzeit.or(time)
+        suggestion.betragCent?.let { amount = GermanNumberInput.formatForInput(it / 100.0) }
+        purpose = suggestion.beschreibung.or(purpose)
+        paymentMethod = suggestion.zahlungsart.or(paymentMethod)
+        // Die Vorgabe für die Eingabe von Hand wäre hier eine geratene Kategorie.
+        val untouched = category == DEFAULT_CATEGORY && subcategory == "Baukosten"
+        if (suggestion.hauptkategorie.isNotBlank() || untouched) {
+            category = suggestion.hauptkategorie; subcategory = suggestion.unterkategorie; account = suggestion.kontoNr
+        }
+        if (suggestion.propertyId.isNotBlank() && suggestion.propertyId != propertyId) {
+            propertyId = suggestion.propertyId; unitId = ""; unitName = GENERAL_UNIT
+        }
+        if (suggestion.unitId.isNotBlank()) { unitId = suggestion.unitId; unitName = suggestion.unitName }
+        tenant = suggestion.mieter.or(tenant)
+        if (suggestion.positionen.isNotEmpty()) items = suggestion.positionen
+        readOnDevice = true
+        fromEInvoice = suggestion.eRechnung
+        possibleDuplicate = suggestion.schonErfasst
+        bankMatch = suggestion.bankbuchung
+        linkBankMatch = suggestion.bankbuchung?.eindeutig == true
+        hints = suggestion.pruefen.filterNot { (field, _) -> field == BelegAngabe.KATEGORIE && suggestion.hauptkategorie.isBlank() && category.isNotBlank() }
+        reviewing = true
     }
 
     fun apply(scan: ScanUiState.Success, units: List<WohneinheitStatus>) {
         if (scan === appliedScan) return
         appliedScan = scan
+        scan.suggestion?.let { return apply(it) }
+        clearSuggestion()
         val extracted = scan.receipt
         vendor = extracted.aussteller
         date = extracted.datum
@@ -171,7 +224,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
     val creationPropertyId by viewModel.receiptCreationPropertyId.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? Activity
-    val aiLabel = if (aiProviderState.provider == ReceiptAnalysisProvider.OPENAI) "OpenAI" else "Gemini"
+    val busy = scanState is ScanUiState.Loading || scanState is ScanUiState.Reading
     val fromBank = !pendingBankTransactionId.isNullOrBlank()
 
     remember(draft) { if (draft.propertyId == null) draft.propertyId = creationPropertyId ?: selectedPropertyId; draft }
@@ -230,6 +283,7 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
         Unit
     }
 
+    val read = { if (draft.files.isNotEmpty()) viewModel.recognizeReceipt(draft.files) }
     val analyze = {
         val pages = draft.files.flatMap { it.bitmaps }
         if (pages.isNotEmpty()) viewModel.analyzeReceipt(text = "", bitmaps = pages)
@@ -247,18 +301,31 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
     }
     if (scanState is ScanUiState.Loading) {
         Dialog({}, DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-            AiAnalysisLoadingContent(Modifier.fillMaxWidth(0.92f).padding(vertical = 12.dp))
+            AiAnalysisLoadingContent(Modifier.fillMaxWidth(0.92f).padding(vertical = 12.dp),
+                if (aiProviderState.provider == com.example.api.ReceiptAnalysisProvider.LOKAL) "Die lokale KI prüft deinen Beleg. Das kann eine Minute dauern." else "Die KI prüft deinen Beleg …")
+        }
+    }
+    if (scanState is ScanUiState.Reading) {
+        Dialog({}, DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
+            Ui2Card(Modifier.testTag("receipt_reading")) {
+                Row(Modifier.padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(32.dp))
+                    Column {
+                        Text("Beleg wird gelesen", style = MaterialTheme.typography.titleMedium)
+                        Text("Nur auf diesem Gerät, ohne KI", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
     (scanState as? ScanUiState.Error)?.let { error ->
-        val pages = draft.files.flatMap { it.bitmaps }
         AlertDialog(
             onDismissRequest = viewModel::dismissScanError,
             title = { Text("Vorgang fehlgeschlagen") },
             text = { Text(error.message) },
             confirmButton = { TextButton(onClick = viewModel::dismissScanError) { Text("OK") } },
-            dismissButton = if (pages.isNotEmpty()) {
-                { TextButton(onClick = { viewModel.analyzeReceipt(text = "", bitmaps = pages) }) { Text("Erneut analysieren") } }
+            dismissButton = if (draft.files.isNotEmpty()) {
+                { TextButton(onClick = read) { Text("Beleg neu lesen") } }
             } else null
         )
     }
@@ -276,23 +343,26 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
         val preview = @Composable { CapturePreview(draft, scan) }
         if (!draft.reviewing) {
             val actions = @Composable {
-                CaptureActions(draft, aiLabel, scanState !is ScanUiState.Loading, scan, pickFile, analyze)
+                CaptureActions(draft, !busy, scan, pickFile, read)
             }
             if (twoColumns) Ui2Columns({ steps(); preview() }, { actions() })
             else { steps(); preview(); actions() }
         } else {
             val assignment = @Composable {
-                if (scanState is ScanUiState.Success && !fromBank) CaptureNote("Extraktion erfolgreich! Bitte überprüfe die Werte vor dem Einbuchen.")
+                if (draft.readOnDevice) CaptureResult(draft)
+                else if (scanState is ScanUiState.Success && !fromBank) CaptureNote("Extraktion erfolgreich! Bitte überprüfe die Werte vor dem Einbuchen.")
                 ReceiptObjectContextPicker(activeProperties, draft.propertyId.orEmpty(), units, draft.unitId,
                     onProperty = { id ->
+                        draft.checked(BelegAngabe.OBJEKT)
                         if (id != draft.propertyId) { draft.propertyId = id; draft.unitId = ""; draft.unitName = GENERAL_UNIT }
                     },
-                    onUnit = { id -> draft.unitId = id; draft.unitName = units.firstOrNull { it.unitId == id }?.name ?: GENERAL_UNIT })
+                    onUnit = { id -> draft.checked(BelegAngabe.OBJEKT); draft.unitId = id; draft.unitName = units.firstOrNull { it.unitId == id }?.name ?: GENERAL_UNIT })
+                CaptureHint(draft, BelegAngabe.OBJEKT)
             }
             val form = @Composable {
                 CaptureForm(viewModel, draft, saveEnabled = property != null &&
                     (draft.unitId.isBlank() || units.any { it.unitId == draft.unitId }) &&
-                    !draft.importing && draft.importError == null && scanState !is ScanUiState.Loading, onDiscard = ::discard)
+                    !draft.importing && draft.importError == null && !busy, onDiscard = ::discard)
             }
             val files = @Composable {
                 if (draft.files.isNotEmpty()) preview()
@@ -300,9 +370,12 @@ fun AddReceiptScreen(viewModel: ReceiptViewModel) {
                     if (camera) Ui2SecondaryButton("Beleg scannen", scan, modifier.testTag("scan_camera_button"), !draft.importing, Icons.Outlined.CameraAlt)
                     else Ui2SecondaryButton("Datei importieren", pickFile, modifier.testTag("scan_upload_button"), !draft.importing, Icons.Outlined.Image)
                 }
-                if (draft.files.isNotEmpty()) Ui2SecondaryButton("$aiLabel-Analyse starten", analyze,
-                    Modifier.fillMaxWidth().testTag("trigger_gemini_analysis_button"),
-                    !draft.importing && scanState !is ScanUiState.Loading, Icons.Default.AutoAwesome)
+                if (draft.files.isNotEmpty()) {
+                    Ui2SecondaryButton(if (draft.readOnDevice) "Beleg neu lesen" else "Beleg lesen", read, Modifier.fillMaxWidth().testTag("read_receipt_button"),
+                        !draft.importing && !busy, Icons.Outlined.DocumentScanner)
+                    if (KiAnschluss.vorhanden && aiProviderState.ready) Ui2SecondaryButton("Mit KI prüfen", analyze, Modifier.fillMaxWidth().testTag("trigger_gemini_analysis_button"),
+                        !draft.importing && !busy, Icons.Default.AutoAwesome)
+                }
             }
             if (twoColumns) Ui2Columns({ steps(); assignment(); files() }, { form() })
             else { steps(); assignment(); files(); form() }
@@ -318,6 +391,39 @@ private fun CaptureNote(text: String) {
             Icon(Icons.Outlined.Info, null, Modifier.size(20.dp), colors.content)
             Text(text, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+/** Ergebnis des Lesens ohne KI: was noch anzusehen ist, ein möglicher Doppelbeleg und die passende Bankbuchung. */
+@Composable
+private fun CaptureResult(draft: ReceiptCaptureDraft) {
+    val open = draft.hints.size
+    val was = if (draft.fromEInvoice) "E-Rechnung" else "Beleg"
+    Ui2Notice(when (open) {
+        0 -> "$was gelesen. Bitte kurz mit dem Original vergleichen."
+        1 -> "$was gelesen. Eine Angabe bitte prüfen."
+        else -> "$was gelesen. $open Angaben bitte prüfen."
+    }, if (open == 0) Ui2Tone.Success else Ui2Tone.Warning, if (open == 0) Icons.Default.Check else Icons.Outlined.Info, "receipt_read_result")
+    if (draft.possibleDuplicate) Ui2Notice("Ein Beleg mit gleichem Aussteller, Datum und Betrag ist schon vorhanden.", Ui2Tone.Warning,
+        Icons.Outlined.Info, "receipt_read_duplicate")
+    draft.bankMatch?.let { match ->
+        Ui2Card {
+            Ui2ListRow("Mit Bankbuchung verbinden", Modifier.testTag("receipt_bank_match")
+                .toggleable(draft.linkBankMatch, role = Role.Checkbox, onValueChange = { draft.linkBankMatch = it }),
+                "${match.beschreibung} · " + if (match.eindeutig) "Betrag und IBAN oder Rechnungsnummer stimmen" else "Betrag und Name stimmen",
+                Icons.Outlined.AccountBalance, Ui2Tone.Info, trailing = { Checkbox(draft.linkBankMatch, null) })
+        }
+    }
+}
+
+/** Hinweis direkt unter der Angabe; verschwindet, sobald der Nutzer sie ändert. */
+@Composable
+private fun CaptureHint(draft: ReceiptCaptureDraft, field: BelegAngabe) {
+    val text = draft.hints[field] ?: return
+    val color = Ui2Tone.Warning.colors.content
+    Row(Modifier.fillMaxWidth().testTag("receipt_hint_${field.name}"), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), color)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 
@@ -382,7 +488,7 @@ private fun CapturedFileDialog(file: SelectedFile, onClose: () -> Unit, onCroppe
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 page?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().heightIn(max = 360.dp), contentScale = ContentScale.Fit) }
-                Text(if (file.isPdf) "PDF-Dokument bereit für KI-Analyse" else "${file.bitmaps.size} Seite(n) für KI-Analyse bereit")
+                Text(if (file.isPdf) "PDF-Dokument bereit zum Lesen" else "${file.bitmaps.size} Seite(n) bereit zum Lesen")
             }
         },
         confirmButton = { TextButton(onClose) { Text("Schließen") } },
@@ -393,18 +499,18 @@ private fun CapturedFileDialog(file: SelectedFile, onClose: () -> Unit, onCroppe
 }
 
 @Composable
-private fun CaptureActions(draft: ReceiptCaptureDraft, aiLabel: String, ready: Boolean, onScan: () -> Unit, onImport: () -> Unit, onAnalyze: () -> Unit) {
+private fun CaptureActions(draft: ReceiptCaptureDraft, ready: Boolean, onScan: () -> Unit, onImport: () -> Unit, onRead: () -> Unit) {
     val hasFiles = draft.files.isNotEmpty()
     if (hasFiles) {
-        Ui2PrimaryButton("$aiLabel-Analyse starten", onAnalyze,
-            Modifier.fillMaxWidth().testTag("trigger_gemini_analysis_button"), ready && !draft.importing, Icons.Default.AutoAwesome)
+        Ui2PrimaryButton("Beleg lesen", onRead,
+            Modifier.fillMaxWidth().testTag("read_receipt_button"), ready && !draft.importing, Icons.Outlined.DocumentScanner)
         Ui2SecondaryButton("Weitere Seite scannen", onScan, Modifier.fillMaxWidth().testTag("scan_camera_button"),
             !draft.importing, Icons.Outlined.CameraAlt)
     } else Ui2PrimaryButton("Beleg scannen", onScan, Modifier.fillMaxWidth().testTag("scan_camera_button"),
         !draft.importing, Icons.Outlined.CameraAlt)
     Ui2Grid(listOf(true, false)) { import, modifier ->
         if (import) Ui2SecondaryButton("Datei importieren", onImport, modifier.testTag("scan_upload_button"), !draft.importing, Icons.Outlined.Image)
-        else Ui2SecondaryButton(if (hasFiles) "Ohne KI weiter" else "Manuell erfassen", { draft.reviewing = true },
+        else Ui2SecondaryButton(if (hasFiles) "Selbst eintragen" else "Manuell erfassen", { draft.reviewing = true },
             modifier.testTag("scan_manual_button"), !draft.importing, Icons.Outlined.Edit)
     }
     CaptureNote("Das Original bleibt erhalten. Der Beleg wird sicher in ImmoPilot gespeichert.")
@@ -419,30 +525,36 @@ private fun CaptureForm(viewModel: ReceiptViewModel, draft: ReceiptCaptureDraft,
     var itemsError by remember { mutableStateOf<String?>(null) }
 
     Ui2Section("Buchungsdaten für Beleg") {
-        CaptureField("Aussteller / Zahlungspartner", draft.vendor, "edit_aussteller") { draft.vendor = it }
-        AppDateField(value = draft.date, onValueChange = { draft.date = it; dateError = false }, isError = dateError,
+        CaptureField("Aussteller / Zahlungspartner", draft.vendor, "edit_aussteller") { draft.vendor = it; draft.checked(BelegAngabe.AUSSTELLER) }
+        CaptureHint(draft, BelegAngabe.AUSSTELLER)
+        AppDateField(value = draft.date, onValueChange = { draft.date = it; dateError = false; draft.checked(BelegAngabe.DATUM) }, isError = dateError,
             supportingText = { if (dateError) Text("Bitte ein gültiges Datum eingeben.") }, label = "Datum",
             modifier = Modifier.fillMaxWidth().testTag("edit_datum"), required = true,
             onValidityChange = { dateFields.update("editDatum", it) })
+        CaptureHint(draft, BelegAngabe.DATUM)
         CaptureField("Uhrzeit (HH:MM)", draft.time, "edit_uhrzeit") { draft.time = it }
         OutlinedTextField(
-            value = draft.amount, onValueChange = { draft.amount = it; amountError = false },
+            value = draft.amount, onValueChange = { draft.amount = it; amountError = false; draft.checked(BelegAngabe.BETRAG) },
             isError = amountError, supportingText = { if (amountError) Text("Bitte einen gültigen Betrag eingeben.") },
             label = { Text("Bruttobetrag (€)") }, modifier = Modifier.fillMaxWidth().testTag("edit_betrag"),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = Ui2.controlShape
         )
+        CaptureHint(draft, BelegAngabe.BETRAG)
         CaptureField("Beschreibung (Zweck)", draft.purpose, "edit_beschreibung") { draft.purpose = it }
     }
     Ui2Section("Kategorie und Zahlung") {
         CaptureDropdown("Hauptkategorie", draft.category, ReceiptCategories.mainCategories, "edit_hauptkategorie") {
+            draft.checked(BelegAngabe.KATEGORIE)
             draft.category = it
             draft.subcategory = ReceiptCategories.subCategoriesMap[it]?.firstOrNull().orEmpty()
             draft.account = ReceiptCategories.getSuggestedKonto(it, draft.subcategory)
         }
         CaptureDropdown("Unterkategorie", draft.subcategory, ReceiptCategories.subCategoriesMap[draft.category].orEmpty(), "edit_unterkategorie") {
+            draft.checked(BelegAngabe.KATEGORIE)
             draft.subcategory = it
             draft.account = ReceiptCategories.getSuggestedKonto(draft.category, it)
         }
+        CaptureHint(draft, BelegAngabe.KATEGORIE)
         CaptureField("DATEV Konto-Nr (Instandhaltung, Zinsen, etc.)", draft.account, "edit_konto") { draft.account = it }
         CaptureField("Mieter / Zahler (optional)", draft.tenant, "edit_receipt_mieter") { draft.tenant = it }
         OutlinedTextField(
@@ -484,7 +596,8 @@ private fun CaptureForm(viewModel: ReceiptViewModel, draft: ReceiptCaptureDraft,
             imageUrl = ReceiptOriginalChain.encodePaths(draft.files.mapNotNull { it.original?.localUri }),
             originals = draft.files.mapNotNull { it.original },
             wohneinheit = draft.unitName, mieter = draft.tenant, zahlungsart = draft.paymentMethod,
-            positionenJson = positions, propertyId = draft.propertyId, selectedUnitId = draft.unitId
+            positionenJson = positions, propertyId = draft.propertyId, selectedUnitId = draft.unitId,
+            linkBankTransactionId = draft.bankMatch?.transactionId?.takeIf { draft.linkBankMatch }
         )
     }, Modifier.fillMaxWidth().testTag("save_extracted_receipt_button"), saveEnabled, Icons.Default.Check)
     Ui2SecondaryButton("Verwerfen", onDiscard, Modifier.fillMaxWidth().testTag("scan_discard_button"))
@@ -494,15 +607,6 @@ private fun CaptureForm(viewModel: ReceiptViewModel, draft: ReceiptCaptureDraft,
 private fun CaptureField(label: String, value: String, tag: String, onChange: (String) -> Unit) =
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag), label = { Text(label) }, shape = Ui2.controlShape)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CaptureDropdown(label: String, value: String, options: List<String>, tag: String, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded, { expanded = !expanded }, Modifier.fillMaxWidth()) {
-        OutlinedTextField(value, {}, Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth().testTag(tag), readOnly = true,
-            label = { Text(label) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }, shape = Ui2.controlShape)
-        ExposedDropdownMenu(expanded, { expanded = false }) {
-            options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onSelect(option); expanded = false }) }
-        }
-    }
-}
+private fun CaptureDropdown(label: String, value: String, options: List<String>, tag: String, onSelect: (String) -> Unit) =
+    Ui2Dropdown(label, value, options, { it }, tag, Ui2MenuIcons.category, onSelect = onSelect)

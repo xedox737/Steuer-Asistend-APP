@@ -4,7 +4,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** Eine bereits geprüfte Zahlung. Kreditraten stehen getrennt von den übrigen Ausgaben. */
-data class Zahlung(val datum: LocalDate, val betrag: Double, val art: Zahlungsart, val kategorie: String)
+data class Zahlung(val datum: LocalDate, val betrag: Double, val art: Zahlungsart, val kategorie: String,
+    /** Woher die Zahlung stammt, damit eine Summe auf ihre Belege und Buchungen zurückführt. */
+    val name: String = "", val text: String = "", val propertyId: String = "", val unitId: String = "", val belegId: Int? = null, val buchungId: String? = null)
 
 enum class Zahlungsart { EINNAHME, AUSGABE, KREDITRATE }
 

@@ -163,6 +163,7 @@ private fun BankTransactionListContent(
         if (change < 0) openMenu = null
         state.selectedIds = ids
     }
+    BackHandler(enabled = openMenu != null) { openMenu = null }
     BackHandler(enabled = selecting) { select(emptySet()) }
 
     val toggleMenu = { menu: String -> openMenu = if (openMenu == menu) null else menu }
@@ -288,6 +289,10 @@ private fun BankTransactionDetailsRoute(
     viewModel: ReceiptViewModel, transaction: BankTransaction, transactions: List<BankTransaction>, accounts: List<BankAccount>,
     links: List<BankReceiptLink>, receipts: List<Receipt>, onBack: () -> Unit
 ) {
+    DisposableEffect(transaction.transactionId) {
+        viewModel.shownBankTransactionId.value = transaction.transactionId
+        onDispose { viewModel.shownBankTransactionId.value = null }
+    }
     val assignments by viewModel.bankRentAssignments.collectAsStateWithLifecycle()
     val suggestions by viewModel.bankMatchSuggestions.collectAsStateWithLifecycle()
     val rentSuggestions by viewModel.bankRentSuggestions.collectAsStateWithLifecycle()

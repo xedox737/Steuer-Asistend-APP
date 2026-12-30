@@ -144,7 +144,7 @@ internal fun BankCompactTransactionRow(
     }
 }
 
-private fun Modifier.overlapTop() = layout { measurable, constraints ->
+internal fun Modifier.overlapTop() = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints); val line = 1.dp.roundToPx()
     layout(placeable.width, placeable.height - line) { placeable.place(0, -line) }
 }

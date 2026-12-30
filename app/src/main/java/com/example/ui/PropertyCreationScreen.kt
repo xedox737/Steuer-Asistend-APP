@@ -129,16 +129,18 @@ internal fun PropertyCreationWizard(
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("property_wizard"), listState,
                 contentPadding = PaddingValues(bottom = Ui2.spacing),
                 verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-                if (!pinned) item { header() }
+                // Mit der Tastatur wird es eng und Kopf und Knöpfe rücken in die Liste. Ohne feste Schlüssel entstünde das
+                // Eingabefeld dabei neu, verlöre den Fokus und die Tastatur ginge sofort wieder zu.
+                if (!pinned) item("header") { header() }
                 val form = WizardForm(draft, errors, jumpTo, { jumpTo = null }, ::edit)
                 when (draft.schritt) {
-                    AnlegeSchritt.OBJEKT -> item { ObjectStep(form, dateFields) }
-                    AnlegeSchritt.GEBAEUDE -> item { BuildingStep(form) }
-                    AnlegeSchritt.FINANZIERUNG -> item { FinanceStep(form) }
+                    AnlegeSchritt.OBJEKT -> item("form") { ObjectStep(form, dateFields) }
+                    AnlegeSchritt.GEBAEUDE -> item("form") { BuildingStep(form) }
+                    AnlegeSchritt.FINANZIERUNG -> item("form") { FinanceStep(form) }
                     AnlegeSchritt.EINHEITEN -> unitItems(form) { errors = emptyMap(); draft = it }
-                    AnlegeSchritt.STEUERWERTE -> item { TaxStep(form) }
+                    AnlegeSchritt.STEUERWERTE -> item("form") { TaxStep(form) }
                 }
-                if (!pinned) item { buttons() }
+                if (!pinned) item("buttons") { buttons() }
             }
             if (pinned) Box(Modifier.padding(vertical = Ui2.spacing)) { buttons() }
         }
@@ -261,7 +263,7 @@ private fun FinanceStep(form: WizardForm) = Ui2Section("Finanzierung (optional)"
 private fun LazyListScope.unitItems(form: WizardForm, onUnits: (ImmobilienEntwurf) -> Unit) {
     val draft = form.draft
     val units = draft.sichtbareEinheiten
-    items(units.size) { index ->
+    items(units.size, key = { "unit-$it" }) { index ->
         val unit = units[index]
         Ui2Section("Einheit ${index + 1}") {
             form.Field(unit.name, "Name", ImmobilienFeld.einheitName(index)) { value -> mitEinheit(index) { it.copy(name = value) } }
@@ -273,7 +275,7 @@ private fun LazyListScope.unitItems(form: WizardForm, onUnits: (ImmobilienEntwur
                 Modifier.testTag("property_wizard_remove_$index")) { Text("Einheit entfernen") }
         }
     }
-    if (units.size < PropertyFormInput.MAX_CREATION_UNITS) item {
+    if (units.size < PropertyFormInput.MAX_CREATION_UNITS) item("add-unit") {
         Ui2SecondaryButton("Einheit hinzufügen", { onUnits(draft.einheitHinzufuegen()) },
             Modifier.fillMaxWidth().testTag("property_wizard_add_unit"), icon = Icons.Default.Add)
     }

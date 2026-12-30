@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -26,11 +27,11 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Gemeinsamer Kopfbereich aller Seiten nach Vorlage: Logo, Name und Untertitel ohne eigene Fläche.
- * Farben folgen dem hellen oder dunklen Design.
+ * Farben folgen dem hellen oder dunklen Design. Rechts steht der Knopf des Assistenten.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppHeader(tablet: Boolean) {
+internal fun AppHeader(tablet: Boolean, actions: @Composable RowScope.() -> Unit = {}) {
     // TopAppBar rückt den Titel selbst um 16 dp ein.
     val extraStart = if (tablet) Ui2.screenPaddingTablet - Ui2.screenPadding else 0.dp
     TopAppBar(
@@ -54,6 +55,7 @@ internal fun AppHeader(tablet: Boolean) {
                 }
             }
         },
+        actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.background

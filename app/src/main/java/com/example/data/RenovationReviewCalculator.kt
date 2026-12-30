@@ -99,12 +99,16 @@ object RenovationReviewCalculator {
             snapshot.errors + evidenceErrors + listOfNotNull(basis.acquisitionBasisError))
     }
 
-    fun periodLabel(receipt: Receipt, basis: TaxPhase1Summary): String {
+    /** null: Kaufdatum oder Belegdatum fehlt. */
+    fun inPeriod(receipt: Receipt, basis: TaxPhase1Summary): Boolean? {
         val start = date(basis.monitorStartDate)
         val end = date(basis.monitorEndDate)
         val receiptDate = date(receipt.datum)
-        return if (start == null || end == null || receiptDate == null) "Prüfzeitraum offen"
-            else if (receiptDate >= start && receiptDate <= end) "Innerhalb Prüfzeitraum" else "Außerhalb Prüfzeitraum"
+        return if (start == null || end == null || receiptDate == null) null else receiptDate in start..end
+    }
+
+    fun periodLabel(receipt: Receipt, basis: TaxPhase1Summary): String = when (inPeriod(receipt, basis)) {
+        null -> "Prüfzeitraum offen"; true -> "Innerhalb Prüfzeitraum"; false -> "Außerhalb Prüfzeitraum"
     }
 
     /** Existing receipt positions / VAT rates, with no invented 19% estimate. */

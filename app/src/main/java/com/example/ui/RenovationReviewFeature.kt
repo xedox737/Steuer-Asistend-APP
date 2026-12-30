@@ -24,32 +24,17 @@ import com.example.data.*
 import com.example.util.PdfExporter
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun <T> ReviewDropdown(label: String, value: T?, choices: List<T>, text: (T) -> String,
-    modifier: Modifier = Modifier, enabled: Boolean = true, onSelect: (T) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(value = value?.let(text).orEmpty(), onValueChange = {}, readOnly = true, enabled = enabled,
-            label = { Text(label) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier = modifier.menuAnchor().fillMaxWidth())
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            choices.forEach { choice -> DropdownMenuItem(text = { Text(text(choice)) }, onClick = { onSelect(choice); expanded = false }) }
-        }
-    }
-}
-
 /** Shared explicit ID-based context for capture and measures. No global selection mutation. */
 @Composable
 internal fun ReceiptObjectContextPicker(properties: List<PropertyMetadata>, propertyId: String,
     units: List<WohneinheitStatus>, unitId: String, onProperty: (String) -> Unit, onUnit: (String) -> Unit,
     tagPrefix: String = "capture") {
     Ui2Section("Objektzuordnung") {
-        ReviewDropdown("Immobilie", properties.firstOrNull { it.propertyId == propertyId }, properties,
-            { it.name.ifBlank { it.adresse } }, Modifier.fillMaxWidth().testTag("${tagPrefix}_property")) { onProperty(it.propertyId) }
+        Ui2Dropdown("Immobilie", properties.firstOrNull { it.propertyId == propertyId }, properties,
+            { it.name.ifBlank { it.adresse } }, "${tagPrefix}_property", Ui2MenuIcons.property) { onProperty(it.propertyId) }
         val choices = listOf("" to "Gesamtobjekt / Allgemein") + units.map { it.unitId to it.name }
-        ReviewDropdown("Einheit (optional)", choices.firstOrNull { it.first == unitId }, choices, { it.second },
-            Modifier.fillMaxWidth().testTag("${tagPrefix}_unit"), properties.any { it.propertyId == propertyId }) { onUnit(it.first) }
+        Ui2Dropdown("Einheit (optional)", choices.firstOrNull { it.first == unitId }, choices, { it.second },
+            "${tagPrefix}_unit", Ui2MenuIcons.unit, enabled = properties.any { it.propertyId == propertyId }) { onUnit(it.first) }
         if (properties.none { it.propertyId == propertyId }) Text("Bitte vor dem Speichern eine Immobilie wählen.", color = Ui2Tone.Warning.colors.content)
         if (unitId.isNotBlank() && units.none { it.unitId == unitId }) Text("Die Einheit ist nicht mehr verfügbar. Bitte erneut auswählen.", color = Ui2Tone.Warning.colors.content)
     }
@@ -254,8 +239,9 @@ private fun RenovationReceiptLine(line: RenovationReviewLine, onClick: () -> Uni
         "${line.receipt?.getEffectiveDisplayId() ?: line.relation.receiptInternalId}\n${line.periodLabel} · ${line.relation.taxStatus.label}\n${line.issue ?: if (line.included) "Netto berücksichtigt: ${NumberFormatter.format(line.netCost)}" else "Nicht in Prüfsumme"}",
         Icons.Outlined.ReceiptLong, if (line.issue != null) Ui2Tone.Warning else Ui2Tone.Info, onClick = onClick)
 
+/** Sanierungsprüfung in den Belegdetails: zugeklappt mit Prüfstatus oder offenem Hinweis, mit Trennlinie zur nächsten Zeile. */
 @Composable
-internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt) {
+internal fun RenovationReceiptSection(viewModel: ReceiptViewModel, receipt: Receipt) {
     val properties by viewModel.properties.collectAsStateWithLifecycle()
     val review by viewModel.renovationReview.collectAsStateWithLifecycle()
     val summaries by viewModel.renovationSummaries.collectAsStateWithLifecycle()
@@ -266,19 +252,26 @@ internal fun RenovationReceiptCard(viewModel: ReceiptViewModel, receipt: Receipt
     val line = summaries[receipt.propertyId]?.lines?.firstOrNull { it.relation.receiptInternalId == receipt.internalId }
     RenovationErrorDialog(viewModel)
     if (assign) RenovationAssignmentDialog(viewModel, receipt, onDismiss = { assign = false })
-    Ui2Section("Sanierungs- & 15%-Prüfung", Modifier.testTag("receipt_renovation_card")) {
+    val moved = relation != null && relation.propertyId != receipt.propertyId
+    var open by remember(receipt.id) { mutableStateOf(false) }
+    Column(Modifier.testTag("receipt_renovation_card"), Arrangement.spacedBy(Ui2.spacing)) {
+        ReceiptExpandRow("Sanierungs- & 15%-Prüfung", if (moved) "Bitte erneut zuordnen" else line?.issue ?: relation?.taxStatus?.label ?: "Nicht geprüft",
+            Icons.Outlined.Build, if (moved || line?.issue != null) Ui2Tone.Warning else Ui2Tone.Neutral, open, Modifier.testTag("receipt_renovation_toggle")) { open = !open }
+        if (open) {
         Text(line?.periodLabel ?: summaries[receipt.propertyId]?.basis?.let { RenovationReviewCalculator.periodLabel(receipt, it) } ?: "Prüfzeitraum offen")
         Text("Maßnahme: ${review.measures.firstOrNull { it.id == relation?.renovationMeasureId }?.name ?: "Keine"}")
         Text("Prüfstatus: ${relation?.taxStatus?.label ?: "Nicht geprüft"}")
         Text(if (line?.included == true) "Für 15%-Prüfung berücksichtigt: ${NumberFormatter.format(line.netCost)} netto" else "Nicht in Prüfsumme")
         summaries[receipt.propertyId]?.usagePercent?.let { Text("Objekt: ${String.format(java.util.Locale.GERMANY, "%.1f", it)} % der Grenze") }
         line?.issue?.let { Text(it, color = Ui2Tone.Warning.colors.content) }
-        if (relation != null && relation.propertyId != receipt.propertyId) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = Ui2Tone.Warning.colors.content)
+        if (moved) Text("Die Sanierungszuordnung gehört zum bisherigen Objekt. Bitte erneut zuordnen.", color = Ui2Tone.Warning.colors.content)
         if (relation?.advisorMarked == true) Text("Steuerberater-Vormerkung gespeichert", Modifier.testTag("renovation_advisor_marked"))
         Text(RenovationReviewCalculator.NO_TAX_DECISION, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { assign = true }, enabled = property != null && receipt.internalId.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("renovation_assign")) { Text("Maßnahme zuordnen") }
         TextButton(onClick = { viewModel.saveRenovationRelation((relation ?: RenovationReceiptRelation(receipt.internalId, receipt.propertyId)).copy(advisorMarked = true)) },
             enabled = property != null && receipt.internalId.isNotBlank(), modifier = Modifier.fillMaxWidth().testTag("renovation_mark_advisor")) { Text("Steuerberater vormerken") }
+        }
+        Ui2RowDivider()
     }
 }
 
@@ -296,8 +289,8 @@ private fun RenovationAssignmentDialog(viewModel: ReceiptViewModel, receipt: Rec
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Sanierungsprüfung zuordnen") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
             Text(receipt.aussteller); Text("Ein Beleg wird nur einmal berücksichtigt. Wechsel ersetzt die bisherige Zuordnung.")
-            ReviewDropdown("Maßnahme", choices.firstOrNull { it.first == measureId }, choices, { it.second }, Modifier.testTag("renovation_assignment_measure")) { measureId = it.first }
-            ReviewDropdown("Steuerlicher Prüfstatus", taxStatus, RenovationTaxStatus.entries, { it.label }, Modifier.testTag("renovation_assignment_status")) { taxStatus = it }
+            Ui2Dropdown("Maßnahme", choices.firstOrNull { it.first == measureId }, choices, { it.second }, "renovation_assignment_measure", Icons.Outlined.Build) { measureId = it.first }
+            Ui2Dropdown("Steuerlicher Prüfstatus", taxStatus, RenovationTaxStatus.entries, { it.label }, "renovation_assignment_status", Ui2MenuIcons.status) { taxStatus = it }
             OutlinedTextField(net, { net = it }, label = { Text("Bestätigter Nettobetrag € (optional)") }, supportingText = {
                 Text("Ohne Eingabe werden belastbare Positions-/MwSt.-Daten verwendet. Gutschriften zieht die App ab.") }, modifier = Modifier.fillMaxWidth().testTag("renovation_assignment_net"))
             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(advisor, { advisor = it }); Text("Steuerberater vormerken", Modifier.weight(1f)) }
@@ -329,12 +322,12 @@ private fun RenovationMeasureDialog(viewModel: ReceiptViewModel, property: Prope
             Text(property.name, fontWeight = FontWeight.Bold)
             OutlinedTextField(name, { name = it }, label = { Text("Name der Maßnahme") }, modifier = Modifier.fillMaxWidth().testTag("renovation_measure_name"))
             val choices = listOf("" to "Gesamtobjekt / Allgemein") + units.map { it.unitId to it.name }
-            ReviewDropdown("Einheit (optional)", choices.firstOrNull { it.first == unitId }, choices, { it.second }) { unitId = it.first }
+            Ui2Dropdown("Einheit (optional)", choices.firstOrNull { it.first == unitId }, choices, { it.second }, "renovation_measure_unit", Ui2MenuIcons.unit) { unitId = it.first }
             OutlinedTextField(description, { description = it }, label = { Text("Beschreibung (optional)") }, modifier = Modifier.fillMaxWidth())
             AppDateField(value = start, onValueChange = { start = it }, label = "Startdatum (optional)", testTag = "renovation_start", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("start", it) })
             AppDateField(value = end, onValueChange = { end = it }, label = "Enddatum (optional)", testTag = "renovation_end", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("end", it) })
-            ReviewDropdown("Maßnahmenstatus", status, RenovationStatus.entries, { it.label }) { status = it }
-            ReviewDropdown("Steuerlicher Prüfstatus", taxStatus, RenovationTaxStatus.entries, { it.label }) { taxStatus = it }
+            Ui2Dropdown("Maßnahmenstatus", status, RenovationStatus.entries, { it.label }, "renovation_measure_status", Icons.Outlined.Build) { status = it }
+            Ui2Dropdown("Steuerlicher Prüfstatus", taxStatus, RenovationTaxStatus.entries, { it.label }, "renovation_measure_tax", Ui2MenuIcons.status) { taxStatus = it }
             Text("Belege werden einzeln bewusst vorgemerkt. Dieser Status erteilt keine DATEV-Freigabe.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(note, { note = it }, label = { Text("Steuerberater-Notiz (optional)") }, modifier = Modifier.fillMaxWidth().testTag("renovation_measure_note"))
             error?.let { Text(it, color = Ui2Tone.Danger.colors.content) }
@@ -369,14 +362,14 @@ private fun RenovationEvidenceDialog(viewModel: ReceiptViewModel, measure: Renov
     var evidence by remember { mutableStateOf(measure.evidence) }
     var query by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Vorhandene Nachweise") }, text = {
-        Column {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("Originale bleiben in der bestehenden Dokumentenakte. Nur die Referenz wird gespeichert.")
             evidence.filter { ref -> documents.none { it.documentId == ref.documentId && it.propertyId == measure.propertyId } }.forEach { missing ->
                 TextButton(onClick = { evidence = evidence.filterNot { it.documentId == missing.documentId } }) {
                     Text("Fehlende Referenz entfernen: ${missing.role.label}")
                 }
             }
-            ReviewDropdown("Rolle für neue Auswahl", role, RenovationEvidenceRole.entries, { it.label }) { role = it }
+            Ui2Dropdown("Rolle für neue Auswahl", role, RenovationEvidenceRole.entries, { it.label }, "renovation_evidence_role", Ui2MenuIcons.document) { role = it }
             OutlinedTextField(query, { query = it }, label = { Text("Dokument suchen") }, modifier = Modifier.fillMaxWidth())
             LazyColumn(Modifier.heightIn(max = 320.dp)) {
                 items(documents.filter { it.propertyId == measure.propertyId && (query.isBlank() || it.originalFilename.contains(query, true)) }, key = { it.documentId }) { doc ->

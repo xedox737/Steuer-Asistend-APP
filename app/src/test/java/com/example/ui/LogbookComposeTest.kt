@@ -89,6 +89,19 @@ class LogbookComposeTest {
         back(); ui.onNodeWithTag("logbook_new").assertExists(); back(); assertNotEquals(AppScreen.LOGBOOK, vm.currentScreen.value)
     }
 
+    @Test fun menusOpenBelowTheirFieldAndBackClosesOnlyTheMenu() {
+        seed(); open(); click("logbook_all"); click("logbook_year"); capture("handy-fahrten-jahr")
+        assertTrue(bounds("logbook_year_choices").top >= bounds("logbook_year").bottom)
+        click("logbook_month"); ui.onNodeWithTag("logbook_year_choices").assertDoesNotExist(); ui.onNodeWithTag("logbook_month_choices").assertExists()
+        back(); ui.onNodeWithTag("logbook_month_choices").assertDoesNotExist(); ui.onNodeWithTag("logbook_search").assertExists()
+        click("logbook_year")
+        ui.onNode(hasText("${today.year - 1}") and hasAnyAncestor(hasTestTag("logbook_year_choices"))).performScrollTo().performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("logbook_year").assertTextContains("${today.year - 1}"); ui.onNodeWithTag("logbook_trip_2").assertExists(); ui.onNodeWithTag("logbook_trip_1").assertDoesNotExist()
+        back(); click("logbook_new"); ui.onNodeWithTag("logbook_property").performScrollTo().assertTextContains("Haus A"); click("logbook_property"); capture("handy-fahrt-immobilie")
+        ui.onNode(hasText("Haus A") and hasAnyAncestor(hasTestTag("logbook_property_choices"))).performClick(); ui.waitForIdle()
+        ui.onNodeWithTag("logbook_property_choices").assertDoesNotExist()
+    }
+
     @Test fun newTripKeepsItsDraftAndStoresExactlyOneTrip() {
         seed(trips = false); open("logbook_new"); click("logbook_new"); capture("handy-neue-fahrt")
         ui.onNodeWithText("Noch angeben: Zweck").assertExists(); ui.onNodeWithTag("book_trip_button_0").assertIsNotEnabled()

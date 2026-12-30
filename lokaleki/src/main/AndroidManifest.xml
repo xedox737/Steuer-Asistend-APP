@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Eigener Prozess: Reicht der Speicher nicht, endet nur die KI und nicht die App mit ungespeicherten Eingaben. -->
+        <service
+            android:name="com.example.lokaleki.Rechendienst"
+            android:exported="false"
+            android:process=":lokaleki" />
+    </application>
+</manifest>

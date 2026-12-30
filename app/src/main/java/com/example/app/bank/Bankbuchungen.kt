@@ -29,6 +29,7 @@ sealed interface BankErgebnis {
 class Bankbuchungen(database: AppDatabase, belege: Belegbestand, jetzt: () -> Instant = Instant::now) {
     private val ablage = Bankablage(database, jetzt)
     val einordnen = BuchungEinordnen(ablage)
+    val zuordnen = BuchungZuordnen(ablage)
     val pruefstandSetzen = PruefstandSetzen(ablage)
     val zurPruefungMarkieren = ZurPruefungMarkieren(ablage)
     val wiederOeffnen = BuchungWiederOeffnen(ablage)
@@ -41,6 +42,18 @@ class Bankbuchungen(database: AppDatabase, belege: Belegbestand, jetzt: () -> In
     val belegbetragAendern = BelegbetragAendern(ablage)
     val darlehenZuordnen = DarlehenZuordnen(ablage)
     val darlehenLoesen = DarlehenLoesen(ablage)
+}
+
+/** Immobilie, Einheit und Kategorie einer Buchung, die noch keinen Beleg hat. Offen bleibt sie trotzdem. */
+class BuchungZuordnen internal constructor(private val ablage: Bankablage) : Aktion<BuchungZuordnen.Eingabe, BankErgebnis> {
+    data class Eingabe(val transactionId: String, val propertyId: String, val unitId: String, val kategorie: String, val unterkategorie: String)
+
+    override val stufe = Gefahrenstufe.AENDERN
+    override suspend fun ausfuehren(eingabe: Eingabe): BankErgebnis = ablage.aendern {
+        val buchung = buchung(eingabe.transactionId) ?: return@aendern BankErgebnis.Abgelehnt(BankFehler.BUCHUNG_FEHLT)
+        bank.upsertTransaction(buchung.copy(propertyId = eingabe.propertyId, unitId = eingabe.unitId, category = eingabe.kategorie, subcategory = eingabe.unterkategorie, updatedAt = zeit()))
+        BankErgebnis.Geaendert(listOf(buchung))
+    }
 }
 
 /** Privat, Umbuchung oder normale Zahlung. */

@@ -34,6 +34,7 @@ internal val helpSections = listOf(
     )),
     HelpSection("receipts", "Belege & Dokumente", Icons.Default.ReceiptLong, Ui2Tone.Warning, listOf(
         HelpQuestion("receipts_assign", "Wie ordne ich einen Beleg einer Immobilie zu?", "Öffne den Beleg und wähle dort die passende Immobilien- bzw. Einheitenzuordnung. Änderungen solltest du anschließend speichern."),
+        HelpQuestion("receipts_einvoice", "Wie erfasse ich eine E-Rechnung?", "Tippe auf Scannen → Datei importieren und wähle das PDF (ZUGFeRD) oder die XML-Datei (XRechnung), danach auf „Beleg lesen“. Die Angaben kommen direkt aus der Datei, ohne KI. Eine XML-Datei legt ImmoPilot als lesbares PDF ab; das Original steckt unverändert als Anhang darin."),
         HelpQuestion("receipts_documents", "Wo finde ich meine Dokumente?", "Die Dokumentenakte ist unter Mehr → Verwaltung erreichbar. Objektbezogene Dokumente findest du zusätzlich im jeweiligen Immobilienbereich.")
     )),
     HelpSection("bank", "Bank & Buchungen", Icons.Default.AccountBalance, Ui2Tone.Info, listOf(
@@ -53,10 +54,12 @@ internal val helpSections = listOf(
     )),
     HelpSection("backup", "Backup & Wiederherstellung", Icons.Default.Cloud, Ui2Tone.Success, listOf(
         HelpQuestion("backup_location", "Wo finde ich die Datensicherung?", "Öffne Mehr → Daten & Sicherung."),
-        HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung.")
+        HelpQuestion("backup_local_first", "Bleiben meine lokalen Daten ohne Cloud erhalten?", "Ja. Die App ist lokal-first. Eine Cloud-Verbindung ist keine Voraussetzung für die Nutzung."),
+        HelpQuestion("app_reset", "Wie setze ich die App zurück?", "Öffne Mehr → Einstellungen → App zurücksetzen. Das löscht alle Daten der App auf diesem Gerät, auch Beispieldaten, Belegbilder und API-Schlüssel. Danach ist die App leer wie nach der Installation. Dateien im Sicherungsordner und in Google Drive bleiben erhalten. Erstelle vorher eine Vollsicherung, wenn du etwas behalten möchtest.")
     )),
     HelpSection("ai", "KI & API-Schlüssel", Icons.Default.AutoAwesome, Ui2Tone.Ai, listOf(
-        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini oder Google Routes ein?", "Öffne Mehr → Einstellungen. Unter KI & Anbieter kannst du die vorhandenen Dienste konfigurieren."),
+        HelpQuestion("ai_without", "Kann ich ImmoPilot ohne KI nutzen?", "Ja. Belege werden auf dem Gerät gelesen und über gelernte Aussteller, Objektanschriften und Bankbuchungen zugeordnet. KI läuft nur, wenn du sie antippst, und lässt sich unter Mehr → Einstellungen → KI-Einstellungen ganz ausschalten."),
+        HelpQuestion("ai_providers", "Wo richte ich OpenAI, Gemini, Claude, Grok oder Google Routes ein?", "OpenAI, Gemini, Claude und Grok: Mehr → Einstellungen → KI-Einstellungen. Google Routes für das Fahrtenbuch steht in den Einstellungen unter Allgemein."),
         HelpQuestion("ai_keys", "Werden API-Schlüssel im Backup gespeichert?", "Nein. API-Schlüssel werden lokal geschützt gespeichert und nicht in die App-Sicherung oder Exporte aufgenommen.")
     )),
     HelpSection("logbook", "Fahrtenbuch", Icons.Default.DirectionsCar, Ui2Tone.Info, listOf(

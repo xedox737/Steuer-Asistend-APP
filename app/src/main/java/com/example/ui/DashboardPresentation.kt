@@ -60,13 +60,15 @@ internal object DashboardPresentation {
             if (!refund) covered += loan.propertyId to date.year
             val amount = minOf(abs(loan.allocatedAmount), transaction.absoluteAmount - (shown[loan.transactionId] ?: 0.0))
             if (amount < .005) null
-            else Zahlung(date, if (refund) -amount else amount, Zahlungsart.KREDITRATE, "")
+            else Zahlung(date, if (refund) -amount else amount, Zahlungsart.KREDITRATE, "",
+                transaction.counterparty, transaction.purpose, loan.propertyId, buchungId = transaction.transactionId)
         }
         return rates + entries.mapNotNull { entry ->
             val date = CalendarInput.parseIsoDate(entry.date) ?: return@mapNotNull null
             if (entry.transaction == null && entry.receipt?.let(::isInterestReceipt) == true &&
                 entry.propertyId to date.year in covered) return@mapNotNull null
-            Zahlung(date, entry.amount, if (entry.income) Zahlungsart.EINNAHME else Zahlungsart.AUSGABE, entry.category)
+            Zahlung(date, entry.amount, if (entry.income) Zahlungsart.EINNAHME else Zahlungsart.AUSGABE, entry.category,
+                entry.partner, entry.description, entry.propertyId, entry.unitId, entry.receipt?.id, entry.transaction?.transactionId)
         }
     }
 

@@ -94,6 +94,32 @@ class TaxAndDatevComposeTest {
         waitFor(list); back(); waitFor("tax_overview"); back(); assertNotEquals(AppScreen.TAX_CALCULATOR, vm.currentScreen.value)
     }
 
+    @Test fun assignedBankRentCountsOnceInOverviewPreviewAndExport() {
+        seed()
+        runBlocking {
+            db.receiptDao().insertReceipt(db.receiptDao().getReceiptById(911)!!.copy(unitId = "we-1", pruefstatus = "GEPRUEFT", exportStatus = "EXPORTBEREIT"))
+            db.bankDao().upsertAccount(com.example.data.BankAccount("konto", "Testkonto"))
+            db.bankDao().insertTransactions(listOf("$year-01-15", "$year-02-02").mapIndexed { index, date -> com.example.data.BankTransaction(
+                transactionId = "t$index", accountId = "konto", bookingDate = date, amount = 500.0, counterparty = "Mieter Test", purpose = "Miete",
+                reconciliationStatus = com.example.data.BankReconciliationStatus.MATCHED) })
+            db.bankDao().upsertLink(com.example.data.BankReceiptLink(linkId = "l", transactionId = "t0", receiptId = 911, receiptInternalId = "beleg-911", allocatedAmount = 500.0))
+            listOf("01", "02").forEachIndexed { index, month -> db.bankRentAssignmentDao().upsert(com.example.data.BankRentAssignment(assignmentId = "a$index",
+                transactionId = "t$index", propertyId = "haus-a", unitId = "we-1", rentMonth = "$year-$month", tenantReference = "m", allocatedAmount = 500.0,
+                paymentType = com.example.data.BankSplitPaymentType.RENT, createdAt = "", updatedAt = "")) }
+        }
+        ui.waitUntilAndroidState(15_000) { vm.bankRentAssignments.value.size == 2 && vm.bankTransactions.value.size == 2 && vm.bankReceiptLinks.value.size == 1 }
+        open(AppScreen.TAX_CALCULATOR, "tax_overview"); click("tax_work"); val list = "anlage_v_annual_assistant"; waitFor(list)
+        ui.onNodeWithTag("annual_result").assert(hasAnyDescendant(hasText("Einnahmen ${unitMoney(1000.0)}", substring = true)))
+        ui.onNodeWithTag(list).performScrollToNode(hasText("Mieten & umlagefähige Nebenkosten"))
+        ui.onNodeWithText("Mieten & umlagefähige Nebenkosten").performClick(); waitFor("tax_payment_a1"); capture("handy-bankmieten")
+        ui.onNodeWithTag("tax_payment_a0").assertExists(); ui.onNodeWithText("Schließen").performClick()
+        scrollList(list, "annual_manual_approval"); ui.onNodeWithTag("annual_approve").performScrollTo().performClick(); ui.waitForIdle()
+        val export = vm.buildAdvisorAnnualSummaryForExport(ui.activity, year)
+        assertEquals(1000.0, export.totalIncome, 0.001); assertTrue("Freigabe gilt auch für das Steuerberaterpaket", export.manualApprovalCurrent)
+        back(); click("tax_preview"); waitFor("anlage_v_preview")
+        ui.onNodeWithText("2 zugeordnete Bankzahlung(en)", substring = true).assertExists(); capture("handy-vorschau-bank")
+    }
+
     @Test fun approvalIsStoredPerPropertyAndExpiresWithChangedData() {
         seed(); open(AppScreen.TAX_CALCULATOR, "tax_overview"); click("tax_work"); waitFor("anlage_v_annual_assistant")
         val list = "anlage_v_annual_assistant"
@@ -103,7 +129,7 @@ class TaxAndDatevComposeTest {
         ui.onNodeWithText("Manuell geprüft: Freigabe aktuell").assertExists(); ui.onNodeWithTag("annual_revoke").assertExists(); capture("handy-freigabe")
         runBlocking { db.receiptDao().insertReceipt(receipt(914, "Versicherung", 90.0, "Finanzierung, Kredite & Versicherungen", "Gebäudeversicherung", "WE01")) }
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Freigabe veraltet: Jahresdaten wurden geändert").fetchSemanticsNodes().isNotEmpty() }
-        back(); click("tax_property"); ui.onNode(hasText("Haus B") and hasAnyAncestor(isPopup())).performClick()
+        back(); click("tax_property"); ui.onNode(hasText("Haus B") and hasAnyAncestor(hasTestTag("tax_property_choices"))).performClick()
         ui.waitUntilAndroidState(15_000) { vm.propertyMetadata.value?.propertyId == "haus-b" }
         ui.onNodeWithText("Freigabe veraltet: Jahresdaten wurden geändert").assertDoesNotExist()
         assertTrue(prefs.getString("fingerprint_haus-a_$year", "").orEmpty().isNotBlank())

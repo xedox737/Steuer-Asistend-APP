@@ -3,11 +3,7 @@ package com.example.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.example.api.AiProviderSettings
-import com.example.api.GeminiClient
 import com.example.api.ManagedDocumentAiResult
-import com.example.api.OpenAiClient
-import com.example.api.ReceiptAnalysisProvider
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -112,23 +108,12 @@ class ManagedDocumentService(
             if (property.propertyId != document.propertyId) return null
             val withText = if (document.ocrStatus != DocumentProcessingStatus.ERFOLGREICH.name) runOcr(documentId) ?: return null else document
             repository.updateManagedDocumentProcessing(withText, aiStatus = DocumentProcessingStatus.LAEUFT.name) ?: return null
-            val state = AiProviderSettings.loadState(context)
             val contextText = buildString {
                 append("Property ${property.propertyId}: ${property.name}, ${property.adresse}\n")
                 units.forEach { append("Unit ${it.unitId}: ${it.name}, ${it.label}\n") }
             }
             return try {
-                val result = when (state.provider) {
-                    ReceiptAnalysisProvider.GEMINI -> {
-                        val key = AiProviderSettings.getGeminiKey(context)
-                        GeminiClient.analyzeManagedDocument(withText.ocrText, propertyContext = contextText, apiKeyOverride = key)
-                    }
-                    ReceiptAnalysisProvider.OPENAI -> {
-                        val key = AiProviderSettings.getOpenAiKey(context) ?: throw IllegalStateException("KI-Schlüssel fehlt.")
-                        try { OpenAiClient.analyzeManagedDocument(key, state.openAiModel, withText.ocrText, propertyContext = contextText) }
-                        finally { key.fill('\u0000') }
-                    }
-                }
+                val result = com.example.ui.KiAnschluss.lesen(context).readDocument(withText.ocrText, contextText)
                 val updated = repository.updateManagedDocumentProcessing(
                     withText,
                     aiStatus = if (result == null) DocumentProcessingStatus.FEHLGESCHLAGEN.name else DocumentProcessingStatus.ERFOLGREICH.name,

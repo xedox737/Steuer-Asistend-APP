@@ -44,7 +44,7 @@ class ConfirmedAuditRegressionTest {
     }
 
     @Test fun receiptAiUsesNoHardcodedPropertyOrCalendarFacts() {
-        val gemini = source("src/main/java/com/example/api/GeminiClient.kt")
+        val gemini = source("src/main/java/com/example/ki/GeminiClient.kt")
         assertFalse(gemini.contains("7-Familienhauses"))
         assertFalse(gemini.contains("Notarieller Kaufvertrag: 01.10.2025"))
         assertFalse(gemini.contains("Übergang von Nutzen und Lasten: 01.01.2026"))
@@ -90,7 +90,7 @@ class ConfirmedAuditRegressionTest {
     }
 
     @Test fun geminiSecretsCannotEnterBuildConfig() {
-        val gemini = source("src/main/java/com/example/api/GeminiClient.kt")
+        val gemini = source("src/main/java/com/example/ki/GeminiClient.kt")
         val settings = source("src/main/java/com/example/api/AiProviderSettings.kt")
         val build = source("build.gradle.kts")
         assertFalse(gemini.contains("BuildConfig.GEMINI_API_KEY"))

@@ -46,7 +46,9 @@ class ReceiptOverviewAssignmentEmulatorTest : EmulatorTestSupport() {
         }
     }
 
-    private fun assignedBadge() = ui.onNodeWithText("Zugeordnet", useUnmergedTree = true)
+    // Die Liste nennt die Bankbuchung, Raster und Tabelle zeigen die Marke.
+    private val assigned = hasText("Bankbuchung") or hasText("Zugeordnet")
+    private fun assignedBadge() = ui.onNode(assigned, useUnmergedTree = true)
 
     private fun overview() = ui.onNode(hasTestTag("receipts_list") or hasTestTag("receipts_grid") or hasTestTag("receipts_table"))
 
@@ -57,7 +59,7 @@ class ReceiptOverviewAssignmentEmulatorTest : EmulatorTestSupport() {
     }
 
     private fun showAssignment() {
-        overview().performScrollToNode(hasText("Zugeordnet"))
+        overview().performScrollToNode(assigned)
         assignedBadge().assertIsDisplayed()
     }
 }

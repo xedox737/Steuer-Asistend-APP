@@ -107,7 +107,7 @@ class Phase10AIdentityTest {
         app.getSharedPreferences("rent_plan_prefs", 0).edit().putFloat("v2_${propertyId}_${id}_nk", 123.25f).commit()
         app.getSharedPreferences("unit_rental_detail_prefs", 0).edit().putString("${propertyId}_${id}_deposit", "1200 €").commit()
         app.getSharedPreferences("unit_status_meta_prefs", 0).edit().putString("${propertyId}_${id}_effectiveDate", "2020-01-01").commit()
-        val rule = LearnedVendorRule("Token GmbH", "Werbungskosten", "Material", "4801", name)
+        val rule = LearnedVendorRule("Token GmbH", "Werbungskosten", "Material", "4801", name, eigene = true, zuletzt = "2026-12-29", propertyId = propertyId)
         app.getSharedPreferences("ki_learned_rules_prefs", 0).edit().putString("rule_token_gmbh", LearnedVendorRuleCodec.encode(rule)).commit()
         val period = TenantPeriod(101, name, "Martin Weber", "2020-01-01", "", 600.0, 123.25, 0.0)
         assertTrue(TenantHistoryStore.save(app, propertyId, id, name, listOf(period)))
@@ -320,6 +320,9 @@ class Phase10AIdentityTest {
     @Test fun learnedRuleLabelsRoundTripWithoutDelimiterFieldsOrCountShift() {
         val rule = LearnedVendorRule("Handel|||Nord", "Werbungskosten", "Reparatur", "4801", "WE|||01, EG", 4)
         assertEquals(rule, LearnedVendorRuleCodec.decode(LearnedVendorRuleCodec.encode(rule)))
+        assertFalse(LearnedVendorRuleCodec.encode(rule).contains("eigene"))
+        val own = rule.copy(eigene = true, abgelehnt = true, zuletzt = "2026-12-29", propertyId = "haus-a")
+        assertEquals(own, LearnedVendorRuleCodec.decode(LearnedVendorRuleCodec.encode(own)))
         assertTrue(runCatching { LearnedVendorRuleCodec.decode("A|||B|||C|||D|||WE|||01|||4") }.isFailure)
         assertEquals(LearnedVendorRule("A", "B", "C", "D", "WE", 4), LearnedVendorRuleCodec.decode("A|||B|||C|||D|||WE|||4"))
     }

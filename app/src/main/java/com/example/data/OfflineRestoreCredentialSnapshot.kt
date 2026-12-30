@@ -27,6 +27,7 @@ internal object OfflineRestoreCredentialSnapshot {
         val providers: Set<OfflineBackupCredentialSection.Provider>)
     data class Checked(val id: String, val state: Map<OfflineBackupCredentialSection.Provider, AiProviderSettings.RollbackCiphertext?>)
     private const val MAX_BYTES = 128 * 1024
+    private val alwaysPresent = OfflineBackupCredentialSection.Provider.entries.filter { it.id <= 3 }
     private val hashPattern = Regex("[0-9a-f]{64}")
 
     suspend fun capture(context: Context, token: OfflineBackupCoordinator.Maintenance, id: String): Snapshot {
@@ -140,8 +141,9 @@ internal object OfflineRestoreCredentialSnapshot {
             }
             reader.endObject()
             require(reader.peek() == JsonToken.END_DOCUMENT && seen == setOf("version", "owner", "id", "providers"))
-            require(version == "1" && owner == "local-credential-rollback" && foundId == id && state.keys == OfflineBackupCredentialSection.Provider.entries.toSet())
-            state.toMap()
+            require(version == "1" && owner == "local-credential-rollback" && foundId == id && state.keys.containsAll(alwaysPresent))
+            // Ein Rückfallstand von vor Claude und Grok kennt sie nicht: Damals gab es dafür keinen Schlüssel.
+            OfflineBackupCredentialSection.Provider.entries.associateWith { state[it] }
         }
     }
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }

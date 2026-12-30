@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 fun MoreScreen(viewModel: ReceiptViewModel) {
     // Geöffnete Unterseiten in Reihenfolge; Zurück führt zur vorherigen, zuletzt ins Menü.
     var trail by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val requested by viewModel.settingsPageRequested.collectAsStateWithLifecycle()
+    // Welche Seite gemeint ist, liest die Einstellungsseite selbst und hakt den Wunsch dann ab.
+    LaunchedEffect(requested) { if (requested != null) trail = listOf("settings") }
     val pageStates = rememberSaveableStateHolder()
     // Bleibt auch hinter einer Unterseite bestehen, damit das Menü an derselben Stelle wieder aufgeht.
     val menuListState = rememberLazyListState()
@@ -45,20 +48,17 @@ fun MoreScreen(viewModel: ReceiptViewModel) {
         "about" -> pageStates.SaveableStateProvider(page) {
             AboutImmoPilotScreen(back, onOpenSettings = { open("settings") }, onOpenBackup = { open("backup") })
         }
-        "settings" -> AppSettingsScreen(viewModel, back)
+        // Behält die geöffnete Einstellungsseite, während die Sicherung davor liegt.
+        "settings" -> pageStates.SaveableStateProvider(page) {
+            AppSettingsScreen(viewModel, back, onOpenBackup = { open("backup") })
+        }
         "afa" -> AfaPortfolioScreen(viewModel, onBack = back)
         "monitor" -> RenovationPortfolioScreen(viewModel, back)
-        "rules" -> {
-            val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
-            val accounts by viewModel.bankAccounts.collectAsStateWithLifecycle()
-            val properties by viewModel.properties.collectAsStateWithLifecycle()
-            var learned by rememberSaveable { mutableStateOf(false) }
-            if (learned) LearnedKnowledgePage(viewModel) { learned = false }
-            else BankRulesPage(viewModel, rules, accounts, properties, onLearnedKnowledge = { learned = true }, onBack = back)
-        }
+        "improvements" -> pageStates.SaveableStateProvider(page) { VerbesserungenAnschluss.modul?.Seite(viewModel, back) }
         "backup" -> BackupPage(viewModel, when (trail.getOrNull(trail.size - 2)) {
             "help" -> "Zurück zur Hilfe"
             "about" -> "Zurück zu Über ImmoPilot"
+            "settings" -> "Zurück zu den Einstellungen"
             else -> "Zurück zu Mehr"
         }, back)
     }
@@ -117,15 +117,17 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
     }
     val app = @Composable {
         Ui2Card(Modifier.testTag("more_group_App")) {
-            MoreRow("KI & Regeln", "Gelernte Regeln und Vorschläge", Icons.Outlined.AutoAwesome, Ui2Tone.Ai, "Gelernte Regeln") { open("rules") }
-            Ui2RowDivider()
             MoreRow("Daten & Sicherung", "Sicherung, Wiederherstellung, Zeitplan", Icons.Outlined.Shield, Ui2Tone.Warning, "Backup & Cloud") { open("backup") }
             Ui2RowDivider()
             MoreRow("Hilfe", "Anleitungen und häufige Fragen", Icons.Outlined.HelpOutline, Ui2Tone.Info, "Hilfe & FAQ") { open("help") }
             Ui2RowDivider()
             MoreRow("Über ImmoPilot", "Version und wichtige Hinweise", Icons.Outlined.Info, Ui2Tone.Neutral) { open("about") }
             Ui2RowDivider()
-            MoreRow("Einstellungen", "KI-Anbieter, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
+            MoreRow("Einstellungen", "Gedächtnis, KI, Anzeige, Datenpflege", Icons.Outlined.Settings, Ui2Tone.Neutral, "App-Einstellungen") { open("settings") }
+            VerbesserungenAnschluss.modul?.menue?.run {
+                Ui2RowDivider()
+                MoreRow(titel, untertitel, icon, tone) { open("improvements") }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

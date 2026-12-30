@@ -64,6 +64,7 @@ abstract class Phase6BFontScaleMatrix : EmulatorTestSupport() {
         completeText("Handwerkerrechnung", scroll = true)
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("receipt_renovation_card").fetchSemanticsNodes().isNotEmpty() }
         completeText("Sanierungs- & 15%-Prüfung", scroll = true)
+        ui.onNodeWithTag("receipt_renovation_toggle").performScrollTo().performClick()
         ui.onNodeWithTag("renovation_assign").performScrollTo().assertIsDisplayed().assertIsEnabled()
         capture("phase6b-receipt-font-$fontScale")
         systemBack()
