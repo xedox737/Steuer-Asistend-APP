@@ -1,4 +1,4 @@
-package com.example.ui
+package com.example.assistent
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -24,18 +24,19 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.app.assistent.Aenderung
-import com.example.app.assistent.Antwort
-import com.example.app.assistent.Belegvorschlag
-import com.example.app.assistent.Buchungsart
-import com.example.app.assistent.Aufgabeneingriff
-import com.example.app.assistent.Buchungseingriff
-import com.example.app.assistent.Buchungsvorschlag
-import com.example.app.assistent.Buchungsziel
-import com.example.app.assistent.Belegeingriff
-import com.example.app.assistent.Fristvorschlag
-import com.example.app.assistent.Protokolleintrag
-import com.example.app.assistent.Ziel
+import com.example.ui.*
+import com.example.assistent.regeln.Aenderung
+import com.example.assistent.regeln.Antwort
+import com.example.assistent.regeln.Belegvorschlag
+import com.example.assistent.regeln.Buchungsart
+import com.example.assistent.regeln.Aufgabeneingriff
+import com.example.assistent.regeln.Buchungseingriff
+import com.example.assistent.regeln.Buchungsvorschlag
+import com.example.assistent.regeln.Buchungsziel
+import com.example.assistent.regeln.Belegeingriff
+import com.example.assistent.regeln.Fristvorschlag
+import com.example.assistent.regeln.Protokolleintrag
+import com.example.assistent.regeln.Ziel
 import com.example.app.immobilien.IMMOBILIE_ARCHIVIERT
 import java.time.LocalDate
 import java.time.LocalDateTime

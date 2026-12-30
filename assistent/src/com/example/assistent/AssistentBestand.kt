@@ -1,9 +1,10 @@
-package com.example.ui
+package com.example.assistent
 
 import android.content.Context
+import com.example.ui.*
 import com.example.api.AiAnalysisException
 import com.example.api.ReceiptAnalysisProvider
-import com.example.app.assistent.*
+import com.example.assistent.regeln.*
 import com.example.app.belege.BelegEinheit
 import com.example.app.belege.BelegErkennen
 import com.example.app.belege.BelegObjekt
@@ -135,13 +136,6 @@ internal class AssistentAenderungen(private val scope: CoroutineScope, private v
             }
         } catch (e: OfflineBackupValidationException) { fertig(Aenderungsergebnis(fehler = e.message.orEmpty())) }
     }
-}
-
-/** Verbindung zur KI. Ohne eine bleibt es bei den festen Regeln. */
-internal interface AssistentKi {
-    /** Die KI, die bei Fragen helfen darf: die lokale sofort, eine Cloud-KI erst nach der Vorschau. */
-    fun helfer(): ReceiptAnalysisProvider?
-    suspend fun fragen(anbieter: ReceiptAnalysisProvider, auftrag: String): String?
 }
 
 /** Das laufende Gespräch. Es übersteht Drehen und Seitenwechsel, aber nicht das Beenden der App. */

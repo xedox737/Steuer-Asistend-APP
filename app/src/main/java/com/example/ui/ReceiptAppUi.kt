@@ -245,7 +245,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
         modifier = Modifier.weight(1f)
             .then(if (useRail) Modifier.consumeWindowInsets(navigationRailConsumedInsets) else Modifier),
         topBar = {
-            AppHeader(tablet = useRail) { AssistentModul.Knopf(viewModel, tablet = useRail) }
+            AppHeader(tablet = useRail) { AssistentAnschluss.modul?.Knopf(viewModel, tablet = useRail) }
         },
         bottomBar = {
             if (!useRail) PrimaryBottomBar(selectedDestination, viewModel::navigateToPrimaryDestination)
@@ -300,7 +300,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
             }
         }
     }
-    AssistentModul.Bereich(viewModel, configuration.screenWidthDp, useRail)
+    AssistentAnschluss.modul?.Bereich(viewModel, configuration.screenWidthDp, useRail)
     }
 }
 

@@ -103,7 +103,7 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             "key" -> ProviderKeyEditor(viewModel, state, provider, back)
             "model" -> OpenAiModelEditor(viewModel, state, back)
             "selection" -> AnalysisProviderSelection(viewModel, state, adding, { adding = !adding }, { openProvider(it, "selection") }, { localReturn = "selection"; page = "local" }, back)
-            "protocol" -> SettingsPage("Protokoll", "Was du vom Assistenten übernommen hast", back, "protocol", left = { AssistentModul.Protokoll(viewModel) })
+            "protocol" -> SettingsPage("Protokoll", "Was du vom Assistenten übernommen hast", back, "protocol", left = { AssistentAnschluss.modul?.Protokoll(viewModel) })
             "local" -> LokaleKiSeite(viewModel, state, back)
         }
     }
@@ -127,11 +127,12 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
                 SettingsRow("Lokale KI", "Modell geladen · arbeitet ohne Internet", Icons.Outlined.PhoneAndroid, Ui2Tone.Success, "local") { onPage("local") }
             }
         }
-        Ui2Section("Kontrolle") {
+        if (AssistentAnschluss.vorhanden) Ui2Section("Kontrolle") {
             SettingsRow("Protokoll", "Übernommene Vorschläge ansehen und zurücknehmen", Icons.Outlined.History, Ui2Tone.Info, "protocol") { onPage("protocol") }
         }
     }, right = {
-        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet. Fragen aus dem Assistenten siehst du vorher genau so, wie sie gesendet werden; bekannte Namen, Adressen und Kontonummern sind durch Platzhalter ersetzt." +
+        SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet." +
+            (if (AssistentAnschluss.vorhanden) " Fragen aus dem Assistenten siehst du vorher genau so, wie sie gesendet werden; bekannte Namen, Adressen und Kontonummern sind durch Platzhalter ersetzt." else "") +
             if (state.localReady) " Die lokale KI sendet nichts, sie rechnet nur auf diesem Gerät." else "")
     })
 
@@ -280,7 +281,8 @@ private fun LokaleKiSeite(viewModel: ReceiptViewModel, state: AiProviderState, o
             Ui2SecondaryButton("Lokale KI verwenden", { error = viewModel.saveAiProviderSettings(ReceiptAnalysisProvider.LOKAL, state.openAiModel, "", "") },
                 Modifier.fillMaxWidth().testTag("local_use"))
     }, right = {
-        SettingsInfo("Was sie kann", "Sie liest den erkannten Text von Belegen und Dokumenten und schlägt Aussteller, Betrag, Kategorie und Positionen vor. Du prüfst jeden Vorschlag vor dem Speichern. Im Assistenten hilft sie, frei formulierte Fragen zu verstehen; gesucht und gerechnet wird in der App.")
+        SettingsInfo("Was sie kann", "Sie liest den erkannten Text von Belegen und Dokumenten und schlägt Aussteller, Betrag, Kategorie und Positionen vor. Du prüfst jeden Vorschlag vor dem Speichern." +
+            if (AssistentAnschluss.vorhanden) " Im Assistenten hilft sie, frei formulierte Fragen zu verstehen; gesucht und gerechnet wird in der App." else "")
         SettingsInfo("Gut zu wissen", "Der Download läuft nur über WLAN. Beim ersten Start braucht sie etwa 1 GB zusätzlichen Speicher. Ein Beleg kann bis zu einer Minute dauern. Bei langen Verträgen und undeutlichen Fotos sind Cloud-KIs genauer.")
         SettingsInfo("Datenschutz", "Belege und Dokumente bleiben auf dem Gerät. Nur für den Download wird eine Verbindung zu Hugging Face aufgebaut, dabei werden keine Daten aus der App gesendet.")
     })

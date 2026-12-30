@@ -1,5 +1,6 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
+import com.example.app.belege.Belegzuordnung
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe
 import com.example.app.belege.BelegOffen

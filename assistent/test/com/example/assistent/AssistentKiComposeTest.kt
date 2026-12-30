@@ -1,10 +1,11 @@
-package com.example.ui
+package com.example.assistent
 
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import com.example.ui.*
 import com.example.MainActivity
 import com.example.api.*
 import com.example.data.*

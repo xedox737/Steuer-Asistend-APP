@@ -1,4 +1,4 @@
-package com.example.ui
+package com.example.assistent
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -31,19 +31,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.*
 import com.example.api.ReceiptAnalysisProvider
-import com.example.app.assistent.Antwort
-import com.example.app.assistent.Bereich
-import com.example.app.assistent.Vorschau
-import com.example.app.assistent.Zeile
-import com.example.app.assistent.Zeilenart
-import com.example.app.assistent.Ziel
+import com.example.assistent.regeln.Antwort
+import com.example.assistent.regeln.Bereich
+import com.example.assistent.regeln.Vorschau
+import com.example.assistent.regeln.Zeile
+import com.example.assistent.regeln.Zeilenart
+import com.example.assistent.regeln.Ziel
 
 /** Alles, was die App vom Assistenten zeigt. Er antwortet ohne KI und ändert nur, was der Nutzer als Vorschlag bestätigt. */
-internal object AssistentModul {
+internal object AssistentModul : AssistentVertrag {
+    override fun starten(zugang: AssistentZugang): AssistentSitzung = Sitzung(zugang)
+
     /** Violetter Knopf im Kopfbereich jeder Seite. */
     @Composable
-    fun Knopf(viewModel: ReceiptViewModel, tablet: Boolean) {
+    override fun Knopf(viewModel: ReceiptViewModel, tablet: Boolean) {
         if (!LocalDarstellung.current.assistent) return
         val open = viewModel.assistent.stand.collectAsStateWithLifecycle().value.offen
         val colors = Ui2Tone.Ai.colors
@@ -55,7 +58,7 @@ internal object AssistentModul {
 
     /** Dieselbe Liste wie im Assistenten, für die KI-Einstellungen. */
     @Composable
-    fun Protokoll(viewModel: ReceiptViewModel) {
+    override fun Protokoll(viewModel: ReceiptViewModel) {
         val talk = viewModel.assistent
         ChangeLog(talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty(), talk.stand.collectAsStateWithLifecycle().value, talk) { openTarget(viewModel, it) }
     }
@@ -63,7 +66,7 @@ internal object AssistentModul {
     /** Auf breiten Fenstern eine Leiste neben der Seite, sonst ein Blatt darüber. Die Seite dahinter bleibt, wie sie ist. */
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun Bereich(viewModel: ReceiptViewModel, screenWidthDp: Int, rail: Boolean) {
+    override fun Bereich(viewModel: ReceiptViewModel, screenWidthDp: Int, rail: Boolean) {
         val state by viewModel.assistent.stand.collectAsStateWithLifecycle()
         if (!state.offen || !LocalDarstellung.current.assistent) return
         val close = { viewModel.assistent.oeffnen(false) }
@@ -136,7 +139,7 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
-                Suggestion(Icons.Outlined.Psychology, "Im Gedächtnis nachsehen") { open(Ziel.Seite(com.example.app.assistent.Bereich.GEDAECHTNIS)) }
+                Suggestion(Icons.Outlined.Psychology, "Im Gedächtnis nachsehen") { open(Ziel.Seite(com.example.assistent.regeln.Bereich.GEDAECHTNIS)) }
                 if (history.isNotEmpty()) Suggestion(Icons.Outlined.History, "Was du übernommen hast", "assistant_history") { talk.protokoll(true) }
                 if (state.zuletzt.isNotEmpty()) {
                     Text("Zuletzt gefragt", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

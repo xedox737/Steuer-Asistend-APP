@@ -678,11 +678,32 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             immobilien.filter { it.status == com.example.app.immobilien.IMMOBILIE_ARCHIVIERT }.map { it.propertyId }.toSet(), ruhend, java.time.LocalDate.now()))
     }
 
-    internal val assistentAenderungen by lazy {
-        AssistentAenderungen(viewModelScope, object : com.example.app.assistent.Belegablage {
+    /** `null`, wenn die App ohne den Assistenten gebaut ist. */
+    internal val assistentSitzung: AssistentSitzung? by lazy {
+        AssistentAnschluss.modul?.starten(object : AssistentZugang {
+            override val scope = viewModelScope
+            override val context: android.content.Context = getApplication()
+            override val database = this@ReceiptViewModel.database
+            override val immobilien get() = properties.value
+            override fun einheiten(immobilie: PropertyMetadata) = getWohneinheitenForProperty(immobilie)
+            override val notizen get() = this@ReceiptViewModel.notizen.value
+            override val gelerntes get() = learnedRules.value
+            override suspend fun wiederkehrendes(belege: List<Receipt>, buchungen: List<com.example.data.BankTransaction>, links: List<com.example.data.BankReceiptLink>,
+                mieten: List<com.example.data.BankRentAssignment>, raten: List<com.example.data.BankLoanAssignment>) =
+                wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
+
+            override val offenerBeleg get() = selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }
+            override val offeneBuchung get() = shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }
+            override val offenesDokument get() = shownDocumentId.value
+
+            override val ki = KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value }
+            override val gehirn = this@ReceiptViewModel.gehirn
+            override val lernspeicher = learnedRulesPrefs
+            override val bankbuchungen get() = this@ReceiptViewModel.bankbuchungen
+            override val bankbelege = this@ReceiptViewModel.bankbelege
             override suspend fun beleg(id: Int, internalId: String) =
                 (if (internalId.isBlank()) repository.getReceiptById(id) else repository.getReceiptByInternalId(internalId))?.takeIf { it.deletionStatus != "DELETED" && it.deletionStatus != "DELETE_PENDING" }
-            override suspend fun speichern(beleg: Receipt) {
+            override suspend fun belegSpeichern(beleg: Receipt) {
                 repository.insert(beleg)
                 // Die Änderung gilt, auch wenn das Hochladen scheitert.
                 com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope) {
@@ -690,19 +711,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     if (_isDriveConnected.value && _autoDriveBackup.value && !beleg.isArchivedToDrive) uploadReceiptToDriveInternal(beleg)
                 }
             }
-        }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn, BankVorschlagsablage(database, bankbuchungen, bankbelege) {
             // „Rückgängig“ auf der Bankseite würde sonst diese Änderung mit überschreiben.
-            _bankUndoNotice.value = BankUndoNotice(); bankUndoSnapshot = emptyList()
-        }, PropertyTaskAblage(getApplication())) { _learnedRules.value = gehirn.alle() }
-    }
-
-    internal val assistent by lazy {
-        AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value },
-            { Offenes(selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }, shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }, shownDocumentId.value) }, assistentAenderungen) {
-            assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
-                wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
-            }
-        }
+            override fun bankGeaendert() { _bankUndoNotice.value = BankUndoNotice(); bankUndoSnapshot = emptyList() }
+            override fun gelerntesNeuLaden() { _learnedRules.value = gehirn.alle() }
+        })
     }
 
     fun wiederkehrendErinnern(schluessel: String, erinnern: Boolean) = gehirnAendern {
@@ -5226,11 +5238,11 @@ data class AiSearchUiState(
 
             val editor = learnedRulesPrefs.edit()
             learnedRulesPrefs.all.keys
-                .filter { it.startsWith("rule_") || it.startsWith(com.example.data.ProtokollPrefsSpeicher.PREFIX) }
+                .filter { it.startsWith("rule_") || it.startsWith(AssistentAnschluss.PROTOKOLL) }
                 .forEach(editor::remove)
             editor.apply()
             _learnedRules.value = emptyList()
-            assistentAenderungen.neuLaden()
+            assistentSitzung?.neuLaden()
             _bankStatementResult.value = null
             _isMatchingBankStatement.value = false
             _bankStatementResetVersion.value += 1

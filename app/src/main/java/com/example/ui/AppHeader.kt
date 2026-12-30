@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Gemeinsamer Kopfbereich aller Seiten nach Vorlage: Logo, Name und Untertitel ohne eigene Fläche.
- * Farben folgen dem hellen oder dunklen Design. Rechts steht der Knopf des Assistenten.
+ * Farben folgen dem hellen oder dunklen Design. Rechts steht der Knopf des Assistenten, wenn er eingebaut ist.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

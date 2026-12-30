@@ -1,9 +1,10 @@
-package com.example.ui
+package com.example.assistent
 
 import android.app.Application
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import com.example.ui.*
 import com.example.MainActivity
 import com.example.data.*
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -128,7 +129,7 @@ class AssistentVorschlagComposeTest {
     @Test fun openBookingCanBeChangedBeforeAccepting() {
         openWithBooking("t-bad"); capture("buchung-start"); tap("assistant_suggestion_bank"); waitFor("assistant_proposal_t-bad"); capture("buchung-karte"); tap("assistant_change_t-bad")
         choose("assistant_edit_property_t-bad", "Haus B"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.buchungsvorschlaege.single().propertyId == "haus-b" }; ui.waitForIdle(); capture("buchung-aendern")
-        choose("assistant_edit_kind_t-bad", "Privat, nicht auswerten"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.buchungsvorschlaege.single().art == com.example.app.assistent.Buchungsart.PRIVAT }; ui.waitForIdle()
+        choose("assistant_edit_kind_t-bad", "Privat, nicht auswerten"); ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort!!.buchungsvorschlaege.single().art == com.example.assistent.regeln.Buchungsart.PRIVAT }; ui.waitForIdle()
         assertFalse("Privates braucht keine Immobilie", shown("assistant_edit_property_t-bad")); assertEquals(BankTransactionClassification.NORMAL, booking("t-bad").classification)
         tap("assistant_accept_t-bad"); waitFor("assistant_undo_t-bad"); ui.waitUntilAndroidState(15_000) { booking("t-bad").classification == BankTransactionClassification.PRIVATE_IGNORED }; assertEquals("", booking("t-bad").propertyId)
         tap("assistant_undo_t-bad"); ui.waitUntilAndroidState(15_000) { booking("t-bad").classification == BankTransactionClassification.NORMAL }

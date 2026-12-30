@@ -1,4 +1,4 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe

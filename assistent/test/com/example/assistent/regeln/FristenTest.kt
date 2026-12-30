@@ -1,5 +1,6 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
+import com.example.app.belege.Belegzuordnung
 import com.example.app.gehirn.GehirnEintrag
 import com.example.app.gehirn.GehirnSpeicher
 import com.example.app.gehirn.Notiz

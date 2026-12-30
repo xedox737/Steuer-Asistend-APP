@@ -1,9 +1,10 @@
-package com.example.ui
+package com.example.assistent
 
 import android.app.Application
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import com.example.ui.*
 import com.example.MainActivity
 import com.example.app.gehirn.Notiz
 import com.example.data.*

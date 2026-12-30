@@ -279,7 +279,8 @@ class AppSettingsComposeTest {
         configured(); open(); row("ki"); row("selection", "ki")
         ui.onNodeWithTag("select_CLAUDE").performScrollTo().performClick(); ui.onNodeWithTag("select_CLAUDE").assertIsSelected(); capture("393-ki-auswaehlen-alle")
         assertEquals(ReceiptAnalysisProvider.CLAUDE, vm.aiProviderState.value.provider); assertTrue(vm.aiProviderState.value.ready)
-        assertEquals(ReceiptAnalysisProvider.CLAUDE, KiAnschluss.cloudFuerFragen(vm.aiProviderState.value))
+        // Fragen stellt nur der Assistent; ohne ihn darf keine KI welche bekommen.
+        assertEquals(if (AssistentAnschluss.vorhanden) ReceiptAnalysisProvider.CLAUDE else null, KiAnschluss.cloudFuerFragen(vm.aiProviderState.value))
         back(); ui.onNodeWithTag("settings_row_selection").assertTextContains("Aktiv: Claude"); back(); ui.onNodeWithTag("settings_row_ki").assertTextContains("Aktiv: Claude")
         provider(SettingsProvider.CLAUDE); capture("393-claude")
     }

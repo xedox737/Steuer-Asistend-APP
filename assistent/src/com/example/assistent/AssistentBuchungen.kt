@@ -1,7 +1,9 @@
-package com.example.ui
+package com.example.assistent
 
+import com.example.app.belege.Belegzuordnung
 import androidx.room.withTransaction
-import com.example.app.assistent.*
+import com.example.ui.*
+import com.example.assistent.regeln.*
 import com.example.app.bank.*
 import com.example.app.belege.BelegErkennen
 import com.example.data.*
