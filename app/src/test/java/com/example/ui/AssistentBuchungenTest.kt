@@ -175,4 +175,12 @@ class AssistentBuchungenTest {
         val id = uebernehmen(vorschlag("Verbinde sie mit dem Beleg", "dach")).protokollId; val eintrag = prefs.eintrag(id)!!.eingriff as Buchungseingriff
         assertEquals(Zahlungsartstand("Überweisung", "KI", .4), eintrag.verbindung!!.zahlungsart); assertEquals(BankReconciliationStatus.MATCHED, eintrag.wechsel.single().neu.status)
     }
+
+    @Test fun `die KI hilft auch bei der offenen Buchung`() {
+        fun gedeutet(text: String, offen: String, ki: String) = runBlocking { AssistentFragen(daten()).mitDeutung(AssistentFragen.Eingabe(text, buchungId = offen), ki, "Lokale KI") }
+        assertEquals(Buchungsart.PRIVAT, gedeutet("Das war mein Wocheneinkauf", "markt", """{"woerter":{"Wocheneinkauf":"EGAL"},"tun":"PRIVAT"}""")!!.buchungsvorschlaege.single().art)
+        assertEquals("rein", gedeutet("Das ging nur aufs Sparbuch", "raus", """{"woerter":{"Sparbuch":"EGAL"},"tun":"UMBUCHUNG"}""")!!.buchungsvorschlaege.single().gegenbuchungId)
+        assertEquals(7, gedeutet("Dazu gibt es schon eine Rechnung", "dach", """{"woerter":{"Dazu":"EGAL"},"tun":"VERBINDEN"}""")!!.buchungsvorschlaege.single().belegId)
+        gedeutet("Das war der Rasenmäher", "markt", """{"woerter":{"Rasenmäher":"Gartenpflege"},"tun":"FERTIG"}""")!!.buchungsvorschlaege.single().let { assertEquals(listOf("Kategorie: leer > Gartenpflege"), it.zeilen()) }
+    }
 }

@@ -156,4 +156,17 @@ class AssistentKiComposeTest {
         seed(); open(); capture("handy-dunkel-start"); ask(frage, "assistant_ai_waiting"); ui.onNodeWithTag("assistant_skip").performScrollTo().assertIsDisplayed(); capture("handy-dunkel-ueberlegt")
         ki.antwort.complete("""{"woerter":{"Klempner":"Sanitär"},"thema":"AUSGABEN"}"""); waitFor("assistant_answer"); capture("handy-dunkel-antwort")
     }
+
+    @Test fun localAiUnderstandsAFreeCommandButNothingIsSaved() {
+        seed(); val before = vm.receipts.value.first(); ui.runOnIdle { vm.openReceiptDetail(before.id, AppScreen.RECEIPTS_LIST) }; ui.waitForIdle(); open()
+        ki.antwort.complete("""{"woerter":{"Rasenmäher":"Gartenpflege"},"tun":"ZUORDNEN"}"""); ask("Das war der Rasenmäher", "assistant_proposal_${before.id}"); capture("auftrag-ki")
+        val answer = vm.assistent.stand.value.antwort!!; assertEquals("Gartenpflege", answer.vorschlaege.single().neu.unterkategorie); assertTrue(answer.mitKi.isNotEmpty())
+        ui.onNodeWithText("„Rasenmäher“ als Gartenpflege", substring = true).assertExists(); assertEquals("Erst Übernehmen speichert", before, vm.receipts.value.first { it.id == before.id })
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi") fun cloudSeesTheCommandOnlyAfterThePreview() = mitCloud({ """{"woerter":{"Rasenmäher":"Gartenpflege"},"tun":"ZUORDNEN"}""" }) { gesendet ->
+        seed(ReceiptAnalysisProvider.GEMINI); val id = vm.receipts.value.first().id; ui.runOnIdle { vm.openReceiptDetail(id, AppScreen.RECEIPTS_LIST) }; ui.waitForIdle(); open()
+        ask("Das war der Rasenmäher", "assistant_ask_cloud"); tap("assistant_ask_cloud"); waitFor("assistant_send_cloud"); capture("tablet-auftrag-vorschau"); assertEquals(0, gesendet.size)
+        val genau = vm.assistent.stand.value.vorschau!!.auftrag; ui.onNodeWithTag("assistant_send_cloud").performClick(); waitFor("assistant_proposal_$id"); assertEquals(genau, gesendet.single().second); capture("tablet-auftrag")
+    }
 }

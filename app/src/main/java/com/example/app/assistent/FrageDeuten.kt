@@ -44,13 +44,22 @@ object FrageDeuten {
         return if (text.length > LAENGSTE_FRAGE) null else auftrag(text, woerter, kategorien(buch))
     }
 
+    /** Dasselbe für einen frei formulierten Auftrag. Er braucht die KI auch ohne unbekannte Wörter: „Das kann aufs Haus A“. */
+    fun auftragFuerAuftrag(text: String, heute: LocalDate, buch: Woerterbuch, buchungOffen: Boolean): String? =
+        if (text.length > LAENGSTE_FRAGE || AuftragDeuten.verneint(text)) null else AuftragDeuten.auftrag(text, woerter(text, heute, buch, buchungOffen, true), kategorien(buch))
+
+    /** Die Wörter, nach denen die KI gefragt wird. */
+    internal fun woerter(text: String, heute: LocalDate, buch: Woerterbuch, buchungOffen: Boolean, istAuftrag: Boolean): List<String> =
+        if (istAuftrag) offen(AuftragVerstehen.ohneTaetigkeit(text), heute, if (buchungOffen) buch.copy(haendler = buch.haendler + buch.namen) else buch) else offen(text, heute, buch)
+
     /** Was an eine Cloud-KI ginge: Bekannte Namen und Nummern sind ersetzt, ebenso die in [verdeckt] genannten Wörter. Eigene Kategorienamen bleiben hier. */
-    fun vorschau(text: String, heute: LocalDate, buch: Woerterbuch, verdeckt: Set<String> = emptySet()): Vorschau? {
-        val woerter = offen(text, heute, buch).ifEmpty { return null }
-        if (text.length > LAENGSTE_FRAGE) return null
+    fun vorschau(text: String, heute: LocalDate, buch: Woerterbuch, verdeckt: Set<String> = emptySet(), istAuftrag: Boolean = false, buchungOffen: Boolean = false): Vorschau? {
+        val woerter = woerter(text, heute, buch, buchungOffen, istAuftrag)
+        if (text.length > LAENGSTE_FRAGE || woerter.isEmpty() && !istAuftrag) return null
         val von = Platzhalter.ersetzen(text, buch); val alles = Platzhalter.ersetzen(text, buch, verdeckt.mapTo(mutableSetOf(), BelegText::norm))
         val bleiben = woerter.filter { BelegText.norm(it) !in alles.verdeckt }
-        return Vorschau(auftrag(alles.text, bleiben, kategorien(buch.copy(weitereKategorien = emptySet()))), alles.text.replace('\n', ' '), alles.verdeckt.isNotEmpty(),
+        val namen = kategorien(buch.copy(weitereKategorien = emptySet()))
+        return Vorschau(if (istAuftrag) AuftragDeuten.auftrag(alles.text, bleiben, namen) else auftrag(alles.text, bleiben, namen), alles.text.replace('\n', ' '), alles.verdeckt.isNotEmpty(),
             woerter.filter { BelegText.norm(it) !in von.verdeckt }.associateWith { it !in bleiben })
     }
 
@@ -84,25 +93,32 @@ Frage: ${text.replace('\n', ' ')}
 Unbekannte Wörter: ${woerter.joinToString(", ").ifEmpty { "keine" }}
 """.trim()
 
+    /** Je Wort, was die KI dazu geschrieben hat, und ihre Angabe zu [feld]. */
+    internal fun angaben(antwort: String, woerter: List<String>, feld: String): Pair<Map<String, String>, String?> {
+        val paare = paar.findAll(antwort).map { BelegText.norm(it.groupValues[1]) to it.groupValues[2].trim() }.toList()
+        // Kleine Modelle schreiben manchmal ein anderes Wort hin als gefragt; dann zählt die Reihenfolge.
+        val eintraege = paare.filter { it.first != "thema" && it.first != "tun" }
+        return woerter.mapIndexedNotNull { stelle, wort ->
+            (eintraege.firstOrNull { it.first == BelegText.norm(wort) } ?: eintraege.getOrNull(stelle)?.takeIf { eintraege.size == woerter.size })?.let { wort to it.second }
+        }.toMap() to paare.lastOrNull { it.first == feld }?.second
+    }
+
+    /** Die vorhandene Kategorie zu einer Angabe. „Streichen“ für „Streichen, Tapezieren“ gilt, solange nur eine Kategorie so beginnt. */
+    internal fun kategorie(angabe: String, buch: Woerterbuch): String? {
+        val namen = kategorien(buch).associateBy { BelegText.norm(it) }; val norm = BelegText.norm(angabe)
+        return namen[norm] ?: namen.filterKeys { norm.length > 3 && it.startsWith("$norm ") }.values.singleOrNull()
+    }
+
     /** Null, wenn die KI nichts Brauchbares beigetragen hat. Dann bleibt es bei der Antwort ohne sie. */
     fun uebernehmen(antwort: String, text: String, heute: LocalDate, buch: Woerterbuch): Deutung? {
-        val paare = paar.findAll(antwort).map { BelegText.norm(it.groupValues[1]) to it.groupValues[2].trim() }.toList()
-        val genanntesThema = paare.lastOrNull { it.first == "thema" }?.second
+        val woerter = offen(text, heute, buch)
+        val (angaben, genanntesThema) = angaben(antwort, woerter, "thema")
         if (genanntesThema == "UNKLAR") return null
         val regel = FrageVerstehen.verstehen(text, heute, buch)
-        val woerter = offen(text, heute, buch)
-        // Kleine Modelle schreiben manchmal ein anderes Wort hin als gefragt; dann zählt die Reihenfolge.
-        val eintraege = paare.filter { it.first != "thema" }
-        val angaben = woerter.mapIndexedNotNull { stelle, wort ->
-            (eintraege.firstOrNull { it.first == BelegText.norm(wort) } ?: eintraege.getOrNull(stelle)?.takeIf { eintraege.size == woerter.size })?.let { wort to it.second }
-        }.toMap()
-        val namen = kategorien(buch).associateBy { BelegText.norm(it) }
-        // „Streichen“ für „Streichen, Tapezieren“ gilt, solange nur eine Kategorie so beginnt.
-        fun kategorie(angabe: String): String? = BelegText.norm(angabe).let { norm -> namen[norm] ?: namen.filterKeys { norm.length > 3 && it.startsWith("$norm ") }.values.singleOrNull() }
         // Wer Hauptwörter groß schreibt, meint mit einem kleinen Wort nie eine Kategorie.
         val grossgeschrieben = woerter.any { it.first().isUpperCase() }
         val zuordnung = woerter.mapNotNull { wort ->
-            angaben[wort]?.let(::kategorie)?.takeIf { !grossgeschrieben || wort.first().isUpperCase() }?.let { wort to it }
+            angaben[wort]?.let { kategorie(it, buch) }?.takeIf { !grossgeschrieben || wort.first().isUpperCase() }?.let { wort to it }
         }.toMap()
 
         val gemeldet = Thema.entries.firstOrNull { it.name == genanntesThema }

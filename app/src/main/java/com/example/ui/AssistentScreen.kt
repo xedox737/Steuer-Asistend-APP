@@ -127,8 +127,8 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
             if (state.protokollOffen) ChangeLog(history, state, talk, open)
             else if (question == null) {
                 Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu; geändert wird erst, wenn du es übernimmst. " +
-                    if (helps) "Verstehe ich eine Frage nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
-                    else if (cloud != null) "Verstehe ich eine Frage nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
+                    if (helps) "Verstehe ich dich nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
+                    else if (cloud != null) "Verstehe ich dich nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
                 if (screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
                 if (screen == AppScreen.BANK) (if (transactionId != null) "Diese Buchung zuordnen" else "Vorschläge für offene Buchungen").let { text -> Suggestion(Icons.Outlined.AccountBalance, text, "assistant_suggestion_bank") { ask(text) } }
                 val year = remember { java.time.LocalDate.now().year }
@@ -192,7 +192,7 @@ private fun SendPreview(preview: Vorschau, name: String, talk: AssistentGespraec
             Text("An $name senden?", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Ui2Badge("Cloud", Ui2Tone.Warning)
         }
-        Text(if (all) "Genau das wird gesendet:" else "Deine Frage, dazu eine feste Anleitung und die Namen der Standardkategorien:", style = MaterialTheme.typography.bodyMedium)
+        Text(if (all) "Genau das wird gesendet:" else "Dein Text, dazu eine feste Anleitung und die Namen der Standardkategorien:", style = MaterialTheme.typography.bodyMedium)
         Surface(Modifier.fillMaxWidth(), shape = Ui2.controlShape, color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface) {
             Text(marked(if (all) preview.auftrag else "„${preview.frage}“"), Modifier.padding(12.dp).testTag("assistant_preview_text"), style = if (all) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
         }
@@ -210,7 +210,7 @@ private fun SendPreview(preview: Vorschau, name: String, talk: AssistentGespraec
     }
     Ui2Card {
         Text("Bleibt auf dem Gerät", style = MaterialTheme.typography.titleSmall)
-        Ui2ListRow("Namen, Adressen, Kontonummern", subtitle = if (preview.ersetzt) "Bekannte sind durch Platzhalter ersetzt" else "In dieser Frage habe ich keine erkannt", icon = Icons.Outlined.Lock, tone = Ui2Tone.Success)
+        Ui2ListRow("Namen, Adressen, Kontonummern", subtitle = if (preview.ersetzt) "Bekannte sind durch Platzhalter ersetzt" else "In deinem Text habe ich keine erkannt", icon = Icons.Outlined.Lock, tone = Ui2Tone.Success)
         Ui2RowDivider()
         Ui2ListRow("Belege, Buchungen und Notizen", subtitle = "Werden nicht gesendet, gerechnet wird in der App", icon = Icons.Outlined.Description, tone = Ui2Tone.Success)
     }
@@ -260,7 +260,7 @@ private fun AnswerCards(answer: Antwort, open: (Ziel) -> Unit) {
             AnswerRow(row, "assistant_row_$index", open)
         }
         if (!all && answer.zeilen.size > SHOWN) TextButton({ all = true }, Modifier.testTag("assistant_all")) { Text("Alle ${answer.zeilen.size} anzeigen") }
-        val foot = listOf(answer.fuss, if (answer.mitKi.isNotEmpty()) "${if (answer.mitKi == ReceiptAnalysisProvider.LOKAL.titel) "Die lokale KI" else answer.mitKi} hat nur beim Verstehen der Frage geholfen." else "").filter(String::isNotEmpty).joinToString(" ")
+        val foot = listOf(answer.fuss, if (answer.mitKi.isNotEmpty()) "${if (answer.mitKi == ReceiptAnalysisProvider.LOKAL.titel) "Die lokale KI" else answer.mitKi} hat nur beim Verstehen geholfen." else "").filter(String::isNotEmpty).joinToString(" ")
         if (foot.isNotEmpty()) Text(foot, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     answer.hinweise.forEachIndexed { index, row -> Ui2Card { AnswerRow(row, "assistant_hint_$index", open, Ui2Tone.Warning) } }

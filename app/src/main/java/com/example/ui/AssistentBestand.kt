@@ -103,6 +103,8 @@ internal data class AssistentStand(val offen: Boolean = false, val propertyId: S
     /** Je Beleg oder Buchung der Protokolleintrag einer übernommenen Änderung. */ val erledigt: Map<String, String> = emptyMap(), val fehler: Map<String, String> = emptyMap(), val laeuft: Boolean = false,
     val protokollOffen: Boolean = false)
 
+private fun AssistentStand.eingabe(frage: String) = AssistentFragen.Eingabe(frage, propertyId, offenes.belegId, offenes.buchungId)
+
 /** Beleg oder Bankbuchung auf der Seite hinter dem Assistenten. */
 internal data class Offenes(val belegId: Int? = null, val buchungId: String? = null)
 
@@ -142,7 +144,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
     val stand = _stand.asStateFlow()
     private var suche: Job? = null
     /** Dieselbe Frage für eine andere Immobilie braucht die KI nicht noch einmal. */
-    private data class Gemerkt(val frage: String, val anbieter: ReceiptAnalysisProvider, val antwort: String)
+    private data class Gemerkt(val frage: String, val offenes: Offenes, val anbieter: ReceiptAnalysisProvider, val antwort: String)
     @Volatile private var gemerkt: Gemerkt? = null
     private var fuerVorschau: AssistentFragen? = null
     private class Ergebnis(val antwort: Antwort, val angebot: ReceiptAnalysisProvider? = null)
@@ -180,7 +182,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
         val ohneKi = fragen.ausfuehren(eingabe)
         val anbieter = ki?.helfer() ?: return Ergebnis(ohneKi)
         val auftrag = fragen.auftrag(eingabe, ohneKi) ?: return Ergebnis(ohneKi)
-        gemerkt?.takeIf { it.frage == eingabe.text && it.anbieter == anbieter }?.let { return Ergebnis(fragen.mitDeutung(eingabe, it.antwort, anbieter.titel) ?: ohneKi) }
+        gemerkt?.takeIf { it.frage == eingabe.text && it.offenes == Offenes(eingabe.belegId, eingabe.buchungId) && it.anbieter == anbieter }?.let { return Ergebnis(fragen.mitDeutung(eingabe, it.antwort, anbieter.titel) ?: ohneKi) }
         if (anbieter != ReceiptAnalysisProvider.LOKAL) return Ergebnis(ohneKi, anbieter)
         _stand.update { if (it.frage == eingabe.text) it.copy(vorlaeufig = ohneKi, wartetAuf = anbieter) else it }
         return mitKi(fragen, eingabe, ohneKi, anbieter, auftrag)
@@ -192,7 +194,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
             anbieter.takeIf { titel == OHNE_KI && it != ReceiptAnalysisProvider.LOKAL })
         return try {
             val antwort = ki?.fragen(anbieter, auftrag) ?: return hinweis(OHNE_KI, "${anbieter.titel} hat nicht geantwortet.")
-            gemerkt = Gemerkt(eingabe.text, anbieter, antwort)
+            gemerkt = Gemerkt(eingabe.text, Offenes(eingabe.belegId, eingabe.buchungId), anbieter, antwort)
             fragen.mitDeutung(eingabe, antwort, anbieter.titel)?.let { Ergebnis(it) } ?: hinweis("Auch ${if (anbieter == ReceiptAnalysisProvider.LOKAL) "die lokale KI" else anbieter.titel} konnte nicht helfen", "Frag anders oder nenne einen Händler oder eine Kategorie.")
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             com.example.util.DiagnosticLog.e("Assistent", "Die KI konnte die Frage nicht deuten")
@@ -209,7 +211,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
             val vorschau = try {
                 withContext(Dispatchers.Default) {
                     val fragen = fuerVorschau.takeIf { stand.vorschau != null } ?: AssistentFragen(bestand()).also { fuerVorschau = it }
-                    fragen.vorschau(AssistentFragen.Eingabe(frage, stand.propertyId), verdeckt)
+                    fragen.vorschau(stand.eingabe(frage), verdeckt)
                 }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { com.example.util.DiagnosticLog.e("Assistent", "Vorschau konnte nicht erstellt werden"); null }
             _stand.update { if (it.frage == frage && it.offen) it.copy(vorschau = vorschau) else it }
@@ -222,7 +224,7 @@ internal class AssistentGespraech(private val scope: CoroutineScope, private val
         val stand = _stand.value; val frage = stand.frage ?: return
         val anbieter = stand.angebot ?: return; val vorschau = stand.vorschau ?: return; val ohneKi = stand.antwort ?: return
         starten(ohneKi, anbieter) {
-            mitKi(AssistentFragen(bestand()), AssistentFragen.Eingabe(frage, stand.propertyId), ohneKi, anbieter, vorschau.auftrag)
+            mitKi(AssistentFragen(bestand()), stand.eingabe(frage), ohneKi, anbieter, vorschau.auftrag)
         }
     }
 

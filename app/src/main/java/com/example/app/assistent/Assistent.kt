@@ -76,20 +76,42 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     override val stufe = Gefahrenstufe.LESEN
 
     override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
-        AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null)?.let { return if (it.bank && it.absage.isEmpty()) buchungenVorschlagen(it, eingabe) else vorschlagen(it, eingabe) }
+        verstanden(eingabe)?.let { return vorschlagenFuer(it, eingabe) }
         return beantworten(FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch()).inAuswahl(eingabe))
     }
 
     private fun Frage.inAuswahl(eingabe: Eingabe) = if (eingabe.propertyId.isEmpty() || immobilien.isNotEmpty() || einheiten.isNotEmpty()) this else copy(immobilien = setOf(eingabe.propertyId))
 
-    /** Was eine KI klären soll, wenn [bisher] nichts oder nur ungefähr Passendes gefunden hat. Sonst null: Dann reichen die festen Regeln. */
-    suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? =
-        if (bisher.auftrag) null else if (bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()) FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch()) else null
+    private suspend fun verstanden(eingabe: Eingabe) = AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null)
+    private suspend fun vorschlagenFuer(auftrag: Auftrag, eingabe: Eingabe) = if (auftrag.bank && auftrag.absage.isEmpty()) buchungenVorschlagen(auftrag, eingabe) else vorschlagen(auftrag, eingabe)
+    /** Ob die KI nach einem Auftrag gefragt wird statt nach einer Frage. */
+    private suspend fun alsAuftrag(eingabe: Eingabe) = verstanden(eingabe) != null || (eingabe.belegId != null || eingabe.buchungId != null) && AuftragDeuten.moeglich(eingabe.text, daten.heute, daten.woerterbuch())
 
-    suspend fun vorschau(eingabe: Eingabe, verdeckt: Set<String> = emptySet()): Vorschau? = FrageDeuten.vorschau(eingabe.text, daten.heute, daten.woerterbuch(), verdeckt)
+    /** Was eine KI klären soll, wenn [bisher] nichts oder nur ungefähr Passendes gefunden hat. Sonst null: Dann reichen die festen Regeln. */
+    suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? {
+        val nichts = bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()
+        return when {
+            // Eine Rückfrage wegen mehrerer Häuser oder Kategorien kann nur der Nutzer klären.
+            bisher.auftrag -> if (verstanden(eingabe)?.unbekannt == true) FrageDeuten.auftragFuerAuftrag(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null) else null
+            // Auch wenn eine Suche nebenbei etwas gefunden hat: Der Text spricht vom offenen Beleg oder der offenen Buchung.
+            alsAuftrag(eingabe) -> FrageDeuten.auftragFuerAuftrag(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null)
+            nichts -> FrageDeuten.auftrag(eingabe.text, daten.heute, daten.woerterbuch())
+            else -> null
+        }
+    }
+
+    suspend fun vorschau(eingabe: Eingabe, verdeckt: Set<String> = emptySet()): Vorschau? = FrageDeuten.vorschau(eingabe.text, daten.heute, daten.woerterbuch(), verdeckt, alsAuftrag(eingabe), eingabe.buchungId != null)
 
     /** Beantwortet die Frage so, wie die KI sie verstanden hat. Null, wenn ihre Antwort nicht weiterhilft. */
     suspend fun mitDeutung(eingabe: Eingabe, kiAntwort: String, name: String): Antwort? {
+        if (alsAuftrag(eingabe)) {
+            AuftragDeuten.uebernehmen(kiAntwort, eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null, eingabe.belegId != null || eingabe.buchungId != null)?.let { auftrag ->
+                val antwort = vorschlagenFuer(auftrag, eingabe)
+                return antwort.copy(mitKi = name, hinweise = antwort.hinweise + if (auftrag.gedeutet.isEmpty()) emptyList() else
+                    listOf(Zeile(Zeilenart.HINWEIS, "So hat die KI den Auftrag verstanden", auftrag.gedeutet.joinToString(", "))))
+            }
+            if (verstanden(eingabe) != null) return null
+        }
         val deutung = FrageDeuten.uebernehmen(kiAntwort, eingabe.text, daten.heute, daten.woerterbuch()) ?: return null
         val antwort = beantworten(deutung.frage.inAuswahl(eingabe))
         return antwort.copy(mitKi = name, hinweise = antwort.hinweise + if (deutung.gedeutet.isEmpty()) emptyList() else
@@ -153,6 +175,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         val alle = daten.buchungen()
         val offene = eingabe.buchungId?.let { id -> alle.firstOrNull { it.transactionId == id } }
         val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offene == null)
+        if (liste && !auftrag.alle && auftrag.art != null && eingabe.belegId != null) return nein("Das geht nur bei Bankbuchungen. Öffne die Buchung oder nenne den Zahlungspartner.")
         if (liste && !auftrag.alle) return nein("Welche Buchung meinst du? Öffne sie oder nenne den Zahlungspartner.")
         if (liste && (auftrag.ziel.fertig || auftrag.art != null)) return nein("Das geht nur Buchung für Buchung. Öffne eine Buchung oder nenne den Zahlungspartner.")
         fun passt(b: BankTransaction) = daten.istOffen(b) && (auftrag.zeitraum == null || datum(b.bookingDate)?.let { it in auftrag.zeitraum } == true)
