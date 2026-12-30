@@ -67,6 +67,10 @@ Anforderungsliste: `docs/KI_ANFORDERUNGEN.md` (gilt auch für Schritt 14c).
   - [ ] 16b Bankbuchungen einordnen
   - [ ] 16c Frei formulierte Aufträge mit KI verstehen
   - [ ] 16d Dokumente und Fristen
+- [ ] 16e. Assistent als eigener Baustein (Vorgabe des Nutzers vom 30.12.2026: „Assistent soll auch eigenes Baustein/Modul sein“). Nach 16d, vor 17.
+  - Umsetzung wie bei der lokalen KI (14c): eigenes Gradle-Modul, Anschluss an einer Stelle, keine Änderung am Datenbankschema. Übernommene Änderungen und Gedächtnis dürfen nicht davon abhängen.
+  - Heute noch von Hand zu lösen: Knopf und Bereich (`ReceiptAppUi.kt`), Schalter (`AppSettingsScreen.kt`), Protokoll (`KiEinstellungen.kt`), Daten und Speichern (`ReceiptViewModel.kt`), `Belegzuordnung` in `BelegErkennen.kt`. Bis dahin keine weiteren Anschlussstellen ohne Not.
+  - Nachweis: Die App baut und die Tests laufen auch ohne das Modul.
 - [ ] 17. Ausgewählte Routineaufgaben selbstständig. Löschen, Senden und Steuerfreigaben immer nur mit Bestätigung.
 
 ## Phase 5 – API und MCP (eigener Auftrag nötig)
