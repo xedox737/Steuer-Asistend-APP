@@ -1,4 +1,4 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe
@@ -22,9 +22,6 @@ data class Aenderung(val angabe: Angabe, val alt: String, val neu: String)
 
 /** Was der Nutzer selbst genannt oder gewählt hat. Null heißt: Die App schlägt etwas vor, wenn die Angabe fehlt. */
 data class Belegziel(val propertyId: String? = null, /** Leer: das ganze Haus. */ val unitId: String? = null, /** Haupt- und Unterkategorie. */ val kategorie: Pair<String, String>? = null, val fertig: Boolean = false)
-
-/** Was die App aus Bekanntem über einen Beleg ableitet, jeweils mit Grund. Leer: weiß sie nicht. */
-data class Belegzuordnung(val propertyId: String = "", val unitId: String = "", val grundOrt: String = "", val hauptkategorie: String = "", val unterkategorie: String = "", val grundKategorie: String = "")
 
 /** Ein Vorschlag ändert noch nichts. Übernommen wird er nur mit [VorschlagUebernehmen]. */
 data class Belegvorschlag(val belegId: Int, val internalId: String, val name: String, val datum: String, val betrag: Double, val alt: Belegstand, val neu: Belegstand,

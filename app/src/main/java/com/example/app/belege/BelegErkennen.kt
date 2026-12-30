@@ -2,7 +2,6 @@ package com.example.app.belege
 
 import com.example.app.Aktion
 import com.example.app.Gefahrenstufe
-import com.example.app.assistent.Belegzuordnung
 import com.example.app.belege.BelegText.anschrift
 import com.example.app.belege.BelegText.enthaelt
 import com.example.app.belege.BelegText.nameOhneRechtsform
@@ -38,6 +37,9 @@ data class BelegVorschlag(
     /** Nur aus E-Rechnungen; die Texterkennung liest keine Positionen. */
     val positionen: List<com.example.data.ReceiptItem> = emptyList(), val eRechnung: Boolean = false
 )
+
+/** Was die App aus Bekanntem über einen Beleg ableitet, jeweils mit Grund. Leer: weiß sie nicht. */
+data class Belegzuordnung(val propertyId: String = "", val unitId: String = "", val grundOrt: String = "", val hauptkategorie: String = "", val unterkategorie: String = "", val grundKategorie: String = "")
 
 /**
  * Liest einen Beleg ohne KI und ordnet ihn zu. Gefahrenstufe: LESEN, gespeichert wird nichts.

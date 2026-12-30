@@ -1,5 +1,6 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
+import com.example.app.belege.Belegzuordnung
 import com.example.app.gehirn.*
 import com.example.app.uebersicht.Zahlung
 import com.example.app.uebersicht.Zahlungsart

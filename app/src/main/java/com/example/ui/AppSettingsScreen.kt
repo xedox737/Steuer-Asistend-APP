@@ -59,7 +59,7 @@ internal fun AppSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit, 
         when (page) {
             "overview" -> SettingsOverview(state, GehirnModul.kurzstand(learned), display, {
                 // Beim Wiedereinschalten soll nur der Knopf erscheinen, nicht gleich das alte Gespräch.
-                viewModel.assistent.oeffnen(false); viewModel.setDarstellung(display.copy(assistent = it))
+                viewModel.assistentSitzung?.schliessen(); viewModel.setDarstellung(display.copy(assistent = it))
             }, back) { page = it }
             "gehirn" -> GehirnModul.Seite(viewModel, back)
             "ki" -> KiAnschluss.modul?.Einstellungen(viewModel, back) ?: LaunchedEffect(Unit) { page = "overview" }
@@ -96,8 +96,10 @@ private fun SettingsOverview(state: AiProviderState, gehirn: String, display: Da
             SettingsRow("Hell oder dunkel", display.farbschema.label, Icons.Outlined.DarkMode, Ui2Tone.Info, "colors") { onPage("colors") }
             Ui2RowDivider()
             SettingsRow("Bilder & Vorschauen", "Ansicht und Größe anpassen", Icons.Outlined.Image, Ui2Tone.Success, "display") { onPage("display") }
-            Ui2RowDivider()
-            DisplaySwitch("Assistent anzeigen", "Violetter Knopf oben rechts", Icons.Outlined.QuestionAnswer, display.assistent, "display_assistant", onAssistant)
+            if (AssistentAnschluss.vorhanden) {
+                Ui2RowDivider()
+                DisplaySwitch("Assistent anzeigen", "Violetter Knopf oben rechts", Icons.Outlined.QuestionAnswer, display.assistent, "display_assistant", onAssistant)
+            }
         }
     }, right = {
         Ui2Section("Sicherheit") {

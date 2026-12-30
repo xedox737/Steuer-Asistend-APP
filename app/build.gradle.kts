@@ -16,6 +16,9 @@ val testApp = providers.gradleProperty("immopilot.testApp").orNull == "true"
 // Lokale KI: fehlt der Ordner `lokaleki` oder ist sie abgeschaltet, baut die App ohne sie (siehe lokaleki/README.md).
 val lokaleKi = rootProject.findProject(":lokaleki")
 
+// Assistent: fehlt der Ordner `assistent` oder ist er abgeschaltet, baut die App ohne ihn (siehe assistent/README.md).
+val assistent = rootProject.file("assistent/src").isDirectory && providers.gradleProperty("immopilot.assistent").orNull != "false"
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -24,7 +27,7 @@ android {
     applicationId = "com.aistudio.steuerassistent.vnhqkp"
     minSdk = 24
     targetSdk = 36
-        versionCode = 1426
+        versionCode = 1427
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -69,6 +72,10 @@ android {
     // Ohne die Test-App gehört das Modul nur zu den Tests, damit es immer mitgeprüft wird.
     getByName(if (testApp) "debug" else "test").kotlin.directories.add("../verbesserungen/src")
     getByName("test").kotlin.directories.add("../verbesserungen/test")
+    if (assistent) {
+      getByName("main").kotlin.directories.add("../assistent/src")
+      getByName("test").kotlin.directories.add("../assistent/test")
+    }
     if (lokaleKi != null) {
       getByName("main").kotlin.directories.add("../lokaleki/anschluss")
       getByName("test").kotlin.directories.add("../lokaleki/test")

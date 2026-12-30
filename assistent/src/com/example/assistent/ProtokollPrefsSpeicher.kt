@@ -1,7 +1,9 @@
-package com.example.data
+package com.example.assistent
 
 import android.content.SharedPreferences
-import com.example.app.assistent.*
+import com.example.ui.AssistentAnschluss
+import com.example.data.LearnedVendorRuleCodec
+import com.example.assistent.regeln.*
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,5 +61,5 @@ internal class ProtokollPrefsSpeicher(private val prefs: SharedPreferences) : Pr
             o.getJSONArray("aenderungen").liste { Aenderung(Angabe.valueOf(it.getString("angabe")), it.getString("alt"), it.getString("neu")) }, o.optString("zurueckgenommen"))
     }.getOrNull()
 
-    internal companion object { const val PREFIX = "protokoll_"; const val HOECHSTENS = 200 }
+    internal companion object { const val PREFIX = AssistentAnschluss.PROTOKOLL; const val HOECHSTENS = 200 }
 }

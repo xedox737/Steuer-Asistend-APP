@@ -11,7 +11,10 @@ import org.junit.Test
 class ModulGrenzenTest {
     private val root = listOf("src/main/java/com/example", "app/src/main/java/com/example").map(::File).first(File::isDirectory)
     private val sources = root.walk().filter { it.extension == "kt" }.associate { it.relativeTo(root).path to it.readText() }
-    private fun offenders(pattern: String, files: (String) -> Boolean) = sources.filter { files(it.key) && Regex(pattern).containsMatchIn(it.value) }.keys.toList()
+    /** Leer, wenn der Ordner entfernt ist. */
+    private val assistent = listOf("../assistent/src", "assistent/src").map(::File).firstOrNull(File::isDirectory)?.let { ordner -> ordner.walk().filter { it.extension == "kt" }.associate { it.relativeTo(ordner).path to it.readText() } }.orEmpty()
+    private fun offenders(pattern: String, files: (String) -> Boolean) = offenders(sources, pattern, files)
+    private fun offenders(sources: Map<String, String>, pattern: String, files: (String) -> Boolean) = sources.filter { files(it.key) && Regex(pattern).containsMatchIn(it.value) }.keys.toList()
 
     @Test fun onlyTheConnectionPointKnowsTheAiModule() {
         assertEquals(listOf("ui/KiAnschluss.kt"), offenders("""com\.example\.ki\b""") { !it.startsWith("ki/") })
@@ -29,8 +32,16 @@ class ModulGrenzenTest {
 
     /** Verstehen darf mit einer KI, rechnen und nachsehen nie. */
     @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
-        assertEquals(10, sources.keys.count { it.startsWith("app/assistent/") })
-        assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it.startsWith("app/assistent/") })
+        val rules = assistent.keys.filter { "/regeln/" in it }
+        if (assistent.isNotEmpty()) assertEquals(10, rules.size)
+        assertEquals(emptyList<String>(), offenders(assistent, """com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it in rules })
+    }
+
+    @Test fun onlyTheConnectionPointKnowsTheAssistant() {
+        assertEquals(listOf("ui/AssistentAnschluss.kt"), offenders("""com\.example\.(app\.)?assistent\b|\bAssistentModul\b""") { true })
+        // Die App fragt immer nach, ob es ihn gibt.
+        assertEquals(emptyList<String>(), offenders("""AssistentAnschluss\.modul!!|assistentSitzung!!""") { true })
+        assertEquals(emptyList<String>(), offenders(assistent, """com\.example\.ki\b""") { true })
     }
 
     @Test fun aiReachesTheBrainOnlyThroughTheApp() = assertEquals(emptyList<String>(), offenders("""\bgehirn\b|GehirnEintrag|GehirnPrefs""") { it.startsWith("ki/") })
@@ -46,7 +57,7 @@ class ModulGrenzenTest {
 
     /** Fehlermeldungen des Protokolls liest in der Test-App das Modul „Verbesserungen“ mit; sie dürfen keine Daten enthalten. */
     @Test fun diagnosticMessagesAreFixedTexts() {
-        val calls = sources.filterKeys { it != "util/DiagnosticLog.kt" }.flatMap { (file, text) -> Regex("""DiagnosticLog\.e\((.*)""").findAll(text).map { file to it.groupValues[1] } }
+        val calls = (sources + assistent).filterKeys { it != "util/DiagnosticLog.kt" }.flatMap { (file, text) -> Regex("""DiagnosticLog\.e\((.*)""").findAll(text).map { file to it.groupValues[1] } }
         assertTrue(calls.size > 50)
         assertEquals(emptyList<Pair<String, String>>(), calls.filterNot { Regex("""^(TAG|"\w+"), "[^"$]*"\).*""").matches(it.second) })
     }

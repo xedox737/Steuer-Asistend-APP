@@ -1,4 +1,4 @@
-package com.example.app.assistent
+package com.example.assistent.regeln
 
 import com.example.app.belege.BelegText
 

@@ -1,9 +1,10 @@
-package com.example.ui
+package com.example.assistent
 
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.app.assistent.*
+import com.example.ui.*
+import com.example.assistent.regeln.*
 import com.example.app.bank.*
 import com.example.app.belege.*
 import com.example.app.gehirn.GehirnEintrag
