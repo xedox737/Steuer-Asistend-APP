@@ -380,6 +380,10 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     internal val bankbuchungen by lazy { com.example.app.bank.Bankbuchungen(database, bankbelege) }
     /** Die Buchung, deren Details gerade zu sehen sind. */
     internal val shownBankTransactionId = MutableStateFlow<String?>(null)
+    /** Das Dokument, dessen Details gerade zu sehen sind, und eines, das die Dokumentseite öffnen soll. */
+    internal val shownDocumentId = MutableStateFlow<String?>(null)
+    internal val documentToOpen = MutableStateFlow<String?>(null)
+    internal fun openManagedDocument(documentId: String) { documentToOpen.value = documentId; setScreen(AppScreen.DOCUMENTS) }
 
     /** Ergebnis der letzten Bankaktion; die Bankseite blendet es kurz ein. */
     private val _bankMessage = MutableStateFlow(BankUndoNotice())
@@ -689,12 +693,12 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         }, com.example.data.ProtokollPrefsSpeicher(learnedRulesPrefs), gehirn, BankVorschlagsablage(database, bankbuchungen, bankbelege) {
             // „Rückgängig“ auf der Bankseite würde sonst diese Änderung mit überschreiben.
             _bankUndoNotice.value = BankUndoNotice(); bankUndoSnapshot = emptyList()
-        }) { _learnedRules.value = gehirn.alle() }
+        }, PropertyTaskAblage(getApplication())) { _learnedRules.value = gehirn.alle() }
     }
 
     internal val assistent by lazy {
         AssistentGespraech(viewModelScope, KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value },
-            { Offenes(selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }, shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }) }, assistentAenderungen) {
+            { Offenes(selectedReceiptDetailId.value.takeIf { currentScreen.value == AppScreen.RECEIPT_DETAIL }, shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }, shownDocumentId.value) }, assistentAenderungen) {
             assistentBestand(getApplication(), database, properties.value, ::getWohneinheitenForProperty, notizen.value, learnedRules.value) { belege, buchungen, links, mieten, raten ->
                 wiederkehrendes(belege, buchungen, links, mieten, raten, properties.value, ohneErinnerung.value)
             }

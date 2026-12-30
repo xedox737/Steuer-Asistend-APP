@@ -88,7 +88,7 @@ Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und
 5. Werkzeuge für den Assistenten: lesen, dann vorschlagen. Vorschläge für Belege mit Protokoll und Rückgängig sind eingebaut (Schritt 16a), für Bankbuchungen ebenso (16b): Immobilie, Wohnung, Kategorie, Beleg, Umbuchung und Privat. Mieten und Kreditraten ordnet man in der Buchung selbst zu. Frei formulierte Aufträge ordnet auf Wunsch eine KI ein (16c), lokal sofort, in der Cloud nach Vorschau.
 6. K1: Bankbuchungen.
 7. F1, F2: Fragen und Fehlendes (Schritt 15). Eingebaut ohne KI (15a) mit lokaler KI (15b) und mit Gemini oder OpenAI nach Vorschau (15c).
-8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung.
+8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung. D2 ist eingebaut (Schritt 16d), ohne KI: feste Regeln lesen den erkannten Text, jede Frist nennt ihre Fundstelle. D1 läuft weiter über „Mit KI prüfen“ am Dokument. Das Vorwissen Mietrecht fehlt noch.
 9. F3, T1: Steuerhinweise und Texte, dazu Vorwissen Steuern.
 10. S1: Sprache.
 11. Ändern und Selbstständigkeit je Aufgabe (Schritte 16 und 17).

@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,10 +148,19 @@ fun DocumentManagementScreen(
         BelegeModul.Details(viewModel, id) { preparedReceiptId = null }
         return
     }
+    val requested by viewModel.documentToOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(requested, documents) {
+        // Gleich nach dem Start ist die Liste noch leer.
+        if (requested != null && documents.any { it.documentId == requested }) { selectedDocumentId = requested; viewModel.documentToOpen.value = null }
+    }
     val selectedDocument = selectedDocumentId?.let { id -> documents.firstOrNull { it.documentId == id } }
     if (selectedDocument != null) {
         LaunchedEffect(selectedDocument.documentId) {
             viewModel.ensureManagedDocumentReady(selectedDocument.documentId)
+        }
+        DisposableEffect(selectedDocument.documentId) {
+            viewModel.shownDocumentId.value = selectedDocument.documentId
+            onDispose { if (viewModel.shownDocumentId.value == selectedDocument.documentId) viewModel.shownDocumentId.value = null }
         }
         val selectedProperty = DocumentReviewPresentation.propertyFor(selectedDocument, properties, property)
         val selectedUnits = selectedProperty?.let { selected ->

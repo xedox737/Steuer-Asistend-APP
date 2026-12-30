@@ -28,6 +28,8 @@ internal class ProtokollPrefsSpeicher(private val prefs: SharedPreferences) : Pr
                     put("belegId", eingriff.belegId).put("internalId", eingriff.internalId).put("alt", json(eingriff.alt)).put("neu", json(eingriff.neu))
                     eingriff.gelernt?.let { put("gelernt", JSONObject().put("nachher", LearnedVendorRuleCodec.toJson(it.nachher)).apply { it.vorher?.let { vorher -> put("vorher", LearnedVendorRuleCodec.toJson(vorher)) } }) }
                 }
+                is Aufgabeneingriff -> eingriff.aufgabe.let { put("dokumentId", eingriff.dokumentId).put("aufgabe", JSONObject().put("id", it.id).put("propertyId", it.propertyId).put("unitId", it.unitId).put("titel", it.titel)
+                    .put("notiz", it.notiz).put("faellig", it.faellig).put("kategorie", it.kategorie)) }
                 is Buchungseingriff -> {
                     put("transactionId", eingriff.transactionId)
                     put("buchungen", JSONArray(eingriff.wechsel.map { JSONObject().put("transactionId", it.transactionId).put("alt", json(it.alt)).put("neu", json(it.neu)) }))
@@ -47,7 +49,8 @@ internal class ProtokollPrefsSpeicher(private val prefs: SharedPreferences) : Pr
         o.getString("kontoNr"), o.getString("pruefstatus"), o.getString("exportStatus"))
     private fun lesen(id: String, text: String): Protokolleintrag? = runCatching {
         val o = JSONObject(text)
-        val eingriff = if (o.has("transactionId")) Buchungseingriff(o.getString("transactionId"),
+        val eingriff = if (o.has("aufgabe")) o.getJSONObject("aufgabe").let { Aufgabeneingriff(Fristaufgabe(it.getString("id"), it.getString("propertyId"), it.getString("unitId"), it.getString("titel"), it.getString("notiz"), it.getString("faellig"), it.getString("kategorie")), o.getString("dokumentId")) }
+        else if (o.has("transactionId")) Buchungseingriff(o.getString("transactionId"),
             o.getJSONArray("buchungen").liste { Buchungswechsel(it.getString("transactionId"), buchungsstand(it.getJSONObject("alt")), buchungsstand(it.getJSONObject("neu"))) },
             o.optJSONObject("verbindung")?.let { Belegverbindung(it.getString("linkId"), it.getInt("belegId"), Zahlungsartstand(it.getString("art"), it.getString("quelle"), it.getDouble("sicherheit"))) })
         else Belegeingriff(o.getInt("belegId"), o.getString("internalId"), stand(o.getJSONObject("alt")), stand(o.getJSONObject("neu")),

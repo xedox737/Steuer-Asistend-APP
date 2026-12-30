@@ -22,7 +22,8 @@ import java.util.Locale
 
 data class OffeneMiete(val name: String, val propertyId: String, val unitId: String, val monat: YearMonth, val fehlt: Double, val soll: Double, val ist: Double)
 data class Termin(val titel: String, val datum: LocalDate?, val propertyId: String)
-data class Dokument(val titel: String, val propertyId: String, val datum: String)
+/** [text] ist der erkannte Wortlaut, [ausBeleg]: Es ist das Original eines Belegs. */
+data class Dokument(val titel: String, val propertyId: String, val datum: String, val id: String = "", val unitId: String = "", val typ: String = "", val text: String = "", val ausBeleg: Boolean = false)
 
 /** Lesender Zugang zum Bestand, ein fester Stand je Frage. Der Assistent kennt weder Datenbank noch Oberfläche und kann hierüber nichts ändern. */
 interface AssistentDaten {
@@ -33,6 +34,8 @@ interface AssistentDaten {
     suspend fun offeneMieten(monate: List<YearMonth>): List<OffeneMiete>
     suspend fun wiederkehrend(): List<Wiederkehrend>
     suspend fun aufgaben(): List<Termin>
+    /** Nummern aller Aufgaben, auch der erledigten. */
+    suspend fun aufgabenIds(): Set<String>
     suspend fun belege(): List<Receipt>
     suspend fun buchungen(): List<BankTransaction>
     /** Buchungen, zu denen noch ein Beleg oder eine Zuordnung fehlt. */
@@ -58,6 +61,7 @@ enum class Bereich { MIETEN, BELEGE, BANK, IMMOBILIEN, DOKUMENTE, GEDAECHTNIS }
 sealed interface Ziel {
     data class Beleg(val id: Int) : Ziel
     data class Buchung(val id: String) : Ziel
+    data class Dokument(val id: String) : Ziel
     data class Seite(val bereich: Bereich) : Ziel
 }
 enum class Zeilenart { BELEG, BUCHUNG, MIETE, REGELMAESSIG, AUFGABE, DOKUMENT, NOTIZ, GELERNTES, VORWISSEN, IMMOBILIE, HINWEIS }
@@ -65,23 +69,25 @@ data class Zeile(val art: Zeilenart, val titel: String, val untertitel: String =
 
 /** [verstanden] zeigt, wonach wirklich gesucht wurde, damit ein Missverständnis auffällt. */
 data class Antwort(val verstanden: String, val text: String, val zahl: Double? = null, val zeilen: List<Zeile> = emptyList(), val hinweise: List<Zeile> = emptyList(), val fuss: String = "",
-    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Antwort auf einen Auftrag; geändert ist damit noch nichts. */ val auftrag: Boolean = false, val vorschlaege: List<Belegvorschlag> = emptyList(), val buchungsvorschlaege: List<Buchungsvorschlag> = emptyList(),
+    /** Es passt nur ein Teil der Wörter. */ val ungenau: Boolean = false, /** Antwort auf einen Auftrag; geändert ist damit noch nichts. */ val auftrag: Boolean = false, val vorschlaege: List<Belegvorschlag> = emptyList(), val buchungsvorschlaege: List<Buchungsvorschlag> = emptyList(), val fristvorschlaege: List<Fristvorschlag> = emptyList(),
     /** Ein passender Auftrag, den der Nutzer antippen kann. */ val weiter: String = "", /** Name der KI, die geholfen hat, die Frage zu verstehen. */ val mitKi: String = "")
 
 /** Beantwortet Fragen aus dem Bestand. Alle Summen rechnet diese Klasse, auch wenn eine KI beim Verstehen hilft. */
 class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFragen.Eingabe, Antwort> {
     /** [propertyId] ist die im Assistenten gewählte Immobilie. Nennt die Frage selbst eine, gilt die. */
-    data class Eingabe(val text: String, val propertyId: String = "", /** Der Beleg, der gerade offen ist. */ val belegId: Int? = null, /** Oder die Bankbuchung. */ val buchungId: String? = null)
+    data class Eingabe(val text: String, val propertyId: String = "", /** Der Beleg, der gerade offen ist. */ val belegId: Int? = null, /** Oder die Bankbuchung. */ val buchungId: String? = null, /** Oder das Dokument. */ val dokumentId: String? = null)
 
     override val stufe = Gefahrenstufe.LESEN
 
     override suspend fun ausfuehren(eingabe: Eingabe): Antwort {
+        if (nachFristen(eingabe)) return fristen(eingabe)
         verstanden(eingabe)?.let { return vorschlagenFuer(it, eingabe) }
         return beantworten(FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch()).inAuswahl(eingabe))
     }
 
     private fun Frage.inAuswahl(eingabe: Eingabe) = if (eingabe.propertyId.isEmpty() || immobilien.isNotEmpty() || einheiten.isNotEmpty()) this else copy(immobilien = setOf(eingabe.propertyId))
 
+    private fun nachFristen(eingabe: Eingabe) = FristenVerstehen.gemeint(eingabe.text, eingabe.dokumentId != null)
     private suspend fun verstanden(eingabe: Eingabe) = AuftragVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null)
     private suspend fun vorschlagenFuer(auftrag: Auftrag, eingabe: Eingabe) = if (auftrag.bank && auftrag.absage.isEmpty()) buchungenVorschlagen(auftrag, eingabe) else vorschlagen(auftrag, eingabe)
     /** Ob die KI nach einem Auftrag gefragt wird statt nach einer Frage. */
@@ -91,6 +97,8 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     suspend fun auftrag(eingabe: Eingabe, bisher: Antwort): String? {
         val nichts = bisher.ungenau || bisher.zahl == null && bisher.zeilen.isEmpty()
         return when {
+            // Der Text eines Dokuments geht an keine KI; Fristen erkennt die App selbst.
+            nachFristen(eingabe) -> null
             // Eine Rückfrage wegen mehrerer Häuser oder Kategorien kann nur der Nutzer klären.
             bisher.auftrag -> if (verstanden(eingabe)?.unbekannt == true) FrageDeuten.auftragFuerAuftrag(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null) else null
             // Auch wenn eine Suche nebenbei etwas gefunden hat: Der Text spricht vom offenen Beleg oder der offenen Buchung.
@@ -311,7 +319,39 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         } + daten.wiederkehrend().filter { it.erinnern && it.stand != WiederkehrendStand.BEENDET && it.naechste <= bis && frage.passtOrt(it.propertyId, "") }
             .map { it.naechste to zeile(it, if (it.fehlt) "erwartet um den" else "etwa am") }
         return Antwort(verstanden("Was ansteht", frage, frage.zeitraum?.text ?: "bis ${tag(bis)}"), if (zeilen.isEmpty()) "Es steht nichts an." else "Das steht an:",
-            zeilen = zeilen.sortedBy { it.first ?: LocalDate.MAX }.map { it.second })
+            zeilen = zeilen.sortedBy { it.first ?: LocalDate.MAX }.map { it.second },
+            weiter = if (FristenVorschlagen(daten).ausfuehren(durchsuchbare(frage)).vorschlaege.isEmpty()) "" else FRISTEN_VORSCHLAGEN)
+    }
+
+    /** Originale von Belegen bleiben außen vor: Ob eine Rechnung bezahlt ist, zeigt die Bank. */
+    private suspend fun durchsuchbare(frage: Frage): List<Dokument> {
+        val haeuser = daten.woerterbuch().immobilien.map { it.id }.toSet()
+        return daten.dokumente().filter { it.propertyId in haeuser && it.text.isNotBlank() && !it.ausBeleg && frage.passtOrt(it.propertyId, it.unitId) }
+    }
+
+    /** Fristen aus dem offenen Dokument, aus genannten Dokumenten oder aus allen. */
+    private suspend fun fristen(eingabe: Eingabe): Antwort {
+        fun nein(text: String) = Antwort("", text, auftrag = true)
+        val offen = eingabe.dokumentId?.takeIf { FristenVerstehen.nurOffenes(eingabe.text) }?.let { id -> daten.dokumente().firstOrNull { it.id == id } }
+        val frage = FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), Thema.OHNE_ZUORDNUNG).inAuswahl(eingabe)
+        val dokumente = if (offen != null) {
+            if (offen.text.isBlank()) return nein("Der Text dieses Dokuments ist noch nicht erkannt. Warte kurz oder lade das Original, dann frag noch einmal.")
+            if (daten.woerterbuch().immobilien.none { it.id == offen.propertyId }) return nein("Dieses Dokument gehört zu keiner Immobilie. Eine Aufgabe braucht eine.")
+            listOf(offen)
+        } else {
+            val namen = daten.woerterbuch().let { buch -> (buch.immobilien.flatMap { listOf(it.name, it.adresse) } + buch.einheiten.map { it.name }).flatMap { BelegText.norm(it).split(' ') } }.toSet()
+            val genannt = FristenVerstehen.genannt(eingabe.text).filterNot { it in namen }
+            durchsuchbare(frage).filter { genannt.isEmpty() || enthaelt(genannt, it.titel, it.typ) }.ifEmpty { return nein("Dazu habe ich kein Dokument mit erkanntem Text gefunden.") }
+        }
+        val ergebnis = FristenVorschlagen(daten).ausfuehren(dokumente)
+        val nebenbei = listOfNotNull(ergebnis.angelegt.takeIf { it > 0 }?.let { if (it == 1) "Eine Frist ist schon eingetragen." else "$it Fristen sind schon eingetragen." },
+            ergebnis.vorbei.takeIf { it > 0 }?.let { if (it == 1) "Eine liegt in der Vergangenheit." else "$it liegen in der Vergangenheit." })
+        val wo = if (dokumente.size == 1) "„${dokumente.single().titel}“" else "${dokumente.size} Dokumente"
+        return Antwort("Fristen · $wo", (listOf(when (ergebnis.vorschlaege.size) {
+            0 -> "Ich habe keine neue Frist gefunden."
+            1 -> "Eine Frist gefunden. Eingetragen wird sie erst, wenn du sie übernimmst."
+            else -> "${ergebnis.vorschlaege.size} Fristen gefunden. Eingetragen wird erst, was du übernimmst."
+        }) + nebenbei).joinToString(" "), fristvorschlaege = ergebnis.vorschlaege, auftrag = true, fuss = "Ich finde nur Fristen, die mit Datum oder Dauer im Text stehen. Sieh im Original nach, bevor du dich darauf verlässt.")
     }
 
     private suspend fun belegzeile(beleg: Receipt): Zeile = Zeile(Zeilenart.BELEG, beleg.aussteller.ifBlank { "Ohne Aussteller" },
@@ -331,7 +371,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         val buch = daten.woerterbuch()
         fun name(id: String) = buch.immobilien.firstOrNull { it.id == id }?.name.orEmpty()
         val verbunden = daten.zahlungen().mapNotNull { if (it.belegId != null) it.buchungId else null }.toSet()
-        suspend fun treffer(passt: (List<String>) -> Boolean): List<Zeile> {
+        suspend fun treffer(/** Lange Texte zählen nur, wenn alles vorkommt; ein Wort steht fast überall. */ mitText: Boolean, passt: (List<String>) -> Boolean): List<Zeile> {
             val nurText = frage.zeitraum == null && frage.immobilien.isEmpty() && frage.einheiten.isEmpty()
             val notizen = if (frage.zeitraum != null || frage.suchwoerter.isEmpty() && frage.kategorien.isEmpty()) emptyList() else daten.notizen().filter { (frage.immobilien.isEmpty() || it.propertyId in frage.immobilien) && passt(listOf(it.text, it.haendler)) }
                 .map { Zeile(Zeilenart.NOTIZ, it.text, listOf("Deine Notiz", it.haendler, name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.GEDAECHTNIS)) }
@@ -345,15 +385,15 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
             val buchungen = daten.buchungen().filter { b -> b.transactionId !in verbunden && frage.passtOrt(b.propertyId, b.unitId) && (frage.zeitraum == null || datum(b.bookingDate)?.let { it in frage.zeitraum } == true) &&
                 passt(listOf(b.counterparty, b.purpose, b.category, b.subcategory)) }.sortedByDescending { it.bookingDate }
                 .map { b -> Zeile(Zeilenart.BUCHUNG, b.counterparty.ifBlank { b.purpose }.ifBlank { "Buchung" }, listOfNotNull(datum(b.bookingDate)?.let(::tag), if (b.isIncome) "Eingang" else "Ausgang").joinToString(" · "), b.absoluteAmount, Ziel.Buchung(b.transactionId)) }
-            val dokumente = daten.dokumente().filter { d -> frage.einheiten.isEmpty() && (frage.immobilien.isEmpty() || d.propertyId in frage.immobilien) && (frage.zeitraum == null || datum(d.datum)?.let { it in frage.zeitraum } == true) && passt(listOf(d.titel)) }
-                .map { Zeile(Zeilenart.DOKUMENT, it.titel, listOf("Dokument", datum(it.datum)?.let(::tag).orEmpty(), name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = Ziel.Seite(Bereich.DOKUMENTE)) }
+            val dokumente = daten.dokumente().filter { d -> frage.einheiten.isEmpty() && (frage.immobilien.isEmpty() || d.propertyId in frage.immobilien) && (frage.zeitraum == null || datum(d.datum)?.let { it in frage.zeitraum } == true) && (passt(listOf(d.titel)) || mitText && passt(listOf(d.titel, d.text))) }
+                .map { Zeile(Zeilenart.DOKUMENT, it.titel, listOf(if (passt(listOf(it.titel))) "Dokument" else "Steht im Dokument", datum(it.datum)?.let(::tag).orEmpty(), name(it.propertyId)).filter(String::isNotBlank).joinToString(" · "), ziel = if (it.id.isEmpty()) Ziel.Seite(Bereich.DOKUMENTE) else Ziel.Dokument(it.id)) }
             return notizen + mieter + gelernt + wissen + belege + buchungen + dokumente
         }
         // Eine Kategorie kennt nur die KI aus der Frage; sie darf irgendwo im Eintrag stehen.
         fun kategorie(texte: List<String>) = frage.kategorien.isEmpty() || BelegText.norm(texte.joinToString(" ")).let { text -> frage.kategorien.any { BelegText.norm(it) in text } }
-        val genau = treffer { texte -> enthaelt(frage.suchwoerter, *texte.toTypedArray()) && kategorie(texte) }
+        val genau = treffer(frage.suchwoerter.isNotEmpty()) { texte -> enthaelt(frage.suchwoerter, *texte.toTypedArray()) && kategorie(texte) }
         if (genau.isNotEmpty() || frage.suchwoerter.size < 2) return Antwort(kopf, if (genau.isEmpty()) "Dazu habe ich nichts gefunden." else if (genau.size == 1) "Ein Treffer:" else "${genau.size} Treffer:", zeilen = genau)
-        val teilweise = treffer { texte -> frage.suchwoerter.any { enthaelt(listOf(it), *texte.toTypedArray()) } && kategorie(texte) }
+        val teilweise = treffer(false) { texte -> frage.suchwoerter.any { enthaelt(listOf(it), *texte.toTypedArray()) } && kategorie(texte) }
         return Antwort(kopf, if (teilweise.isEmpty()) "Dazu habe ich nichts gefunden." else "Nichts mit allen Wörtern. ${if (teilweise.size == 1) "Ein Treffer passt" else "${teilweise.size} Treffer passen"} teilweise:", zeilen = teilweise, ungenau = true)
     }
 
@@ -364,6 +404,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     }
 
     private companion object {
+        const val FRISTEN_VORSCHLAGEN = "Fristen aus Dokumenten vorschlagen"
         const val BELEGE_ZUORDNEN = "Vorschläge für Belege ohne Zuordnung"
         const val BUCHUNGEN_ZUORDNEN = "Vorschläge für offene Buchungen"
         /** Bei mehr Buchungen steht nur die Zahl derer ohne Vorschlag da. */
