@@ -25,7 +25,7 @@ data class Belegziel(val propertyId: String? = null, /** Leer: das ganze Haus. *
 
 /** Ein Vorschlag ändert noch nichts. Übernommen wird er nur mit [VorschlagUebernehmen]. */
 data class Belegvorschlag(val belegId: Int, val internalId: String, val name: String, val datum: String, val betrag: Double, val alt: Belegstand, val neu: Belegstand,
-    val aenderungen: List<Aenderung>, val gruende: List<String>, /** Was danach noch fehlt. */ val fehlt: List<String>, val ziel: Belegziel)
+    val aenderungen: List<Aenderung>, val gruende: List<String>, /** Was danach noch fehlt. */ val fehlt: List<String>, val ziel: Belegziel) : Vorschlag
 
 /** Schlägt vor, was an einem Beleg fehlt oder was der Nutzer verlangt hat. Schon Eingetragenes ändert sie nur auf ausdrücklichen Wunsch. */
 class BelegVorschlagen(private val daten: AssistentDaten) : Aktion<BelegVorschlagen.Eingabe, Belegvorschlag> {

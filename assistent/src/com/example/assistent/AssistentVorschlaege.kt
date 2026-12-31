@@ -170,8 +170,9 @@ private fun dayTitle(day: LocalDate?, today: LocalDate) = when (day) { null -> "
 
 /** Protokoll nach Vorlage, nach Tagen gruppiert. */
 @Composable
-internal fun ChangeLog(entries: List<Protokolleintrag>, state: AssistentStand, talk: AssistentGespraech, open: (Ziel) -> Unit) = Column(Modifier.fillMaxWidth().testTag("assistant_log"), Arrangement.spacedBy(10.dp)) {
-    if (entries.isEmpty()) Ui2Card { SettingsNote("Noch nichts übernommen. Sobald du einen Vorschlag des Assistenten übernimmst, steht er hier.") }
+internal fun ChangeLog(entries: List<Protokolleintrag>, state: AssistentStand, talk: AssistentGespraech, onSeen: (String) -> Unit, open: (Ziel) -> Unit) = Column(Modifier.fillMaxWidth().testTag("assistant_log"), Arrangement.spacedBy(10.dp)) {
+    LaunchedEffect(entries.firstOrNull()?.zeit) { entries.firstOrNull()?.let { onSeen(it.zeit) } }
+    if (entries.isEmpty()) Ui2Card { SettingsNote("Noch nichts geändert. Was du übernimmst oder der Assistent selbst erledigt, steht hier.") }
     val today = LocalDate.now()
     var shown by rememberSaveable { mutableIntStateOf(20) }
     entries.take(shown).groupBy { runCatching { LocalDateTime.parse(it.zeit).toLocalDate() }.getOrNull() }.forEach { (day, list) ->
@@ -183,6 +184,7 @@ internal fun ChangeLog(entries: List<Protokolleintrag>, state: AssistentStand, t
                 val undone = entry.zurueckgenommen.isNotEmpty()
                 Ui2ListRow(entry.name, Modifier.testTag("assistant_log_${entry.id}"), entry.aenderungen.joinToString(" · ") { "${it.angabe.titel}: ${it.alt.ifBlank { "leer" }} → ${it.neu}" },
                     if (undone) Icons.Outlined.Undo else icon, if (undone) Ui2Tone.Neutral else Ui2Tone.Ai, onClick = { open(target) })
+                if (entry.selbst) Ui2Badge("Selbst erledigt", Ui2Tone.Ai, Modifier.testTag("assistant_log_self_${entry.id}"))
                 if (undone) Ui2Badge("Zurückgenommen", Ui2Tone.Neutral)
                 else TextButton({ talk.zuruecknehmen(entry) }, Modifier.testTag("assistant_log_undo_${entry.id}"), enabled = !state.laeuft) { Text("Rückgängig") }
                 state.fehler[entry.eingriff.schluessel]?.let { if (!undone) SettingsError(it, "assistant_log_error_${entry.id}") }

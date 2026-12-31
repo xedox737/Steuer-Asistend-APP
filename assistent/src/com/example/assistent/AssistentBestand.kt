@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 /** Stand des Bestands für eine Frage, mit denselben Zahlen wie auf Startseite und Mietseiten. Liest nur. */
 internal suspend fun assistentBestand(
     context: Context, database: AppDatabase, immobilien: List<PropertyMetadata>, einheitenVon: (PropertyMetadata) -> List<WohneinheitStatus>,
-    notizen: List<Notiz>, gelerntes: List<LearnedVendorRule>,
+    notizen: List<Notiz>, gelerntes: List<LearnedVendorRule>, freiheiten: Map<Aufgabe, Freiheit>,
     wiederkehrend: suspend (List<Receipt>, List<BankTransaction>, List<BankReceiptLink>, List<BankRentAssignment>, List<BankLoanAssignment>) -> List<Wiederkehrend>
 ): AssistentDaten = withContext(Dispatchers.IO) {
     val belege = database.receiptDao().getAllReceiptsList()
@@ -97,6 +97,7 @@ internal suspend fun assistentBestand(
         override suspend fun zuordnung(beleg: Receipt) = erkennen.zuordnen(beleg, bekannt.copy(ausBuchung = buchungVon[beleg.id]?.singleOrNull()?.let(buchungNachId::get)))
         override fun istOffen(buchung: BankTransaction) = BankCompactUiPolicy.isOpen(buchung)
         override suspend fun buchungswissen(buchung: BankTransaction) = bankwissen.wissen(buchung)
+        override fun erlaubt(aufgabe: Aufgabe) = freiheiten[aufgabe] != Freiheit.AUS
     }
 }
 
@@ -114,7 +115,7 @@ private fun AssistentStand.eingabe(frage: String) = AssistentFragen.Eingabe(frag
 /** Beleg, Bankbuchung oder Dokument auf der Seite hinter dem Assistenten. */
 internal data class Offenes(val belegId: Int? = null, val buchungId: String? = null, val dokumentId: String? = null)
 
-/** Führt bestätigte Vorschläge aus. Nur hier ändert der Assistent etwas. */
+/** Führt Vorschläge aus. Nur hier ändert der Assistent etwas. */
 internal class AssistentAenderungen(private val scope: CoroutineScope, private val belege: Belegablage, private val protokoll: ProtokollPrefsSpeicher, private val gehirn: GehirnSpeicher, private val buchungen: Buchungsablage, private val aufgaben: Aufgabenablage, private val danach: () -> Unit) {
     private val _eintraege = MutableStateFlow(protokoll.alle())
     val eintraege = _eintraege.asStateFlow()
@@ -124,6 +125,20 @@ internal class AssistentAenderungen(private val scope: CoroutineScope, private v
     fun uebernehmen(vorschlag: Buchungsvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { BuchungsvorschlagUebernehmen(buchungen, protokoll).ausfuehren(vorschlag) }
     fun uebernehmen(vorschlag: Fristvorschlag, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { FristUebernehmen(aufgaben, protokoll).ausfuehren(vorschlag) }
     fun zuruecknehmen(id: String, fertig: (Aenderungsergebnis) -> Unit) = ausfuehren(fertig) { AenderungZuruecknehmen(belege, protokoll, gehirn, buchungen, aufgaben).ausfuehren(id) }
+
+    /** Ohne einzelne Bestätigung, weil der Nutzer die Aufgabe freigegeben hat. Falsch: gerade gesperrt, später noch einmal. */
+    suspend fun selbst(vorschlag: Vorschlag): Boolean = try {
+        OfflineBackupCoordinator.shared.launch(scope, Dispatchers.IO) {
+            try {
+                when (vorschlag) {
+                    is Belegvorschlag -> VorschlagUebernehmen(belege, protokoll, gehirn, selbst = true).ausfuehren(vorschlag)
+                    is Buchungsvorschlag -> BuchungsvorschlagUebernehmen(buchungen, protokoll, selbst = true).ausfuehren(vorschlag)
+                    is Fristvorschlag -> FristUebernehmen(aufgaben, protokoll, selbst = true).ausfuehren(vorschlag)
+                }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { com.example.util.DiagnosticLog.e("Assistent", "Selbst Erledigtes konnte nicht gespeichert werden") }
+        }.join()
+        true
+    } catch (e: OfflineBackupValidationException) { false }
 
     private fun ausfuehren(fertig: (Aenderungsergebnis) -> Unit, aktion: suspend () -> Aenderungsergebnis) {
         try {

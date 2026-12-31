@@ -160,7 +160,7 @@ class UmbuchungLoesen internal constructor(private val ablage: Bankablage) : Akt
 
 /** Verknüpft eine Zahlung mit einem vorhandenen Beleg; der Beleg wird nicht kopiert. */
 class BelegZuordnen internal constructor(private val ablage: Bankablage, private val belege: Belegbestand) : Aktion<BelegZuordnen.Eingabe, BankErgebnis> {
-    data class Eingabe(val transactionId: String, val belegId: Int)
+    data class Eingabe(val transactionId: String, val belegId: Int, /** Falsch, wenn niemand hingesehen hat: Daraus wird nichts gelernt. */ val bestaetigt: Boolean = true)
 
     override val stufe = Gefahrenstufe.AENDERN
     override suspend fun ausfuehren(eingabe: Eingabe): BankErgebnis = ablage.aendern {
@@ -170,7 +170,7 @@ class BelegZuordnen internal constructor(private val ablage: Bankablage, private
         if (!anteil.allowed) return@aendern BankErgebnis.Abgelehnt(BankFehler.PASST_NICHT, anteil.reason)
         bank.upsertLink(BankReceiptLink(linkId = BankLinkPolicy.linkId(buchung.transactionId, beleg.id, beleg.internalId),
             transactionId = buchung.transactionId, receiptId = beleg.id, receiptInternalId = beleg.internalId, allocatedAmount = anteil.amount,
-            status = BankLinkStatus.CONFIRMED, source = BankLinkSource.NUTZER_BESTAETIGT, createdAt = zeit()))
+            status = BankLinkStatus.CONFIRMED, source = if (eingabe.bestaetigt) BankLinkSource.NUTZER_BESTAETIGT else BankLinkSource.AUTO_VORSCHLAG, createdAt = zeit()))
         val unitId = belege.unitId(beleg)
         if ((buchung.propertyId.isBlank() && beleg.propertyId.isNotBlank()) || (buchung.unitId.isBlank() && unitId.isNotBlank()))
             bank.upsertTransaction(buchung.copy(propertyId = buchung.propertyId.ifBlank { beleg.propertyId }, unitId = buchung.unitId.ifBlank { unitId }))
@@ -178,6 +178,7 @@ class BelegZuordnen internal constructor(private val ablage: Bankablage, private
             belege.speichern(beleg.copy(zahlungsart = it.method, zahlungsartQuelle = it.source, zahlungsartConfidence = it.confidence))
         }
         statusNeuBerechnen(buchung.transactionId)
+        if (!eingabe.bestaetigt) return@aendern BankErgebnis.Geaendert(listOf(buchung))
         // Die Bestätigung ist ein Beispiel für die Lernregeln, schaltet aber nie eine Regel ein.
         val regeln = database.bankLearningRuleDao()
         val lernen = BankLearningService(regeln)

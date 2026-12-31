@@ -145,6 +145,25 @@ class AssistentBuchungenTest {
         assertEquals("", zurueck(ergebnis.protokollId).fehler); assertTrue(links().isEmpty()); assertEquals(vorher, jetzt("dach")); assertEquals(beleg, belegJetzt(7).copy(displayId = beleg.displayId))
     }
 
+    private fun selbst(vararg ids: String) = runBlocking { SelbstVorschlagen(daten()).ausfuehren(SelbstVorschlagen.Eingabe(buchungen = ids.map(::jetzt))).filterIsInstance<Buchungsvorschlag>() }
+
+    @Test fun `erledigt selbst nur Eindeutiges und lernt nicht daraus`() {
+        // Kategorie wie früher ist eine Vermutung; zwei Belege, Miete, Rate und Unbekanntes sowieso.
+        assertEquals(listOf("dach", "raus"), selbst("g3", "dach", "raus", "doppelt", "miete", "rate", "markt").map { it.transactionId })
+        val vorher = jetzt("dach"); val beleg = belegJetzt(7)
+        val ergebnis = runBlocking { BuchungsvorschlagUebernehmen(ablage, protokoll, selbst = true).ausfuehren(selbst("dach").single()) }; assertEquals("", ergebnis.fehler)
+        assertEquals(BankLinkSource.AUTO_VORSCHLAG to BankLinkStatus.CONFIRMED, links().single().let { it.source to it.status }); assertTrue(prefs.eintrag(ergebnis.protokollId)!!.selbst)
+        assertTrue("Kein Beispiel für Lernregeln", db.query("SELECT * FROM bank_rule_evidence", null).use { it.count == 0 })
+        assertEquals("", zurueck(ergebnis.protokollId).fehler); assertEquals(vorher, jetzt("dach")); assertEquals(beleg, belegJetzt(7).copy(displayId = beleg.displayId))
+        uebernehmen(vorschlag("Verbinde sie mit dem Beleg", "dach")); assertEquals(BankLinkSource.NUTZER_BESTAETIGT, links().single().source); assertTrue(db.query("SELECT * FROM bank_rule_evidence", null).use { it.count == 1 })
+    }
+
+    @Test fun `lässt die Finger davon, wenn zwei Buchungen zum selben Beleg passen`() {
+        runBlocking { db.bankDao().insertTransactions(listOf(tx("dach2", -500.0, "Dach Muster GmbH", "2026-03-04"))) }; assertTrue(selbst("dach", "dach2").isEmpty()); assertEquals("Vorschlagen geht weiter", 7, vorschlag("Verbinde sie mit dem Beleg", "dach").belegId)
+        // Vielleicht eine Umbuchung: ohne IBAN nur ein Vorschlag.
+        runBlocking { db.bankDao().insertTransactions(listOf(tx("weg", -410.0, "Eigenes Konto", "2026-04-10"), tx("da", 410.0, "Eigenes Konto", "2026-04-10", "spar"))) }; assertTrue(selbst("weg", "da").isEmpty())
+    }
+
     @Test fun `verbindet beide Seiten einer Umbuchung und trennt beide`() {
         val raus = jetzt("raus"); val rein = jetzt("rein"); val ergebnis = uebernehmen(vorschlag("Diese Buchung zuordnen", "raus")); assertEquals("", ergebnis.fehler)
         assertEquals("rein" to "raus", jetzt("raus").linkedTransferTransactionId to jetzt("rein").linkedTransferTransactionId)

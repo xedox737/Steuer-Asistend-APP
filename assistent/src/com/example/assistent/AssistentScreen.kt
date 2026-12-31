@@ -34,6 +34,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.*
 import com.example.api.ReceiptAnalysisProvider
 import com.example.assistent.regeln.Antwort
+import com.example.assistent.regeln.Aufgabe
+import com.example.assistent.regeln.Freiheit
 import com.example.assistent.regeln.Bereich
 import com.example.assistent.regeln.Vorschau
 import com.example.assistent.regeln.Zeile
@@ -50,17 +52,27 @@ internal object AssistentModul : AssistentVertrag {
         if (!LocalDarstellung.current.assistent) return
         val open = viewModel.assistent.stand.collectAsStateWithLifecycle().value.offen
         val colors = Ui2Tone.Ai.colors
+        val done = selfDone(viewModel)
         Surface({ viewModel.assistent.oeffnen(!open) }, Modifier.padding(end = (if (tablet) Ui2.screenPaddingTablet else Ui2.screenPadding) - 4.dp).size(48.dp).testTag("assistant_button"),
             shape = RoundedCornerShape(14.dp), color = colors.content, contentColor = colors.container) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, if (open) "Assistent schließen" else "Assistent öffnen", Modifier.size(24.dp)) }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.AutoAwesome, if (open) "Assistent schließen" else if (done > 0) "Assistent öffnen, ${doneText(done)}" else "Assistent öffnen", Modifier.size(24.dp))
+                // Damit nichts unbemerkt geändert wird.
+                if (done > 0 && !open) Badge(Modifier.align(Alignment.TopEnd).padding(4.dp).testTag("assistant_button_done"), containerColor = colors.container, contentColor = colors.content) { Text(if (done > 99) "99+" else "$done") }
+            }
         }
     }
+
+    @Composable
+    override fun Selbststaendigkeit(viewModel: ReceiptViewModel) = AutonomyChoices(viewModel)
+    @Composable
+    override fun SelbststaendigkeitGrenzen(viewModel: ReceiptViewModel) = AutonomyLimits()
 
     /** Dieselbe Liste wie im Assistenten, für die KI-Einstellungen. */
     @Composable
     override fun Protokoll(viewModel: ReceiptViewModel) {
         val talk = viewModel.assistent
-        ChangeLog(talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty(), talk.stand.collectAsStateWithLifecycle().value, talk) { openTarget(viewModel, it) }
+        ChangeLog(talk.aenderungen?.eintraege?.collectAsStateWithLifecycle()?.value.orEmpty(), talk.stand.collectAsStateWithLifecycle().value, talk, viewModel.assistentSelbst::angesehen) { openTarget(viewModel, it) }
     }
 
     /** Auf breiten Fenstern eine Leiste neben der Seite, sonst ein Blatt darüber. Die Seite dahinter bleibt, wie sie ist. */
@@ -106,6 +118,8 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
     val documentId by viewModel.shownDocumentId.collectAsStateWithLifecycle()
     val receiptId by viewModel.selectedReceiptDetailId.collectAsStateWithLifecycle()
     val open = { target: Ziel -> onLeave(); openTarget(viewModel, target) }
+    val freedom = viewModel.assistentSelbst.stand.collectAsStateWithLifecycle().value.freiheiten
+    fun may(task: Aufgabe) = freedom[task] != Freiheit.AUS
     val scroll = rememberScrollState()
     BackHandler(state.vorschau != null, talk::nichtSenden)
     BackHandler(state.protokollOffen) { talk.protokoll(false) }
@@ -128,19 +142,21 @@ private fun AssistantContent(viewModel: ReceiptViewModel, state: AssistentStand,
                 Ui2PropertyPicker(names.firstOrNull { it.first == state.propertyId }?.second ?: "Alle Immobilien", "Dafür gelten die Antworten", names, state.propertyId, "assistant_property", talk::immobilie)
             }
             val question = state.frage
-            if (state.protokollOffen) ChangeLog(history, state, talk, open)
+            if (state.protokollOffen) ChangeLog(history, state, talk, viewModel.assistentSelbst::angesehen, open)
             else if (question == null) {
-                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu, Fristen aus Dokumenten trage ich als Aufgabe ein; geändert wird erst, wenn du es übernimmst. " +
+                val done = selfDone(viewModel)
+                if (done > 0) Suggestion(Icons.Outlined.TaskAlt, "${doneText(done)} – ansehen", "assistant_self_done") { talk.protokoll(true) }
+                Bubble { Text("Ich suche in deinen Daten und im Gedächtnis und rechne Summen aus. Belege und Bankbuchungen ordne ich auf Wunsch zu, Fristen aus Dokumenten trage ich als Aufgabe ein; ${if (Freiheit.SELBST in freedom.values) "ohne Nachfrage nur, was du unter „Selbstständigkeit“ erlaubt hast" else "geändert wird erst, wenn du es übernimmst"}. " +
                     if (helps) "Verstehe ich dich nicht, hilft die lokale KI. Rechnen macht immer die App, und nichts verlässt das Gerät."
                     else if (cloud != null) "Verstehe ich dich nicht, kannst du ${cloud.titel} dazuholen. Vorher siehst du genau, was gesendet wird. Rechnen macht immer die App." else "Dafür brauche ich keine KI, und nichts verlässt das Gerät.", style = MaterialTheme.typography.bodyMedium) }
-                if (screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
-                if (screen == AppScreen.BANK) (if (transactionId != null) "Diese Buchung zuordnen" else "Vorschläge für offene Buchungen").let { text -> Suggestion(Icons.Outlined.AccountBalance, text, "assistant_suggestion_bank") { ask(text) } }
-                if (documentId != null || screen == AppScreen.DOCUMENTS) (if (documentId != null) "Fristen in diesem Dokument" else "Fristen aus Dokumenten vorschlagen").let { text -> Suggestion(Icons.Outlined.CalendarMonth, text, "assistant_suggestion_document") { ask(text) } }
+                if (may(Aufgabe.BELEGE) && screen == AppScreen.RECEIPT_DETAIL && receiptId != null) Suggestion(Icons.Outlined.Sell, "Diesen Beleg zuordnen") { ask("Diesen Beleg zuordnen") }
+                if (may(Aufgabe.BUCHUNGEN) && screen == AppScreen.BANK) (if (transactionId != null) "Diese Buchung zuordnen" else "Vorschläge für offene Buchungen").let { text -> Suggestion(Icons.Outlined.AccountBalance, text, "assistant_suggestion_bank") { ask(text) } }
+                if (may(Aufgabe.FRISTEN) && (documentId != null || screen == AppScreen.DOCUMENTS)) (if (documentId != null) "Fristen in diesem Dokument" else "Fristen aus Dokumenten vorschlagen").let { text -> Suggestion(Icons.Outlined.CalendarMonth, text, "assistant_suggestion_document") { ask(text) } }
                 val year = remember { java.time.LocalDate.now().year }
                 listOf(Icons.Outlined.Payments to "Welche Mieten sind offen?", Icons.Outlined.CalendarMonth to "Was steht als Nächstes an?", Icons.Outlined.ReceiptLong to "Welche Rechnungen fehlen?",
                     Icons.Outlined.Calculate to "Was habe ich $year ausgegeben?", Icons.Outlined.Description to "Belege ohne Zuordnung").forEach { (icon, text) -> Suggestion(icon, text) { ask(text) } }
                 Suggestion(Icons.Outlined.Psychology, "Im Gedächtnis nachsehen") { open(Ziel.Seite(com.example.assistent.regeln.Bereich.GEDAECHTNIS)) }
-                if (history.isNotEmpty()) Suggestion(Icons.Outlined.History, "Was du übernommen hast", "assistant_history") { talk.protokoll(true) }
+                if (history.isNotEmpty()) Suggestion(Icons.Outlined.History, "Was geändert wurde", "assistant_history") { talk.protokoll(true) }
                 if (state.zuletzt.isNotEmpty()) {
                     Text("Zuletzt gefragt", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     state.zuletzt.forEachIndexed { index, text -> Suggestion(Icons.Outlined.Search, text, "assistant_recent_$index") { ask(text) } }

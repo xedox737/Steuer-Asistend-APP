@@ -65,6 +65,26 @@ class VorschlagTest {
         mitWohnung.frage("Ordne den Beleg Haus A zu", 4).vorschlaege.single().let { assertEquals("a", it.neu.propertyId); assertEquals("" to "", it.neu.unitId to it.neu.einheit); assertEquals(listOf("Immobilie: Haus B > Haus A", "Wohnung: WE02 > Ganzes Haus"), it.zeilen()) }
     }
 
+    private fun selbst(daten: AssistentDaten, vararg belege: Receipt) = runBlocking { SelbstVorschlagen(daten).ausfuehren(SelbstVorschlagen.Eingabe(belege.toList())).filterIsInstance<Belegvorschlag>() }
+    private fun regel(haus: String = "", eigene: Boolean = true, oft: Int = 1) = GehirnEintrag("Sanitär Beispiel GmbH", reparatur, "Sanitär", "", count = oft, eigene = eigene, propertyId = haus)
+
+    @Test fun `erledigt selbst nur, was sicher ist`() {
+        val neu = beleg(3)
+        assertTrue("Wie früher ist nur eine Vermutung", selbst(Daten(frueher + neu), neu).isEmpty())
+        assertEquals(listOf("Immobilie: leer > Haus A", "Kategorie: leer > Sanitär"), selbst(Daten(listOf(neu), listOf(regel("a"))), neu).single().zeilen())
+        assertEquals("Oft bestätigte Kategorie, der Ort bleibt offen", listOf("Kategorie: leer > Sanitär"), selbst(Daten(listOf(neu), listOf(regel("a", eigene = false, oft = 5))), neu).single().zeilen())
+        assertTrue("Einmal gesehen reicht nicht", selbst(Daten(listOf(neu), listOf(regel(eigene = false))), neu).isEmpty())
+        assertTrue("Freigegebenes nie", neu.copy(freigabestatus = "FREIGEGEBEN").let { selbst(Daten(listOf(it), listOf(regel("a"))), it) }.isEmpty())
+        val fertig = beleg(4, haus = "b", haupt = betrieb, unter = "Gartenpflege"); assertTrue("Eingetragenes bleibt", selbst(Daten(listOf(fertig), listOf(regel("a"))), fertig).isEmpty())
+    }
+
+    @Test fun `Ausgeschaltetes wird nicht vorgeschlagen`() {
+        val daten = object : AssistentDaten by Daten(frueher + beleg(3)) { override fun erlaubt(aufgabe: Aufgabe) = false }; val fragen = AssistentFragen(daten)
+        for ((text, aufgabe) in listOf("Diesen Beleg zuordnen" to Aufgabe.BELEGE, "Vorschläge für offene Buchungen" to Aufgabe.BUCHUNGEN, "Fristen aus Dokumenten vorschlagen" to Aufgabe.FRISTEN)) runBlocking {
+            val eingabe = AssistentFragen.Eingabe(text, belegId = 3); val antwort = fragen.ausfuehren(eingabe); assertEquals(text, aufgabe.aus, antwort.text); assertNull(fragen.auftrag(eingabe, antwort)) }
+        assertEquals("", runBlocking { fragen.ausfuehren(AssistentFragen.Eingabe("Belege ohne Zuordnung")) }.weiter)
+    }
+
     @Test fun `findet Belege über Händler und Liste`() {
         val daten = Daten(frueher + beleg(3) + beleg(4, "Neuer Händler") + beleg(5, "Muster Versicherung AG", haus = "b", haupt = betrieb, unter = "Gebäudeversicherung"))
         daten.frage("Vorschläge für Belege ohne Zuordnung").let { assertEquals(listOf("Auch die früheren Belege von Sanitär Beispiel GmbH gehören zu dieser Immobilie.", "Sanitär Beispiel GmbH war bei dir schon 2-mal „Sanitär“."), it.vorschlaege.single().gruende); assertEquals(listOf(3), it.vorschlaege.map { v -> v.belegId }); assertEquals(listOf("Neuer Händler"), it.zeilen.map { z -> z.titel }) }
@@ -180,6 +200,6 @@ internal object KeineBuchungen : Buchungsablage {
     override suspend fun buchung(id: String): BankTransaction? = null
     override suspend fun <T> zusammen(block: suspend () -> T) = block()
     override suspend fun sperre(transactionId: String, belegId: Int?): String? = null
-    override suspend fun aendern(vorschlag: Buchungsvorschlag) = error("Hier geht es nur um Belege")
+    override suspend fun aendern(vorschlag: Buchungsvorschlag, selbst: Boolean) = error("Hier geht es nur um Belege")
     override suspend fun zuruecksetzen(buchungen: List<BankTransaction>, verbindung: Belegverbindung?) = error("Hier geht es nur um Belege")
 }

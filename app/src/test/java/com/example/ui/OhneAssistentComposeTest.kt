@@ -39,7 +39,7 @@ class OhneAssistentComposeTest {
     @Test fun buttonSwitchAndLogDisappear() {
         assertNull(vm.assistentSitzung); ui.waitForIdle(); assertFalse(shown("assistant_button")); capture("ohne-start")
         ui.runOnIdle { vm.openSettingsPage("overview") }; waitFor("settings_overview"); capture("ohne-einstellungen"); assertFalse(shown("display_assistant"))
-        ui.runOnIdle { vm.openSettingsPage("ki") }; waitFor("settings_ki"); assertFalse(shown("settings_row_protocol")); ui.onAllNodesWithText("Assistent", substring = true).assertCountEquals(0); capture("ohne-ki")
+        ui.runOnIdle { vm.openSettingsPage("ki") }; waitFor("settings_ki"); assertFalse(shown("settings_row_protocol")); assertFalse(shown("settings_row_autonomy")); ui.onAllNodesWithText("Assistent", substring = true).assertCountEquals(0); capture("ohne-ki")
     }
 
     @Test fun storedLogStaysInTheBackupAndIsResetWithTheReceipts() {

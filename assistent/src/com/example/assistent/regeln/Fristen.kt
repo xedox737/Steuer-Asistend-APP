@@ -124,7 +124,7 @@ object FristenFinden {
 /** Eine Aufgabe unter „Aufgaben & Fristen“, wie der Assistent sie anlegt. */
 data class Fristaufgabe(val id: String, val propertyId: String, val unitId: String, val titel: String, val notiz: String, val faellig: String, val kategorie: String)
 
-data class Fristvorschlag(val aufgabe: Fristaufgabe, val dokumentId: String, val dokument: String, val fundstelle: String, val hinweis: String) {
+data class Fristvorschlag(val aufgabe: Fristaufgabe, val dokumentId: String, val dokument: String, val fundstelle: String, val hinweis: String) : Vorschlag {
     val aenderungen get() = listOf(Aenderung(Angabe.AUFGABE, "", aufgabe.titel), Aenderung(Angabe.FAELLIG, "", AssistentText.tag(aufgabe.faellig).ifEmpty { "ohne Datum" }))
 }
 
@@ -187,7 +187,7 @@ interface Aufgabenablage {
 data class Aufgabenstand(val aufgabe: Fristaufgabe, val erledigt: Boolean)
 
 /** Legt eine bestätigte Frist als Aufgabe an und schreibt sie ins Protokoll. */
-class FristUebernehmen(private val aufgaben: Aufgabenablage, private val protokoll: ProtokollSpeicher, private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Fristvorschlag, Aenderungsergebnis> {
+class FristUebernehmen(private val aufgaben: Aufgabenablage, private val protokoll: ProtokollSpeicher, private val selbst: Boolean = false, private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Fristvorschlag, Aenderungsergebnis> {
     override val stufe = Gefahrenstufe.AENDERN
 
     override suspend fun ausfuehren(eingabe: Fristvorschlag): Aenderungsergebnis {
@@ -196,7 +196,7 @@ class FristUebernehmen(private val aufgaben: Aufgabenablage, private val protoko
         if (AssistentText.tag(aufgabe.faellig).isEmpty()) return Aenderungsergebnis(fehler = "Bitte gib ein Datum an.")
         try {
             if (aufgaben.aufgabe(aufgabe.propertyId, aufgabe.id) != null) return Aenderungsergebnis(fehler = "Diese Frist steht schon unter „Aufgaben & Fristen“.")
-            val eintrag = Protokolleintrag(UUID.randomUUID().toString(), jetzt().truncatedTo(ChronoUnit.SECONDS).toString(), eingabe.dokument, Aufgabeneingriff(aufgabe, eingabe.dokumentId), eingabe.copy(aufgabe = aufgabe).aenderungen)
+            val eintrag = Protokolleintrag(UUID.randomUUID().toString(), jetzt().truncatedTo(ChronoUnit.SECONDS).toString(), eingabe.dokument, Aufgabeneingriff(aufgabe, eingabe.dokumentId), eingabe.copy(aufgabe = aufgabe).aenderungen, selbst = selbst)
             // Wie bei Belegen: erst das Protokoll, dann die Änderung.
             try { protokoll.sichern(eintrag) } catch (e: IllegalStateException) { return Aenderungsergebnis(fehler = "Das Protokoll konnte nicht gespeichert werden. Die Aufgabe wurde nicht angelegt.") }
             try { aufgaben.anlegen(aufgabe) } catch (e: Exception) { protokoll.entfernen(eintrag.id); throw e }

@@ -91,7 +91,7 @@ Vom Nutzer bestätigt: Belege vor den anderen Aufgaben. Die Schritte 1, 2, 3 und
 8. D1, D2: Dokumente und Fristen, dazu Vorwissen Mietrecht und Verwaltung. D2 ist eingebaut (Schritt 16d), ohne KI: feste Regeln lesen den erkannten Text, jede Frist nennt ihre Fundstelle. D1 läuft weiter über „Mit KI prüfen“ am Dokument. Das Vorwissen Mietrecht fehlt noch.
 9. F3, T1: Steuerhinweise und Texte, dazu Vorwissen Steuern.
 10. S1: Sprache.
-11. Ändern und Selbstständigkeit je Aufgabe (Schritte 16 und 17).
+11. ✓ Ändern und Selbstständigkeit je Aufgabe (Schritte 16 und 17), für Belege, Bankbuchungen und Fristen. An eine Cloud-KI geht weiterhin nichts ohne Vorschau und Antippen.
 
 ## Nachweis
 Vor jeder Freigabe wird mit einer festen Sammlung erfundener Belege und Dokumente gemessen: richtige, falsche und als unsicher markierte Felder. Ein falscher Wert ohne Markierung wiegt am schwersten.

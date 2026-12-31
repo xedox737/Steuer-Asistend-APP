@@ -25,6 +25,7 @@ internal class ProtokollPrefsSpeicher(private val prefs: SharedPreferences) : Pr
 
     private fun json(e: Protokolleintrag) = JSONObject().put("zeit", e.zeit).put("name", e.name)
         .put("aenderungen", JSONArray(e.aenderungen.map { JSONObject().put("angabe", it.angabe.name).put("alt", it.alt).put("neu", it.neu) })).put("zurueckgenommen", e.zurueckgenommen).apply {
+            if (e.selbst) put("selbst", true)
             when (val eingriff = e.eingriff) {
                 is Belegeingriff -> {
                     put("belegId", eingriff.belegId).put("internalId", eingriff.internalId).put("alt", json(eingriff.alt)).put("neu", json(eingriff.neu))
@@ -58,7 +59,7 @@ internal class ProtokollPrefsSpeicher(private val prefs: SharedPreferences) : Pr
         else Belegeingriff(o.getInt("belegId"), o.getString("internalId"), stand(o.getJSONObject("alt")), stand(o.getJSONObject("neu")),
             o.optJSONObject("gelernt")?.let { Gelernt(it.optJSONObject("vorher")?.let(LearnedVendorRuleCodec::fromJson), LearnedVendorRuleCodec.fromJson(it.getJSONObject("nachher"))) })
         Protokolleintrag(id, o.getString("zeit"), o.getString("name"), eingriff,
-            o.getJSONArray("aenderungen").liste { Aenderung(Angabe.valueOf(it.getString("angabe")), it.getString("alt"), it.getString("neu")) }, o.optString("zurueckgenommen"))
+            o.getJSONArray("aenderungen").liste { Aenderung(Angabe.valueOf(it.getString("angabe")), it.getString("alt"), it.getString("neu")) }, o.optString("zurueckgenommen"), o.optBoolean("selbst"))
     }.getOrNull()
 
     internal companion object { const val PREFIX = AssistentAnschluss.PROTOKOLL; const val HOECHSTENS = 200 }
