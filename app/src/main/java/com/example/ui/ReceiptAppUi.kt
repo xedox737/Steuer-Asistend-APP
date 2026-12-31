@@ -1857,9 +1857,12 @@ internal fun loadBitmapsFromUri(context: Context, uri: Uri): List<Bitmap> {
 
 @Composable
 fun AiAnalysisLoadingContent(
-    modifier: Modifier = Modifier,
-    statusSubtitle: String = "Die KI prüft deinen Beleg …"
+    provider: com.example.api.ReceiptAnalysisProvider,
+    modifier: Modifier = Modifier
 ) {
+    // Die lokale KI rechnet auf dem Gerät; hochgeladen wird dort nichts.
+    val local = provider == com.example.api.ReceiptAnalysisProvider.LOKAL
+    val statusSubtitle = if (local) "Die lokale KI prüft deinen Beleg. Das kann eine Minute dauern." else "${provider.titel} prüft deinen Beleg …"
     var activeStep by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -1928,7 +1931,7 @@ fun AiAnalysisLoadingContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "KI-Dokumentenanalyse",
+                            text = "Beleganalyse",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -1993,9 +1996,9 @@ fun AiAnalysisLoadingContent(
                 ) {
                     Text(
                         text = when (activeStep) {
-                            0 -> "1/3 Dokument hochladen & optimieren..."
-                            1 -> "2/3 Gemini KI extrahiert Daten..."
-                            else -> "3/3 Kontierung & Kategorisierung..."
+                            0 -> if (local) "1/3 Beleg wird vorbereitet …" else "1/3 Beleg wird vorbereitet und gesendet …"
+                            1 -> "2/3 ${provider.titel} liest die Daten …"
+                            else -> "3/3 Konto und Kategorie …"
                         },
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2019,9 +2022,9 @@ fun AiAnalysisLoadingContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val steps = listOf(
-                    "Dokument hochladen & Bild optimieren",
-                    "Gemini KI extrahiert Betrag, Datum & Aussteller",
-                    "Automatische Kontierung & SKR-Kategorisierung"
+                    if (local) "Beleg auf dem Gerät vorbereiten" else "Beleg vorbereiten und senden",
+                    "${provider.titel} liest Betrag, Datum und Aussteller",
+                    "Konto und Kategorie bestimmen"
                 )
 
                 steps.forEachIndexed { index, stepText ->
@@ -2106,7 +2109,7 @@ fun AiAnalysisLoadingContent(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "🧠 Lernende KI aktiv: Passt sich automatisch deinen früheren Belegs-Korrekturen an.",
+                        text = "Dein Gedächtnis hilft mit: Frühere Korrekturen werden berücksichtigt.",
                         fontSize = 12.sp, lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Ui2Tone.Success.colors.content
@@ -2882,7 +2885,7 @@ fun CameraActiveView(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (cameraBindingFailed) {
-                            "Keine Hardware-Kamera erkannt (Emulator-Modus). Wähle eine Beleg-Vorlage aus und drücke den Auslöser, um den Belegscan & die Gemini KI-Extraktion zu testen!"
+                            "Keine Hardware-Kamera erkannt (Emulator-Modus). Wähle eine Beleg-Vorlage aus und drücke den Auslöser, um den Belegscan und die KI-Auswertung zu testen!"
                         } else {
                             "Simulationsmodus manuell gestartet. Wähle eine Vorlage aus, um das Scannen und die KI-Extraktion ohne physischen Beleg zu testen!"
                         },
