@@ -103,7 +103,9 @@ internal fun KiSettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             "key" -> ProviderKeyEditor(viewModel, state, provider, back)
             "model" -> OpenAiModelEditor(viewModel, state, back)
             "selection" -> AnalysisProviderSelection(viewModel, state, adding, { adding = !adding }, { openProvider(it, "selection") }, { localReturn = "selection"; page = "local" }, back)
-            "protocol" -> SettingsPage("Protokoll", "Was du vom Assistenten übernommen hast", back, "protocol", left = { AssistentAnschluss.modul?.Protokoll(viewModel) })
+            "protocol" -> SettingsPage("Protokoll", "Was der Assistent geändert hat", back, "protocol", left = { AssistentAnschluss.modul?.Protokoll(viewModel) })
+            "autonomy" -> SettingsPage("Selbstständigkeit", "KI-Einstellungen · was der Assistent allein darf", back, "autonomy",
+                left = { AssistentAnschluss.modul?.Selbststaendigkeit(viewModel) }, right = { AssistentAnschluss.modul?.SelbststaendigkeitGrenzen(viewModel) })
             "local" -> LokaleKiSeite(viewModel, state, back)
         }
     }
@@ -128,7 +130,9 @@ private fun KiOverview(state: AiProviderState, onBack: () -> Unit, onEnabled: (B
             }
         }
         if (AssistentAnschluss.vorhanden) Ui2Section("Kontrolle") {
-            SettingsRow("Protokoll", "Übernommene Vorschläge ansehen und zurücknehmen", Icons.Outlined.History, Ui2Tone.Info, "protocol") { onPage("protocol") }
+            SettingsRow("Selbstständigkeit", "Je Aufgabe: aus, vorschlagen oder selbst erledigen", Icons.Outlined.Tune, Ui2Tone.Ai, "autonomy") { onPage("autonomy") }
+            Ui2RowDivider()
+            SettingsRow("Protokoll", "Änderungen des Assistenten ansehen und zurücknehmen", Icons.Outlined.History, Ui2Tone.Info, "protocol") { onPage("protocol") }
         }
     }, right = {
         SettingsInfo("Datenschutz der KI", "Bei einer KI-Funktion werden die dafür nötigen Inhalte an den gewählten Anbieter übertragen, zum Beispiel das Belegbild und gelernte Aussteller. Ohne Antippen wird nichts gesendet." +

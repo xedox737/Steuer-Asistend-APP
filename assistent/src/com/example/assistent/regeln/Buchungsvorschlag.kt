@@ -30,14 +30,14 @@ enum class Buchungsart(val titel: String) { ZUORDNEN("Immobilie und Kategorie"),
 data class Buchungsziel(val propertyId: String? = null, /** Leer: das ganze Haus. */ val unitId: String? = null, val kategorie: Pair<String, String>? = null, val art: Buchungsart? = null, val erledigt: Boolean = false)
 
 /** Was die App über eine Buchung weiß. */
-data class Buchungswissen(val zuordnung: Belegzuordnung = Belegzuordnung(), /** Passt genau und als einziger. */ val beleg: Receipt? = null, val grundBeleg: String = "",
+data class Buchungswissen(val zuordnung: Belegzuordnung = Belegzuordnung(), /** Passt genau und als einziger. */ val beleg: Receipt? = null, val grundBeleg: String = "", /** Betrag, Name und Tag passen, und keine zweite Buchung kommt in Frage. */ val belegSicher: Boolean = false,
     val gegenbuchung: BankTransaction? = null, /** Die IBAN zeigt, dass beide Konten eigene sind; sonst passen nur Betrag und Tag. */ val gegenbuchungSicher: Boolean = false,
     /** Name des Darlehens, zu dem die Zahlung passt. */ val darlehen: String = "", /** Beleg, Miete oder Darlehen hängt schon daran. */ val verbunden: Boolean = false)
 
 /** Ändert noch nichts. Übernommen wird er nur mit [BuchungsvorschlagUebernehmen]. */
 data class Buchungsvorschlag(val transactionId: String, val name: String, val datum: String, /** Mit Vorzeichen. */ val betrag: Double, val alt: Buchungsstand,
     val art: Buchungsart, val propertyId: String, val unitId: String, val einheit: String, val kategorie: Pair<String, String>, val belegId: Int?, val gegenbuchungId: String?, val erledigt: Boolean,
-    val aenderungen: List<Aenderung>, val gruende: List<String>, /** Warum es keinen Vorschlag gibt. */ val hinweis: String, /** Was sich in der Karte wählen lässt. */ val moeglich: List<Buchungsart>, val ziel: Buchungsziel)
+    val aenderungen: List<Aenderung>, val gruende: List<String>, /** Warum es keinen Vorschlag gibt. */ val hinweis: String, /** Was sich in der Karte wählen lässt. */ val moeglich: List<Buchungsart>, val ziel: Buchungsziel) : Vorschlag
 
 class BuchungVorschlagen(private val daten: AssistentDaten) : Aktion<BuchungVorschlagen.Eingabe, Buchungsvorschlag> {
     data class Eingabe(val buchung: BankTransaction, val ziel: Buchungsziel = Buchungsziel())
@@ -122,8 +122,8 @@ interface Buchungsablage {
     suspend fun <T> zusammen(block: suspend () -> T): T
     /** Warum die Buchung nicht geändert werden darf, zum Beispiel weil ihr Beleg für DATEV freigegeben ist. [belegId]: soll verbunden werden. */
     suspend fun sperre(transactionId: String, belegId: Int?): String?
-    /** Führt den Vorschlag mit den Aktionen des Bankmoduls aus. */
-    suspend fun aendern(vorschlag: Buchungsvorschlag): Belegverbindung?
+    /** Führt den Vorschlag mit den Aktionen des Bankmoduls aus. [selbst]: ohne Bestätigung, daraus wird nichts gelernt. */
+    suspend fun aendern(vorschlag: Buchungsvorschlag, selbst: Boolean = false): Belegverbindung?
     suspend fun zuruecksetzen(buchungen: List<BankTransaction>, verbindung: Belegverbindung?)
 }
 
@@ -131,7 +131,7 @@ interface Buchungsablage {
 class AenderungAbgelehnt(message: String) : Exception(message)
 
 /** Übernimmt einen bestätigten Vorschlag und schreibt ihn ins Protokoll, beides zusammen oder gar nicht. */
-class BuchungsvorschlagUebernehmen(private val buchungen: Buchungsablage, private val protokoll: ProtokollSpeicher, private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Buchungsvorschlag, Aenderungsergebnis> {
+class BuchungsvorschlagUebernehmen(private val buchungen: Buchungsablage, private val protokoll: ProtokollSpeicher, private val selbst: Boolean = false, private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Buchungsvorschlag, Aenderungsergebnis> {
     override val stufe = Gefahrenstufe.AENDERN
 
     override suspend fun ausfuehren(eingabe: Buchungsvorschlag): Aenderungsergebnis {
@@ -144,10 +144,10 @@ class BuchungsvorschlagUebernehmen(private val buchungen: Buchungsablage, privat
                 buchungen.sperre(b.transactionId, eingabe.belegId)?.let { throw AenderungAbgelehnt(it) }
                 val gegen = eingabe.gegenbuchungId?.let { buchungen.buchung(it) ?: throw AenderungAbgelehnt("Die Gegenbuchung ist nicht mehr vorhanden.") }
                 gegen?.let { buchungen.sperre(it.transactionId, null) }?.let { throw AenderungAbgelehnt(it) }
-                val verbindung = buchungen.aendern(eingabe)
+                val verbindung = buchungen.aendern(eingabe, selbst)
                 val wechsel = listOfNotNull(b, gegen).map { Buchungswechsel(it.transactionId, Buchungsstand.von(it), Buchungsstand.von(checkNotNull(buchungen.buchung(it.transactionId)))) }
                 try {
-                    protokoll.sichern(Protokolleintrag(id, jetzt().truncatedTo(ChronoUnit.SECONDS).toString(), eingabe.name, Buchungseingriff(b.transactionId, wechsel, verbindung), eingabe.aenderungen))
+                    protokoll.sichern(Protokolleintrag(id, jetzt().truncatedTo(ChronoUnit.SECONDS).toString(), eingabe.name, Buchungseingriff(b.transactionId, wechsel, verbindung), eingabe.aenderungen, selbst = selbst))
                 } catch (e: IllegalStateException) { throw AenderungAbgelehnt("Das Protokoll konnte nicht gespeichert werden. Die Buchung bleibt, wie sie war.") }
             }
             Aenderungsergebnis(id)

@@ -241,7 +241,9 @@ internal fun Ui2SegmentedControl(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Anteile der Breite, wenn eine Beschriftung deutlich länger ist als die anderen. */
+    weights: List<Float>? = null
 ) {
     Surface(modifier, shape = Ui2.controlShape, color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
@@ -251,7 +253,7 @@ internal fun Ui2SegmentedControl(
                 val active = index == selected
                 val tone = Ui2Tone.Info.colors
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(Ui2.controlShape)
+                    Modifier.weight(weights?.get(index) ?: 1f).fillMaxHeight().heightIn(min = 48.dp).clip(Ui2.controlShape)
                         .background(if (active) tone.container else Color.Transparent)
                         .selectable(active, role = Role.Tab) { onSelect(index) }
                         .padding(horizontal = 4.dp),

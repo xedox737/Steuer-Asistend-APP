@@ -11,6 +11,7 @@ import com.example.app.gehirn.Notiz
 import com.example.app.gehirn.Wiederkehrend
 import com.example.data.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 
 /** Was der Baustein „Assistent“ der App anbietet. */
 internal interface AssistentVertrag {
@@ -20,7 +21,10 @@ internal interface AssistentVertrag {
     @Composable fun Knopf(viewModel: ReceiptViewModel, tablet: Boolean)
     /** Der Assistent selbst, über oder neben der Seite. */
     @Composable fun Bereich(viewModel: ReceiptViewModel, screenWidthDp: Int, rail: Boolean)
-    /** Übernommene Vorschläge, für die KI-Einstellungen. */
+    /** Was der Assistent je Aufgabe allein darf, für die KI-Einstellungen. */
+    @Composable fun Selbststaendigkeit(viewModel: ReceiptViewModel)
+    @Composable fun SelbststaendigkeitGrenzen(viewModel: ReceiptViewModel)
+    /** Was der Assistent geändert hat, für die KI-Einstellungen. */
     @Composable fun Protokoll(viewModel: ReceiptViewModel)
 }
 
@@ -28,7 +32,12 @@ internal interface AssistentSitzung {
     fun schliessen()
     /** Der gespeicherte Stand hat sich außerhalb des Assistenten geändert. */
     fun neuLaden()
+    /** Der Bestand kommt aus einer Sicherung. Nichts davon ist neu im Sinne der Selbstständigkeit. */
+    fun bestandErsetzt()
 }
+
+/** Wovon abhängt, ob der Assistent gerade selbst etwas tun darf. [offen] ist, was der Nutzer ansieht. */
+internal data class AssistentLage(val eingeschaltet: Boolean, val wiederherstellung: Boolean, val offen: List<Any?>)
 
 /** Alles, was der Assistent von der App bekommt. Mehr kennt er vom ViewModel nicht, außer was seine Seite anzeigt und öffnet. */
 internal interface AssistentZugang {
@@ -45,6 +54,8 @@ internal interface AssistentZugang {
     val offenerBeleg: Int?
     val offeneBuchung: String?
     val offenesDokument: String?
+
+    val lage: Flow<AssistentLage>
 
     val ki: AssistentKi
     val gehirn: GehirnSpeicher

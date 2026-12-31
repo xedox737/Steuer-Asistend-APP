@@ -50,6 +50,8 @@ interface AssistentDaten {
     fun konto(hauptkategorie: String, unterkategorie: String): String
     /** Dieselben Buchungen, die [offeneBuchungen] zählt. */
     fun istOffen(buchung: BankTransaction): Boolean
+    /** Falsch, wenn der Nutzer die Aufgabe ausgeschaltet hat. */
+    fun erlaubt(aufgabe: Aufgabe): Boolean = true
     suspend fun buchungswissen(buchung: BankTransaction): Buchungswissen
 }
 
@@ -100,6 +102,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         return when {
             // Der Text eines Dokuments geht an keine KI; Fristen erkennt die App selbst.
             nachFristen(eingabe) -> null
+            alsAuftrag(eingabe) && !daten.erlaubt(if (verstanden(eingabe)?.bank ?: (eingabe.buchungId != null)) Aufgabe.BUCHUNGEN else Aufgabe.BELEGE) -> null
             // Eine Rückfrage wegen mehrerer Häuser oder Kategorien kann nur der Nutzer klären.
             bisher.auftrag -> if (verstanden(eingabe)?.unbekannt == true) FrageDeuten.auftragFuerAuftrag(eingabe.text, daten.heute, daten.woerterbuch(), eingabe.buchungId != null) else null
             // Auch wenn eine Suche nebenbei etwas gefunden hat: Der Text spricht vom offenen Beleg oder der offenen Buchung.
@@ -134,7 +137,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
         Thema.FEHLENDE_RECHNUNGEN -> fehlende(frage)
         Thema.ANSTEHENDES -> anstehendes(frage)
         Thema.ZU_PRUEFEN -> belege(frage, "Belege zum Prüfen", "Alle Belege sind geprüft.", BelegPruefung::istZuPruefen)
-        Thema.OHNE_ZUORDNUNG -> belege(frage, "Belege ohne Immobilie oder Kategorie", "Alle Belege haben Immobilie und Kategorie.", ::unvollstaendig).let { if (it.zeilen.isEmpty()) it else it.copy(weiter = BELEGE_ZUORDNEN) }
+        Thema.OHNE_ZUORDNUNG -> belege(frage, "Belege ohne Immobilie oder Kategorie", "Alle Belege haben Immobilie und Kategorie.", ::unvollstaendig).let { if (it.zeilen.isEmpty() || !daten.erlaubt(Aufgabe.BELEGE)) it else it.copy(weiter = BELEGE_ZUORDNEN) }
         Thema.SUCHE -> suche(frage)
     }
 
@@ -144,6 +147,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     private suspend fun vorschlagen(auftrag: Auftrag, eingabe: Eingabe): Antwort {
         fun nein(text: String) = Antwort("", text, auftrag = true)
         if (auftrag.absage.isNotEmpty()) return nein(auftrag.absage)
+        if (!daten.erlaubt(Aufgabe.BELEGE)) return nein(Aufgabe.BELEGE.aus)
         val alle = daten.belege()
         val offen = eingabe.belegId?.let { id -> alle.firstOrNull { it.id == id } }
         val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offen == null)
@@ -181,6 +185,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
 
     private suspend fun buchungenVorschlagen(auftrag: Auftrag, eingabe: Eingabe): Antwort {
         fun nein(text: String) = Antwort("", text, auftrag = true)
+        if (!daten.erlaubt(Aufgabe.BUCHUNGEN)) return nein(Aufgabe.BUCHUNGEN.aus)
         val alle = daten.buchungen()
         val offene = eingabe.buchungId?.let { id -> alle.firstOrNull { it.transactionId == id } }
         val liste = auftrag.haendler.isEmpty() && (auftrag.alle || offene == null)
@@ -306,7 +311,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
             else -> "Diese ${fehlt.size} regelmäßigen Rechnungen fehlen vermutlich:"
         }, zeilen = fehlt.map { zeile(it, "erwartet um den") },
             hinweise = if (offen == 0) emptyList() else listOf(Zeile(Zeilenart.HINWEIS, if (offen == 1) "1 Bankbuchung ohne Beleg" else "$offen Bankbuchungen ohne Beleg", "Noch ohne Beleg oder Zuordnung", ziel = Ziel.Seite(Bereich.BANK))),
-            weiter = if (offen == 0) "" else BUCHUNGEN_ZUORDNEN, fuss = if (fehlt.isEmpty()) "" else "Vermutung aus früheren Zahlungen. Antippen öffnet den letzten Beleg.")
+            weiter = if (offen == 0 || !daten.erlaubt(Aufgabe.BUCHUNGEN)) "" else BUCHUNGEN_ZUORDNEN, fuss = if (fehlt.isEmpty()) "" else "Vermutung aus früheren Zahlungen. Antippen öffnet den letzten Beleg.")
     }
 
     private suspend fun anstehendes(frage: Frage): Antwort {
@@ -321,7 +326,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
             .map { it.naechste to zeile(it, if (it.fehlt) "erwartet um den" else "etwa am") }
         return Antwort(verstanden("Was ansteht", frage, frage.zeitraum?.text ?: "bis ${tag(bis)}"), if (zeilen.isEmpty()) "Es steht nichts an." else "Das steht an:",
             zeilen = zeilen.sortedBy { it.first ?: LocalDate.MAX }.map { it.second },
-            weiter = if (FristenVorschlagen(daten).ausfuehren(durchsuchbare(frage)).vorschlaege.isEmpty()) "" else FRISTEN_VORSCHLAGEN)
+            weiter = if (!daten.erlaubt(Aufgabe.FRISTEN) || FristenVorschlagen(daten).ausfuehren(durchsuchbare(frage)).vorschlaege.isEmpty()) "" else FRISTEN_VORSCHLAGEN)
     }
 
     /** Originale von Belegen bleiben außen vor: Ob eine Rechnung bezahlt ist, zeigt die Bank. */
@@ -333,6 +338,7 @@ class AssistentFragen(private val daten: AssistentDaten) : Aktion<AssistentFrage
     /** Fristen aus dem offenen Dokument, aus genannten Dokumenten oder aus allen. */
     private suspend fun fristen(eingabe: Eingabe): Antwort {
         fun nein(text: String) = Antwort("", text, auftrag = true)
+        if (!daten.erlaubt(Aufgabe.FRISTEN)) return nein(Aufgabe.FRISTEN.aus)
         val offen = eingabe.dokumentId?.takeIf { FristenVerstehen.nurOffenes(eingabe.text) }?.let { id -> daten.dokumente().firstOrNull { it.id == id } }
         val frage = FrageVerstehen.verstehen(eingabe.text, daten.heute, daten.woerterbuch(), Thema.OHNE_ZUORDNUNG).inAuswahl(eingabe)
         val dokumente = if (offen != null) {

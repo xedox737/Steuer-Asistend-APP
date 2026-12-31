@@ -22,8 +22,8 @@ data class Buchungseingriff(val transactionId: String, val wechsel: List<Buchung
 /** Eine Frist, die als Aufgabe angelegt wurde. */
 data class Aufgabeneingriff(val aufgabe: Fristaufgabe, val dokumentId: String) : Eingriff { override val schluessel get() = aufgabe.id }
 
-/** Eine bestätigte Änderung. [zurueckgenommen] ist leer, solange sie gilt. */
-data class Protokolleintrag(val id: String, val zeit: String, val name: String, val eingriff: Eingriff, val aenderungen: List<Aenderung>, val zurueckgenommen: String = "")
+/** Eine Änderung. [zurueckgenommen] ist leer, solange sie gilt; [selbst] heißt, der Nutzer hat sie nicht einzeln bestätigt. */
+data class Protokolleintrag(val id: String, val zeit: String, val name: String, val eingriff: Eingriff, val aenderungen: List<Aenderung>, val zurueckgenommen: String = "", val selbst: Boolean = false)
 
 interface ProtokollSpeicher {
     fun eintrag(id: String): Protokolleintrag?
@@ -41,9 +41,9 @@ interface Belegablage {
 /** Genau eines von beiden ist gesetzt. */
 data class Aenderungsergebnis(val protokollId: String = "", val fehler: String = "")
 
-/** Übernimmt einen Vorschlag, den der Nutzer bestätigt hat, schreibt ihn ins Protokoll und lernt daraus. */
+/** Übernimmt einen Vorschlag und schreibt ihn ins Protokoll. Gelernt wird nur, wenn der Nutzer ihn bestätigt hat, nicht bei [selbst]. */
 class VorschlagUebernehmen(private val belege: Belegablage, private val protokoll: ProtokollSpeicher, private val gehirn: GehirnSpeicher,
-    private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Belegvorschlag, Aenderungsergebnis> {
+    private val selbst: Boolean = false, private val jetzt: () -> LocalDateTime = LocalDateTime::now) : Aktion<Belegvorschlag, Aenderungsergebnis> {
     override val stufe = Gefahrenstufe.AENDERN
 
     override suspend fun ausfuehren(eingabe: Belegvorschlag): Aenderungsergebnis {
@@ -54,7 +54,7 @@ class VorschlagUebernehmen(private val belege: Belegablage, private val protokol
         if (Belegstand.von(beleg) != eingabe.alt || beleg.bruttobetrag != eingabe.betrag || beleg.datum != eingabe.datum)
             return Aenderungsergebnis(fehler = "Der Beleg wurde inzwischen geändert. Bitte frag noch einmal.")
         val heute = jetzt()
-        val wissen = if (eingabe.neu.hauptkategorie == eingabe.alt.hauptkategorie && eingabe.neu.unterkategorie == eingabe.alt.unterkategorie) null
+        val wissen = if (selbst || eingabe.neu.hauptkategorie == eingabe.alt.hauptkategorie && eingabe.neu.unterkategorie == eingabe.alt.unterkategorie) null
             else GehirnLernen.Eingabe(beleg.aussteller.trim(), eingabe.neu.hauptkategorie, eingabe.neu.unterkategorie, eingabe.neu.kontoNr, eingabe.neu.einheit)
         // Ein unlesbarer Eintrag im Gedächtnis soll den Beleg nicht aufhalten.
         val gelernt = wissen?.let { neu ->
@@ -65,7 +65,7 @@ class VorschlagUebernehmen(private val belege: Belegablage, private val protokol
             }.getOrNull()
         }
         val eintrag = Protokolleintrag(UUID.randomUUID().toString(), heute.truncatedTo(ChronoUnit.SECONDS).toString(), eingabe.name,
-            Belegeingriff(beleg.id, beleg.internalId, eingabe.alt, eingabe.neu, gelernt), eingabe.aenderungen)
+            Belegeingriff(beleg.id, beleg.internalId, eingabe.alt, eingabe.neu, gelernt), eingabe.aenderungen, selbst = selbst)
         // Erst das Protokoll: Eine Änderung ohne Eintrag ließe sich nicht zurücknehmen, ein Eintrag ohne Änderung schadet nicht.
         try { protokoll.sichern(eintrag) } catch (e: IllegalStateException) { return Aenderungsergebnis(fehler = "Das Protokoll konnte nicht gespeichert werden. Der Beleg bleibt, wie er war.") }
         try { belege.speichern(eingabe.neu.auf(beleg)) } catch (e: Exception) { protokoll.entfernen(eintrag.id); throw e }

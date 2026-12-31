@@ -39,7 +39,8 @@ data class BelegVorschlag(
 )
 
 /** Was die App aus Bekanntem über einen Beleg ableitet, jeweils mit Grund. Leer: weiß sie nicht. */
-data class Belegzuordnung(val propertyId: String = "", val unitId: String = "", val grundOrt: String = "", val hauptkategorie: String = "", val unterkategorie: String = "", val grundKategorie: String = "")
+data class Belegzuordnung(val propertyId: String = "", val unitId: String = "", val grundOrt: String = "", val hauptkategorie: String = "", val unterkategorie: String = "", val grundKategorie: String = "",
+    /** Falsch: nur eine Vermutung aus Ähnlichem, die der Nutzer ansehen soll. */ val ortSicher: Boolean = false, val wohnungSicher: Boolean = false, val kategorieSicher: Boolean = false)
 
 /**
  * Liest einen Beleg ohne KI und ordnet ihn zu. Gefahrenstufe: LESEN, gespeichert wird nichts.
@@ -106,7 +107,8 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
         val gleich = if (wahl == null) 0 else e.belege.count { gleicherAussteller(it.aussteller, name) && it.hauptkategorie == wahl.hauptkategorie && it.unterkategorie == wahl.unterkategorie }
         val titel = wahl?.unterkategorie?.ifBlank { wahl.hauptkategorie }.orEmpty()
         val objekt = objekt(e, name, e.ausBuchung); val treffer = objekt.wert
-        return Belegzuordnung(treffer?.propertyId.orEmpty(), treffer?.let(::einheit)?.first?.unitId.orEmpty(), when {
+        val einheit = treffer?.let(::einheit)
+        return Belegzuordnung(treffer?.propertyId.orEmpty(), einheit?.first?.unitId.orEmpty(), when {
             treffer == null -> ""
             e.ausBuchung?.propertyId == treffer.propertyId -> "Die verbundene Bankbuchung gehört zu dieser Immobilie."
             objekt.pruefen?.endsWith("Gedächtnis hinterlegt") == true -> "So steht es im Gedächtnis."
@@ -119,7 +121,7 @@ internal class BelegErkennen(private val konto: (haupt: String, unter: String) -
             wahl.eigene -> "Deine feste Regel: $name ist „$titel“."
             gleich > 0 -> "$name war bei dir schon $gleich-mal „$titel“." + if (kategorie.pruefen?.startsWith("Bei diesem") == true) " Es gab aber auch andere Kategorien." else ""
             else -> kategorie.pruefen?.let { "$it." } ?: "So steht es im Gedächtnis."
-        })
+        }, ortSicher = treffer != null && objekt.pruefen == null, wohnungSicher = einheit?.second == false, kategorieSicher = wahl != null && kategorie.pruefen == null)
     }
 
     private fun cent(betrag: Double) = Math.round(betrag * 100)

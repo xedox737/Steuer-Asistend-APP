@@ -33,7 +33,7 @@ class ModulGrenzenTest {
     /** Verstehen darf mit einer KI, rechnen und nachsehen nie. */
     @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
         val rules = assistent.keys.filter { "/regeln/" in it }
-        if (assistent.isNotEmpty()) assertEquals(10, rules.size)
+        if (assistent.isNotEmpty()) assertEquals(11, rules.size)
         assertEquals(emptyList<String>(), offenders(assistent, """com\.example\.(ki|api|ui)\b|\bandroidx?\.|\bKiAnschluss\b""") { it in rules })
     }
 

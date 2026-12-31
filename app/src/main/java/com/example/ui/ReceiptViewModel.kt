@@ -696,6 +696,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             override val offeneBuchung get() = shownBankTransactionId.value.takeIf { currentScreen.value == AppScreen.BANK }
             override val offenesDokument get() = shownDocumentId.value
 
+            override val lage = kotlinx.coroutines.flow.combine(
+                kotlinx.coroutines.flow.combine(currentScreen, selectedReceiptDetailId, shownBankTransactionId, shownDocumentId) { it.toList() },
+                darstellung, _isRestoring, com.example.data.OfflineBackupCoordinator.shared.restorePending
+            ) { offen, anzeige, drive, sicherung -> AssistentLage(anzeige.assistent, drive || sicherung, offen) }
+
             override val ki = KiAnschluss.fuerFragen(getApplication()) { aiProviderState.value }
             override val gehirn = this@ReceiptViewModel.gehirn
             override val lernspeicher = learnedRulesPrefs
@@ -1576,6 +1581,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
         _wohneinheitenStatus.value = if (selected != null) getWohneinheitenForProperty(selected) else getWohneinheitenFromPrefs()
         _learnedRules.value = drivePersistenceRepository.getLearnedRulesFromPrefs().sortedByDescending { it.count }
         _activeDatevProfile.value = com.example.util.DatevProfileService.getActiveProfile(application)
+        assistentSitzung?.bestandErsetzt()
         _aiProviderState.value = AiProviderSettings.loadState(application)
         _autoDriveBackup.value = sharedPrefs.getBoolean("auto_backup", true)
         _logbookDrafts.value = logbookDraftPrefs.all.mapNotNull { (key, value) ->

@@ -6,6 +6,7 @@ import com.example.ui.*
 import com.example.assistent.regeln.*
 import com.example.app.bank.*
 import com.example.app.belege.BelegErkennen
+import com.example.app.belege.BelegText
 import com.example.data.*
 import kotlin.math.abs
 
@@ -31,17 +32,19 @@ internal class BuchungswissenQuelle(
     fun wissen(b: BankTransaction): Buchungswissen {
         if (b.transactionId in verknuepft || b.transactionId in zugeordnet) return Buchungswissen(verbunden = true)
         val beleg = beleg(b); val gegen = gegenbuchung(b)
-        return Buchungswissen(if (b.isIncome) Belegzuordnung() else zuordnung(b), beleg?.first, beleg?.second.orEmpty(), gegen?.first, gegen?.second == true, rate(b))
+        return Buchungswissen(if (b.isIncome) Belegzuordnung() else zuordnung(b), beleg?.first, beleg?.second.orEmpty(), beleg?.third == true, gegen?.first, gegen?.second == true, rate(b))
     }
 
     /** Nur mit genau gleichem Betrag und wenn kein zweiter Beleg ebenso gut passt. */
-    private fun beleg(b: BankTransaction): Pair<Receipt, String>? {
+    private fun beleg(b: BankTransaction): Triple<Receipt, String, Boolean>? {
         val gleiche = nachBetrag[cent(b.amount)] ?: return null
         val nachId = gleiche.associateBy { it.id }
         val treffer = BankReceiptMatcher.rankReceipts(b, gleiche, links).map { BankRuleScoring.enhance(it, b, nachId.getValue(it.receiptId), regeln) }.sortedByDescending { it.score }
         val beste = treffer.firstOrNull()?.takeIf { it.score >= 65 && treffer.getOrNull(1)?.score != it.score } ?: return null
         val beleg = nachId.getValue(beste.receiptId)
-        return if (BelegVorschlagen.gesperrt(beleg) != null) null else beleg to beste.reasons.joinToString(", ", postfix = ".").replaceFirstChar(Char::uppercase)
+        return if (BelegVorschlagen.gesperrt(beleg) != null) null else Triple(beleg, beste.reasons.joinToString(", ", postfix = ".").replaceFirstChar(Char::uppercase),
+            beste.score >= SICHER && "Zahlungspartner passt" in beste.reasons && buchungen.none { it.transactionId != b.transactionId && cent(it.amount) == cent(b.amount) && it.isIncome == b.isIncome &&
+                it.transactionId !in verknuepft && it.transactionId !in zugeordnet && BelegText.nameOhneRechtsform(it.counterparty) == BelegText.nameOhneRechtsform(b.counterparty) })
     }
 
     /** Zweiter Wert: Die IBAN zeigt, dass das Geld zwischen eigenen Konten floss. */
@@ -63,13 +66,15 @@ internal class BuchungswissenQuelle(
 
     private fun zuordnung(b: BankTransaction): Belegzuordnung {
         // Bei nur einer Immobilie gehört trotzdem nicht jede Zahlung vom Konto dazu.
-        val gefunden = erkennen.zuordnen(alsBeleg(b, Int.MIN_VALUE), bekannt).let { if (it.hauptkategorie.isEmpty() && bekannt.objekte.size == 1) it.copy(propertyId = "", unitId = "", grundOrt = "") else it }.let { z ->
+        val gefunden = erkennen.zuordnen(alsBeleg(b, Int.MIN_VALUE), bekannt).let { if (it.hauptkategorie.isEmpty() && bekannt.objekte.size == 1) it.copy(propertyId = "", unitId = "", grundOrt = "", ortSicher = false) else it }.let { z ->
             // Die Texte sprechen vom Beleg; hier stand es im Verwendungszweck.
             z.copy(grundOrt = z.grundOrt.replace("steht im Beleg", "steht im Verwendungszweck"), grundKategorie = z.grundKategorie.replace("aus dem Belegtext", "aus dem Verwendungszweck"))
         }
         val regel = BankRuleEngine.evaluate(b, regeln).takeUnless { it.hasConflict }?.suggestions?.firstOrNull()?.let { s -> regeln.firstOrNull { it.ruleId == s.ruleId } }?.takeIf { it.receiptCategoryTarget.isNotBlank() }
-        return if (regel == null) gefunden else gefunden.copy(hauptkategorie = regel.receiptCategoryTarget, unterkategorie = regel.receiptSubcategoryTarget, grundKategorie = "Deine Bankregel „${regel.displayName}“.")
+        return if (regel == null) gefunden else gefunden.copy(hauptkategorie = regel.receiptCategoryTarget, unterkategorie = regel.receiptSubcategoryTarget, grundKategorie = "Deine Bankregel „${regel.displayName}“.", kategorieSicher = true)
     }
+
+    private companion object { /** Ab hier nennt auch die Bankseite einen Treffer „hoch“. */ const val SICHER = 85 }
 }
 
 /** Führt Vorschläge mit den Aktionen des Bankmoduls aus; [danach] läuft nach jeder gespeicherten Änderung. */
@@ -84,13 +89,13 @@ internal class BankVorschlagsablage(private val database: AppDatabase, private v
 
     private fun BankErgebnis.pruefen() { if (this is BankErgebnis.Abgelehnt) throw AenderungAbgelehnt(hinweis.ifBlank { "Das passt nicht mehr zusammen. Bitte frag noch einmal." }) }
 
-    override suspend fun aendern(vorschlag: Buchungsvorschlag): Belegverbindung? {
+    override suspend fun aendern(vorschlag: Buchungsvorschlag, selbst: Boolean): Belegverbindung? {
         val v = vorschlag; val id = v.transactionId
         if (v.propertyId != v.alt.propertyId || v.unitId != v.alt.unitId || v.kategorie != v.alt.kategorie to v.alt.unterkategorie)
             bank.zuordnen.ausfuehren(BuchungZuordnen.Eingabe(id, v.propertyId, v.unitId, v.kategorie.first, v.kategorie.second)).pruefen()
         val verbindung = v.belegId?.let { belegId ->
             val vorher = belege.beleg(belegId) ?: throw AenderungAbgelehnt("Dieser Beleg ist nicht mehr vorhanden.")
-            bank.belegZuordnen.ausfuehren(BelegZuordnen.Eingabe(id, belegId)).pruefen()
+            bank.belegZuordnen.ausfuehren(BelegZuordnen.Eingabe(id, belegId, bestaetigt = !selbst)).pruefen()
             Belegverbindung(BankLinkPolicy.linkId(id, vorher.id, vorher.internalId), belegId, Zahlungsartstand(vorher.zahlungsart, vorher.zahlungsartQuelle, vorher.zahlungsartConfidence))
         }
         when (v.art) {

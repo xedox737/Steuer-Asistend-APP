@@ -40,6 +40,8 @@ internal object PersistentPreferenceInventory {
         Store("app_installation_prefs", Kind.LOCAL_ONLY),
         // Hell/Dunkel, Bilder und Vorschaugröße gehören zum Bildschirm dieses Geräts, nicht zum Datenbestand.
         Store("display_prefs", Kind.LOCAL_ONLY),
+        // Was der Assistent allein darf: Auf einem neuen Gerät schlägt er erst einmal wieder nur vor.
+        Store("assistant_autonomy_prefs", Kind.LOCAL_ONLY),
         Store("restore_journal_prefs", Kind.LOCAL_ONLY),
         Store("duplicate_cleanup_journals", Kind.LOCAL_ONLY),
         Store("metadata_duplicate_cleanup_audit", Kind.LOCAL_ONLY)
