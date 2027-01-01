@@ -392,8 +392,8 @@ internal fun AfaPortfolioScreen(viewModel: ReceiptViewModel, onBack: () -> Unit)
                 item { AppDateField(value = start, onValueChange = { start = it; confirmed = false }, label = "Beginn", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("start", it) }) }
                 item { Text("Für eine Bestätigung muss der Beginn derzeit ${DateFormatUtils.safeFormat(expectedStart).ifBlank { "dem Erwerbsdatum" }} entsprechen. Spätere Methodenwechsel bleiben ein Szenario.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item { OutlinedTextField(reason, { reason = it; confirmed = false }, label = { Text("Begründung") }, modifier = Modifier.fillMaxWidth(), minLines = 2) }
-                item { Text("Nachweis aus der Dokumentenakte zuordnen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
-                if (documents.isEmpty()) item { Text("Noch kein Dokument vorhanden. Importiere den Nachweis in der Dokumentenakte.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("Nachweis aus Dokumente zuordnen", fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold) }
+                if (documents.isEmpty()) item { Text("Noch kein Dokument vorhanden. Importiere den Nachweis unter Dokumente.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(documents, key = { it.documentId }) { document ->
                     TextButton(onClick = { documentId = document.documentId; confirmed = false }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (documentId == document.documentId) "✓ " else "○ ")

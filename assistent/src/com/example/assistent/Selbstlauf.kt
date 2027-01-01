@@ -84,7 +84,7 @@ internal class Selbstlauf(private val app: AssistentZugang, val einstellungen: S
         erledigen(Aufgabe.BELEGE, { app.database.receiptDao().getAllReceiptsList() }, ::schluessel, { it.aussteller.isNotBlank() && it.id != app.offenerBeleg }) { SelbstVorschlagen.Eingabe(belege = it) }
         erledigen(Aufgabe.BUCHUNGEN, { app.database.bankDao().getAllTransactions() }, BankTransaction::transactionId, { it.transactionId != app.offeneBuchung }) { SelbstVorschlagen.Eingabe(buchungen = it) }
         // Der Text kommt oft erst nach dem Dokument.
-        erledigen(Aufgabe.FRISTEN, { app.database.managedDocumentDao().getAll() }, { it.documentId }, { it.ocrText.isNotBlank() && it.documentId != app.offenesDokument }) { neue ->
+        erledigen(Aufgabe.FRISTEN, { app.database.managedDocumentDao().getAll().filterNot(com.example.data.DocumentTrash::isDeleted) }, { it.documentId }, { it.ocrText.isNotBlank() && it.documentId != app.offenesDokument }) { neue ->
             val ids = neue.map { it.documentId }.toSet(); SelbstVorschlagen.Eingabe(dokumente = daten.dokumente().filter { it.id in ids })
         }
     }

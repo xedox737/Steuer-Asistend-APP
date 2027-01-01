@@ -1,73 +1,74 @@
 package com.example.ui
 
-import androidx.compose.material3.MaterialTheme
-import com.example.util.DateFormatUtils
-
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
-import com.example.util.DiagnosticLog
-
 import android.app.Activity
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.DocumentFieldDecision
 import com.example.data.ManagedDocument
 import com.example.data.ManagedDocumentType
+import com.example.util.DateFormatUtils
+import com.example.util.DiagnosticLog
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import kotlinx.coroutines.launch
 
+/** Übersicht, Hinzufügen und Papierkorb. Auf dem Tablet steht rechts das gewählte Dokument, auf dem Handy öffnet ein Tipp es als Seite. */
 @Composable
-fun DocumentManagementScreen(
+internal fun DocumentManagementScreen(
     viewModel: ReceiptViewModel,
     propertyScoped: Boolean = false,
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val scope = rememberCoroutineScope()
-    var preparedReceiptId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     val documents by viewModel.managedDocuments.collectAsStateWithLifecycle()
     val operationStatus by viewModel.documentOperationStatus.collectAsStateWithLifecycle()
     val duplicate by viewModel.pendingDocumentDuplicate.collectAsStateWithLifecycle()
@@ -76,16 +77,20 @@ fun DocumentManagementScreen(
     val units by viewModel.wohneinheitenStatus.collectAsStateWithLifecycle()
     val property by viewModel.propertyMetadata.collectAsStateWithLifecycle()
     val properties by viewModel.properties.collectAsStateWithLifecycle()
-    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var activeFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Alle") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
     // Nur Ansichtsfilter: Die in der App gewählte Immobilie bleibt unverändert.
-    var filterPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var importPropertyId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var filterPropertyId by rememberSaveable { mutableStateOf("") }
+    var importPropertyId by rememberSaveable { mutableStateOf("") }
     val importProperty = properties.firstOrNull { it.propertyId == importPropertyId }
     val importUnits = importProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty()
-    var importUnitId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var assignmentRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedDocumentId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var importUnitId by rememberSaveable { mutableStateOf("") }
+    var assignmentRequest by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Nur neben der Übersicht gebraucht; als eigene Seite verwaltet das Dokument beides selbst.
+    var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var receiptId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var trashOpen by rememberSaveable { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
@@ -98,12 +103,9 @@ fun DocumentManagementScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            val pageUris = scanResult?.pages?.map { it.imageUri }.orEmpty()
-            if (pageUris.isEmpty()) {
-                viewModel.setDocumentOperationStatus("Der Scan wurde ohne Dokument abgeschlossen.")
-            } else {
-                pageUris.forEach { pageUri -> viewModel.importManagedDocument(pageUri, importUnitId.ifBlank { null }, importPropertyId) }
-            }
+            val files = scannedFiles(scanResult?.pdf?.uri, scanResult?.pages?.map { it.imageUri }.orEmpty(), java.time.LocalDateTime.now())
+            if (files.isEmpty()) viewModel.setDocumentOperationStatus("Der Scan wurde ohne Dokument abgeschlossen.")
+            files.forEach { (uri, name) -> viewModel.importManagedDocument(uri, importUnitId.ifBlank { null }, importPropertyId, name) }
         }
     }
     val startDocumentScanner: () -> Unit = {
@@ -129,97 +131,61 @@ fun DocumentManagementScreen(
     val propertyFilter = if (propertyScoped) property?.propertyId.orEmpty() else filterPropertyId
     val scopedProperty = if (propertyScoped) property else properties.firstOrNull { it.propertyId == propertyFilter }
     val scopeName = scopedProperty?.let { it.name.ifBlank { it.adresse } } ?: if (propertyScoped) "Immobilie" else "Alle Immobilien"
-    val propertyDocuments = documents.filter { propertyFilter.isBlank() || it.propertyId == propertyFilter }
-    val shown = propertyDocuments.filter { document ->
-        val matchesQuery = query.isBlank() || listOf(document.title, document.originalFilename, document.ocrText)
-            .any { it.contains(query, ignoreCase = true) }
-        val typeLabel = documentTypeLabel(document)
-        val matchesFilter = when (activeFilter) {
-            "Exposés" -> typeLabel == "Exposé"
-            "Mietverträge" -> typeLabel == "Mietvertrag"
-            "Rechnungen" -> typeLabel == "Rechnung"
-            "Unterlagen" -> typeLabel !in setOf("Exposé", "Mietvertrag", "Rechnung")
-            else -> true
-        }
-        matchesQuery && matchesFilter
+    val propertyDocuments = remember(documents, propertyFilter) { documents.filter { propertyFilter.isBlank() || it.propertyId == propertyFilter } }
+    val unitsByProperty = remember(properties, property, units) {
+        (properties + listOfNotNull(property)).distinctBy { it.propertyId }.associate { it.propertyId to viewModel.getWohneinheitenForProperty(it) }
     }
+    val entries = remember(propertyDocuments, properties, property, unitsByProperty) { propertyDocuments.map { document ->
+        val owner = DocumentReviewPresentation.propertyFor(document, properties, property)
+        val unit = unitsByProperty[document.propertyId].orEmpty()
+            .firstOrNull { !document.unitId.isNullOrBlank() && PropertyUnitScopedData.stableUnitId(document.propertyId, it) == document.unitId }
+        com.example.app.dokumente.Dokumenteintrag(document, documentDisplayTitle(document, owner), owner?.let { it.name.ifBlank { it.adresse } }.orEmpty(),
+            unit?.let { it.label.ifBlank { it.name } }.orEmpty(), unit?.mieter.orEmpty())
+    } }
 
-    preparedReceiptId?.let { id ->
-        BelegeModul.Details(viewModel, id) { preparedReceiptId = null }
-        return
-    }
     val requested by viewModel.documentToOpen.collectAsStateWithLifecycle()
     LaunchedEffect(requested, documents) {
         // Gleich nach dem Start ist die Liste noch leer.
-        if (requested != null && documents.any { it.documentId == requested }) { selectedDocumentId = requested; viewModel.documentToOpen.value = null }
+        if (requested != null && documents.any { it.documentId == requested }) { selectedDocumentId = requested; trashOpen = false; viewModel.documentToOpen.value = null }
     }
-    val selectedDocument = selectedDocumentId?.let { id -> documents.firstOrNull { it.documentId == id } }
-    if (selectedDocument != null) {
-        LaunchedEffect(selectedDocument.documentId) {
-            viewModel.ensureManagedDocumentReady(selectedDocument.documentId)
-        }
-        DisposableEffect(selectedDocument.documentId) {
-            viewModel.shownDocumentId.value = selectedDocument.documentId
-            onDispose { if (viewModel.shownDocumentId.value == selectedDocument.documentId) viewModel.shownDocumentId.value = null }
-        }
-        val selectedProperty = DocumentReviewPresentation.propertyFor(selectedDocument, properties, property)
-        val selectedUnits = selectedProperty?.let { selected ->
-            if (selected.propertyId == property?.propertyId) units else viewModel.getWohneinheitenForProperty(selected)
-        }.orEmpty()
-        val selectedReview = reviewState.pending[selectedDocument.documentId]?.takeIf { it.matches(selectedDocument) }
-        ManagedDocumentDetailScreen(
-            document = selectedDocument,
-            property = selectedProperty,
-            units = selectedUnits,
-            onBack = { selectedDocumentId = null },
-            onAnalyze = { viewModel.analyzeManagedDocument(selectedDocument.documentId) },
-            onDownload = { viewModel.downloadManagedDocument(selectedDocument.documentId) },
-            onSync = { viewModel.syncManagedDocumentNow(selectedDocument.documentId) },
-            onUpdatePresentation = { title, description ->
-                viewModel.updateManagedDocumentPresentation(selectedDocument.documentId, title, description)
-            },
-            hasPendingReview = selectedReview != null,
-            onReviewPending = { viewModel.showDocumentAiReview(selectedDocument.documentId) },
-            operationStatus = reviewState.messages[selectedDocument.documentId] ?: operationStatus,
-            onPrepareBooking = { scope.launch { preparedReceiptId = viewModel.prepareManagedDocumentBooking(selectedDocument.documentId) } }
-        )
-        selectedReview?.let { review ->
-            if (selectedDocument.documentId !in reviewState.dismissed) {
-                DocumentAiReviewDialog(
-                    selectedDocument,
-                    review,
-                    selectedUnits,
-                    selectedProperty,
-                    viewModel,
-                    reviewState
-                )
-            }
-        }
-        return
-    }
-
     val systemBack = rememberSystemBack()
-    DocumentList(
-        title = scopeName, subtitle = when {
-            scopedProperty == null -> if (propertyDocuments.size == 1) "1 Dokument" else "${propertyDocuments.size} Dokumente"
-            else -> "${viewModel.getWohneinheitenForProperty(scopedProperty).size} Einheiten · ${propertyDocuments.size} Dokumente"
-        },
-        properties = if (propertyScoped) emptyList() else properties, propertyId = filterPropertyId,
-        onProperty = { filterPropertyId = it },
-        query = query, onQuery = { query = it }, filter = activeFilter, onFilter = { activeFilter = it },
-        status = operationStatus, documents = shown, hasDocuments = propertyDocuments.isNotEmpty(),
-        onReset = { query = ""; activeFilter = "Alle" },
-        onImport = { importPropertyId = propertyFilter.ifBlank { property?.propertyId.orEmpty() }; importUnitId = ""; assignmentRequest = "import" },
+    val listState = rememberLazyListState()
+    val window = LocalConfiguration.current
+    val rail = usesNavigationRail(window.screenWidthDp, window.screenHeightDp)
+    val margin = if (rail) Ui2.screenPaddingTablet else Ui2.screenPadding
+    if (trashOpen) { DocumentTrashScreen(viewModel) { trashOpen = false }; return }
+    receiptId?.let { id -> BelegeModul.Details(viewModel, id) { receiptId = null }; return }
+    editId?.let { id -> DocumentEditRoute(viewModel, id) { editId = null }; return }
+    val actions = DocumentOverviewActions(
+        onBack = onBack ?: systemBack, onQuery = { query = it }, onProperty = { filterPropertyId = it },
         onScan = { importPropertyId = propertyFilter.ifBlank { property?.propertyId.orEmpty() }; importUnitId = ""; assignmentRequest = "scan" },
-        onBack = onBack ?: systemBack
-    ) { document ->
-        val cardProperty = DocumentReviewPresentation.propertyFor(document, properties, property)
-        ManagedDocumentCard(
-            document = document,
-            property = cardProperty,
-            units = cardProperty?.let(viewModel::getWohneinheitenForProperty).orEmpty(),
-            onClick = { selectedDocumentId = document.documentId }
-        )
+        onImport = { importPropertyId = propertyFilter.ifBlank { property?.propertyId.orEmpty() }; importUnitId = ""; assignmentRequest = "import" },
+        onFolder = { folder = it }, onDocument = { viewModel.setDocumentOperationStatus(""); selectedDocumentId = it }, onTrash = { trashOpen = true })
+    val selected = selectedDocumentId?.takeIf { id -> documents.any { it.documentId == id } }
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val split = rail && usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale) && entries.isNotEmpty()
+        if (selected != null && !split) { DocumentDetailRoute(viewModel, selected) { selectedDocumentId = null }; return@BoxWithConstraints }
+        BackHandler(folder != null) { folder = null }
+        val visible = if (folder != null) documentFolderEntries(entries, folder!!) else com.example.app.dokumente.Dokumentliste.suche(entries, query)
+        val shown = if (!split) null else selected
+            ?: (documentFolderEntries(visible, DOCUMENTS_TO_CHECK).firstOrNull() ?: visible.maxByOrNull { it.dokument.documentDate } ?: entries.firstOrNull())?.dokument?.documentId
+        val status = operationStatus?.takeIf { shown == null || it != reviewState.messages[shown] }
+        val overview: @Composable (Modifier) -> Unit = { modifier ->
+            DocumentOverview(entries, if (propertyScoped) emptyList() else properties, filterPropertyId, scopeName, query, folder, shown, status, margin, listState, modifier, actions)
+        }
+        if (shown != null) Row(Modifier.fillMaxSize()) {
+            overview(Modifier.width((this@BoxWithConstraints.maxWidth * .4f).coerceIn(340.dp, 460.dp)).fillMaxHeight())
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                key(shown) { DocumentDetailPane(viewModel, shown, null, { editId = shown }, { receiptId = it }) }
+            }
+        } else overview(Modifier.fillMaxSize())
+        propertyDocuments.firstOrNull { document ->
+            reviewState.pending[document.documentId]?.matches(document) == true && document.documentId !in reviewState.dismissed
+        }?.let { document ->
+            val reviewProperty = DocumentReviewPresentation.propertyFor(document, properties, property)
+            DocumentAiReviewDialog(document, reviewState.pending.getValue(document.documentId), unitsByProperty[document.propertyId].orEmpty(), reviewProperty, viewModel, reviewState)
+        }
     }
 
     assignmentRequest?.let { request ->
@@ -260,16 +226,6 @@ fun DocumentManagementScreen(
             dismissButton = { Row { TextButton(onClick = { viewModel.resolvePossibleDocumentDuplicate(false, true) }) { Text("Separat übernehmen") }; TextButton(onClick = { viewModel.resolvePossibleDocumentDuplicate(false) }) { Text("Abbrechen") } } }
         )
     }
-    propertyDocuments.firstOrNull { document ->
-        reviewState.pending[document.documentId]?.matches(document) == true && document.documentId !in reviewState.dismissed
-    }?.let { document ->
-        val review = reviewState.pending.getValue(document.documentId)
-        val reviewProperty = DocumentReviewPresentation.propertyFor(document, properties, property)
-        val reviewUnits = reviewProperty?.let { selected ->
-            if (selected.propertyId == property?.propertyId) units else viewModel.getWohneinheitenForProperty(selected)
-        }.orEmpty()
-        DocumentAiReviewDialog(document, review, reviewUnits, reviewProperty, viewModel, reviewState)
-    }
     migrationPreview?.let { preview ->
         AlertDialog(
             onDismissRequest = viewModel::dismissDocumentMigrationPreview,
@@ -282,45 +238,10 @@ fun DocumentManagementScreen(
     }
 }
 
-@Composable
-internal fun DocumentDetailDialog(document: ManagedDocument, viewModel: ReceiptViewModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val properties by viewModel.properties.collectAsStateWithLifecycle()
-    val property = properties.firstOrNull { it.propertyId == document.propertyId }
-    val unit = property?.let { viewModel.getWohneinheitenForProperty(it) }
-        ?.firstOrNull { PropertyUnitScopedData.stableUnitId(document.propertyId, it) == document.unitId }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = Ui2.shape,
-        title = { Text(document.title.ifBlank { "Dokumentdetail" }) },
-        text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                DetailRow("Dokumenttyp", document.documentType); DetailRow("Datum", DateFormatUtils.safeFormat(document.documentDate))
-                DetailRow("Immobilie", property?.let { it.name.ifBlank { it.adresse } } ?: "Nicht zugeordnet"); DetailRow("Wohneinheit", unit?.let { "${it.name} · ${it.label}" } ?: "Keine")
-                DetailRow("Speicherort", if (document.driveFolderId.isNullOrBlank()) "Nur lokal" else "Google Drive")
-                DetailRow("OCR", document.ocrStatus); DetailRow("KI-Analyse", document.aiAnalysisStatus)
-                DetailRow("Confidence", "${(document.aiConfidence * 100).toInt()} %"); DetailRow("Prüfstatus", document.reviewStatus)
-                if (document.extractedFieldsJson.isNotBlank()) { HorizontalDivider(); Text("Extrahierte Daten", fontWeight = FontWeight.Bold); Text(DateFormatUtils.displayText(document.extractedFieldsJson), fontSize = 12.sp, lineHeight = 16.sp) }
-                if (document.ocrText.isNotBlank()) { HorizontalDivider(); Text("Erkannter Text", fontWeight = FontWeight.Bold); Text(document.ocrText.take(4000), fontSize = 12.sp, lineHeight = 16.sp) }
-                OutlinedButton(onClick = { viewModel.runDocumentOcr(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("OCR erneut ausführen") }
-                if (KiAnschluss.vorhanden) Button(onClick = { viewModel.analyzeManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Icon(Icons.Default.AutoAwesome, null); Text(" Erneut analysieren") }
-                OutlinedButton(onClick = {
-                    val file = document.localUri.takeIf(String::isNotBlank)?.let {
-                        runCatching { com.example.data.LocalOriginalPath.resolve(context, it) }.getOrNull()
-                    }
-                    if (file?.isFile == true) {
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
-                        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, document.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                    }
-                }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Original öffnen") }
-                if (!runCatching { com.example.data.LocalOriginalPath.resolve(context, document.localUri).isFile }.getOrDefault(false) &&
-                    !document.driveFileId.isNullOrBlank()) {
-                    OutlinedButton(onClick = { viewModel.downloadManagedDocument(document.documentId) }, modifier = Modifier.fillMaxWidth(), shape = Ui2.controlShape) { Text("Original aus Drive laden") }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } }
-    )
+/** Ein Scan ist ein Dokument, auch mit mehreren Seiten. Nur ohne PDF vom Scanner bleiben die Seiten einzeln, damit nichts verloren geht. */
+internal fun scannedFiles(pdf: android.net.Uri?, pages: List<android.net.Uri>, at: java.time.LocalDateTime): List<Pair<android.net.Uri, String>> {
+    val name = "Scan vom " + at.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH-mm"))
+    return if (pdf != null) listOf(pdf to "$name.pdf") else pages.mapIndexed { index, page -> page to if (pages.size == 1) "$name.jpg" else "$name Seite ${index + 1}.jpg" }
 }
 
 @Composable
@@ -342,27 +263,6 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
     var selectedType by remember(document.documentId, review.revision) { mutableStateOf(runCatching { ManagedDocumentType.valueOf(result.documentType) }.getOrDefault(ManagedDocumentType.SONSTIGES)) }
     var selectedDate by remember(document.documentId, review.revision) { mutableStateOf(result.documentDate.ifBlank { document.documentDate }) }
     var selectedUnitId by remember(document.documentId, review.revision) { mutableStateOf(result.suggestedUnitId.ifBlank { document.unitId.orEmpty() }) }
-    fun typeLabel(type: ManagedDocumentType): String = when (type) {
-        ManagedDocumentType.KAUFVERTRAG -> "Kaufvertrag"
-        ManagedDocumentType.NOTARUNTERLAGE -> "Notarunterlage"
-        ManagedDocumentType.GRUNDBUCHAUSZUG -> "Grundbuchauszug"
-        ManagedDocumentType.ENERGIEAUSWEIS -> "Energieausweis"
-        ManagedDocumentType.MIETVERTRAG -> "Mietvertrag"
-        ManagedDocumentType.UEBERGABEPROTOKOLL -> "Übergabeprotokoll"
-        ManagedDocumentType.DARLEHENSVERTRAG -> "Darlehensvertrag"
-        ManagedDocumentType.ZINSBESCHEINIGUNG -> "Zinsbescheinigung"
-        ManagedDocumentType.VERSICHERUNGSPOLICE -> "Versicherungspolice"
-        ManagedDocumentType.GRUNDSTEUERDOKUMENT -> "Grundsteuerbescheid / -unterlage"
-        ManagedDocumentType.KAUFPREISAUFTEILUNG -> "Kaufpreisaufteilung"
-        ManagedDocumentType.RECHNUNG -> "Rechnung"
-        ManagedDocumentType.KASSENBON -> "Kassenbon"
-        ManagedDocumentType.SANIERUNGSUNTERLAGE -> "Sanierungsunterlage"
-        ManagedDocumentType.BAUUNTERLAGE -> "Bauunterlage"
-        ManagedDocumentType.GRUNDRISS -> "Grundriss"
-        ManagedDocumentType.WOHNFLAECHENBERECHNUNG -> "Wohnflächenberechnung"
-        ManagedDocumentType.PV_UNTERLAGE -> "Photovoltaik-Unterlage"
-        ManagedDocumentType.SONSTIGES -> "Sonstiges"
-    }
     val validUnitIds = units.map { PropertyUnitScopedData.stableUnitId(document.propertyId, it) }
     val selectedUnit = units.firstOrNull { PropertyUnitScopedData.stableUnitId(document.propertyId, it) == selectedUnitId }
     AlertDialog(
@@ -373,7 +273,7 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reviewState.messages[document.documentId]?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.fillMaxWidth().testTag("document_review_message")) }
                 Text("KI-Vorschlag ${(result.confidence * 100).toInt()} %. Nichts wird ohne Auswahl übernommen.", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Ui2Dropdown("Dokumenttyp", selectedType, ManagedDocumentType.entries, ::typeLabel, "document_review_type", Ui2MenuIcons.document) { selectedType = it }
+                Ui2Dropdown("Dokumenttyp", selectedType, ManagedDocumentType.entries, com.example.app.dokumente.Dokumentart::name, "document_review_type", Ui2MenuIcons.document) { selectedType = it }
                 AppDateField(value = selectedDate, onValueChange = { selectedDate = it }, label = "Dokumentdatum", modifier = Modifier.fillMaxWidth(), required = false, onValidityChange = { dateFields.update("selectedDate", it) })
                 val unitChoices = listOf("" to "Keine Wohneinheit") + units.map { PropertyUnitScopedData.stableUnitId(document.propertyId, it) to "${it.name} · ${it.label}" }
                 Ui2Dropdown("Wohneinheit", unitChoices.firstOrNull { it.first == selectedUnitId } ?: unitChoices.first(), unitChoices, { it.second },

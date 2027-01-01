@@ -147,7 +147,7 @@ abstract class Phase9BNumberContractMatrix : EmulatorTestSupport() {
                 fields = listOf(com.example.api.ManagedDocumentAiField("kaufpreis", "Kaufpreis", "1e3", .9))))
             model.documentAiReviewStore.dismiss(doc.documentId)
         }
-        show { DocumentManagementScreen(model) }
+        show { DokumenteModul.Seite(model) }
         ui.waitUntil(10_000) { model.managedDocuments.value.any { it.documentId == doc.documentId } }
         ui.onNodeWithText("9B Dokument").performScrollTo().performClick()
         ui.onNodeWithTag("review_managed_document_ai").performScrollTo().performClick()

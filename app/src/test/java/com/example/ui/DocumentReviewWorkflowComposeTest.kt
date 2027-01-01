@@ -63,7 +63,7 @@ class DocumentReviewWorkflowComposeTest {
         assertSame(application, vm.getApplication<Application>())
         val viewModelDatabase = ReceiptViewModel::class.java.getDeclaredField("database").apply { isAccessible = true }
         assertSame(database, viewModelDatabase.get(vm))
-        ui.setContent { MaterialTheme { BackHandler { parentBack++ }; DocumentManagementScreen(vm) } }
+        ui.setContent { MaterialTheme { BackHandler { parentBack++ }; DokumenteModul.Seite(vm) } }
         waitForModel { vm.managedDocuments.value.size == 2 && vm.properties.value.size == 2 }
         ui.runOnIdle { vm.selectProperty("review-property-a") }
         waitForModel { vm.propertyMetadata.value?.propertyId == "review-property-a" }
@@ -161,13 +161,13 @@ class DocumentReviewWorkflowComposeTest {
             assertEquals("Adresse A", database.propertyDao().getPropertyByPropertyId("review-property-a")!!.adresse)
         }
         assertTrue(documentB.documentId in vm.documentAiReviewState.value.pending)
-        ui.onNodeWithText("Dokumentdetail").assertIsDisplayed()
+        ui.onNodeWithTag("document_detail").assertIsDisplayed()
         ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
-        ui.onNodeWithText("Dokumentenakte").assertIsDisplayed()
+        ui.onNodeWithTag("documents_list").assertIsDisplayed()
         ui.onNodeWithText("Dokument B").performScrollTo().performClick()
         ui.onNodeWithTag("review_managed_document_ai").performScrollTo().assertIsDisplayed()
         ui.onNodeWithContentDescription("Zurück").performClick()
-        ui.onNodeWithText("Dokumentenakte").assertIsDisplayed()
+        ui.onNodeWithTag("documents_list").assertIsDisplayed()
         assertEquals(0, parentBack)
     }
 
@@ -178,8 +178,8 @@ class DocumentReviewWorkflowComposeTest {
         waitForModel { vm.documentAiReviewState.value.messages[documentA.documentId]?.contains("Immobilie ist nicht mehr verfügbar") == true }
         ui.onNodeWithTag("document_review_message").assertTextContains("Immobilie ist nicht mehr verfügbar", substring = true)
         ui.onNodeWithText("Abbrechen").performClick()
-        ui.onNodeWithText("Dokumentdetail").assertIsDisplayed()
-        ui.onNodeWithTag("document_detail_operation_status").performScrollTo().assertTextContains("Immobilie ist nicht mehr verfügbar", substring = true)
+        ui.onNodeWithTag("document_detail").assertIsDisplayed()
+        ui.onNode(hasText("Immobilie ist nicht mehr verfügbar", substring = true) and hasAnyAncestor(hasTestTag("document_detail_operation_status"))).performScrollTo().assertIsDisplayed()
         assertTrue(documentA.documentId in vm.documentAiReviewState.value.pending)
         ui.onNodeWithTag("review_managed_document_ai").performScrollTo().assertIsDisplayed()
         assertEquals(0, parentBack)

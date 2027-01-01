@@ -142,7 +142,7 @@ internal fun Ui2ListRow(
 internal fun Ui2RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun Ui2Chevron() = Icon(
+internal fun Ui2Chevron() = Icon(
     Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)
 )

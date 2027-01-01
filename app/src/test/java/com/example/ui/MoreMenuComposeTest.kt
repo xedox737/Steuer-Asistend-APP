@@ -28,7 +28,7 @@ class MoreMenuComposeTest {
     private val groups = linkedMapOf(
         "Finanzen" to listOf("Bank & Kontoauszüge", "Einnahmen & Ausgaben", "Mieteingänge"),
         "Steuern" to listOf("Steuerliche Übersicht", "AfA Gebäude", "Sanierungs-Monitor", "DATEV Export"),
-        "Verwaltung" to listOf("Dokumentenakte", "Fahrtenbuch"),
+        "Verwaltung" to listOf("Dokumente", "Fahrtenbuch"),
         "App" to listOf("Backup & Cloud", "Hilfe & FAQ", "Über ImmoPilot", "App-Einstellungen")
     )
     private val success = ImmoPalette.OnGreenContainer
@@ -38,7 +38,7 @@ class MoreMenuComposeTest {
     private val iconColors = mapOf(
         "Bank & Kontoauszüge" to success, "Einnahmen & Ausgaben" to success, "Mieteingänge" to success,
         "Steuerliche Übersicht" to warning, "AfA Gebäude" to success, "Sanierungs-Monitor" to warning, "DATEV Export" to success,
-        "Dokumentenakte" to info, "Fahrtenbuch" to info,
+        "Dokumente" to info, "Fahrtenbuch" to info,
         "Backup & Cloud" to warning,
         "Hilfe & FAQ" to info, "Über ImmoPilot" to neutral, "App-Einstellungen" to neutral
     )
@@ -128,7 +128,7 @@ class MoreMenuComposeTest {
         openMore()
         listOf("Bank & Kontoauszüge" to AppScreen.BANK, "Einnahmen & Ausgaben" to AppScreen.LEDGER,
             "Mieteingänge" to AppScreen.RENT_OVERVIEW, "Steuerliche Übersicht" to AppScreen.TAX_CALCULATOR,
-            "DATEV Export" to AppScreen.DATEV_EXPORT, "Dokumentenakte" to AppScreen.DOCUMENTS,
+            "DATEV Export" to AppScreen.DATEV_EXPORT, "Dokumente" to AppScreen.DOCUMENTS,
             "Fahrtenbuch" to AppScreen.LOGBOOK).forEach { (title, target) ->
             click(title); ui.waitForIdle(); assertEquals(title, target, vm.currentScreen.value); shell()
             openMore(); assertMenu()

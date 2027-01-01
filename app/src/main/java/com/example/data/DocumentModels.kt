@@ -93,6 +93,39 @@ data class DocumentMigrationJournal(
     val updatedAt: String = ""
 )
 
+/** Vom Nutzer eingetragenes Datum; unterscheidet es vom Tag des Hinzufügens, den die App selbst einträgt. */
+const val DOCUMENT_DATE_SET = "_dateSet"
+
+/** Was Prüfung und Auslesen nie überschreiben dürfen. */
+private fun org.json.JSONObject.keepInternalFields(current: ManagedDocument) {
+    val stored = runCatching { org.json.JSONObject(current.extractedFieldsJson) }.getOrNull() ?: return
+    stored.optString("_displayDescription").takeIf(String::isNotBlank)?.let { put("_displayDescription", it) }
+    stored.optInt("_receiptOriginalOrder", -1).takeIf { it >= 0 }?.let { put("_receiptOriginalOrder", it) }
+    stored.optString(DOCUMENT_DATE_SET).takeIf(String::isNotBlank)?.let { put(DOCUMENT_DATE_SET, it) }
+    stored.optString(DocumentTrash.KEY).takeIf(String::isNotBlank)?.let { put(DocumentTrash.KEY, it) }
+}
+
+/**
+ * Papierkorb für Dokumente: nur eine Markierung am Datensatz. Datei, Sicherung und Drive-Ablage bleiben unberührt,
+ * und die Markierung wandert mit jeder Sicherung mit.
+ */
+object DocumentTrash {
+    const val KEY = "_deletedAt"
+
+    fun deletedAt(document: ManagedDocument): String? =
+        if (KEY !in document.extractedFieldsJson) null
+        else runCatching { org.json.JSONObject(document.extractedFieldsJson).optString(KEY) }.getOrNull()?.takeIf(String::isNotBlank)
+
+    fun isDeleted(document: ManagedDocument): Boolean = deletedAt(document) != null
+
+    /** [at] null holt das Dokument zurück. */
+    fun mark(document: ManagedDocument, at: String?): ManagedDocument {
+        val fields = org.json.JSONObject(document.extractedFieldsJson.ifBlank { "{}" })
+        if (at == null) fields.remove(KEY) else fields.put(KEY, at)
+        return document.copy(extractedFieldsJson = if (fields.length() == 0) "" else fields.toString())
+    }
+}
+
 @Dao
 interface ManagedDocumentDao {
     @Query("SELECT * FROM managed_documents ORDER BY documentDate DESC, updatedAt DESC")
@@ -168,10 +201,7 @@ interface ManagedDocumentDao {
         val current = getById(expected.documentId) ?: return null
         if (current.propertyId != expected.propertyId || current.unitId != expected.unitId) return null
         val fields = org.json.JSONObject(reviewed.extractedFieldsJson.ifBlank { "{}" }).apply {
-            val description = runCatching { org.json.JSONObject(current.extractedFieldsJson).optString("_displayDescription") }.getOrDefault("")
-            if (description.isNotBlank()) put("_displayDescription", description)
-            val originalOrder = runCatching { org.json.JSONObject(current.extractedFieldsJson).optInt("_receiptOriginalOrder", -1) }.getOrDefault(-1)
-            if (originalOrder >= 0) put("_receiptOriginalOrder", originalOrder)
+            keepInternalFields(current)
         }.toString()
         val targetChanged = current.documentType != reviewed.documentType || current.documentDate != reviewed.documentDate ||
             current.unitId != reviewed.unitId || current.storedFilename != reviewed.storedFilename
@@ -207,10 +237,7 @@ interface ManagedDocumentDao {
         if (current.propertyId != expected.propertyId || current.unitId != expected.unitId) return null
         val fields = fieldsJson?.let { json ->
             org.json.JSONObject(json).apply {
-                val description = runCatching { org.json.JSONObject(current.extractedFieldsJson).optString("_displayDescription") }.getOrDefault("")
-                if (description.isNotBlank()) put("_displayDescription", description)
-                val originalOrder = runCatching { org.json.JSONObject(current.extractedFieldsJson).optInt("_receiptOriginalOrder", -1) }.getOrDefault(-1)
-                if (originalOrder >= 0) put("_receiptOriginalOrder", originalOrder)
+                keepInternalFields(current)
             }.toString()
         }
         val updated = current.copy(

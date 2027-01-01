@@ -35,7 +35,7 @@ internal val helpSections = listOf(
     HelpSection("receipts", "Belege & Dokumente", Icons.Default.ReceiptLong, Ui2Tone.Warning, listOf(
         HelpQuestion("receipts_assign", "Wie ordne ich einen Beleg einer Immobilie zu?", "Öffne den Beleg und wähle dort die passende Immobilien- bzw. Einheitenzuordnung. Änderungen solltest du anschließend speichern."),
         HelpQuestion("receipts_einvoice", "Wie erfasse ich eine E-Rechnung?", "Tippe auf Scannen → Datei importieren und wähle das PDF (ZUGFeRD) oder die XML-Datei (XRechnung), danach auf „Beleg lesen“. Die Angaben kommen direkt aus der Datei, ohne KI. Eine XML-Datei legt ImmoPilot als lesbares PDF ab; das Original steckt unverändert als Anhang darin."),
-        HelpQuestion("receipts_documents", "Wo finde ich meine Dokumente?", "Die Dokumentenakte ist unter Mehr → Verwaltung erreichbar. Objektbezogene Dokumente findest du zusätzlich im jeweiligen Immobilienbereich.")
+        HelpQuestion("receipts_documents", "Wo finde ich meine Dokumente?", "Alle Dokumente stehen unter Mehr → Verwaltung → Dokumente. Objektbezogene Dokumente findest du zusätzlich im jeweiligen Immobilienbereich.")
     )),
     HelpSection("bank", "Bank & Buchungen", Icons.Default.AccountBalance, Ui2Tone.Info, listOf(
         HelpQuestion("bank_statements", "Wo finde ich Kontoauszüge und Bankbuchungen?", "Öffne Mehr → Finanzen → Bank & Kontoauszüge. Dort kannst du importierte Buchungen prüfen und mit Belegen verknüpfen."),

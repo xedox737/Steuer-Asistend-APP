@@ -24,23 +24,23 @@ private fun receiptPages(paths: List<String>): List<ReceiptPage> = paths.flatMap
     List(count.coerceAtLeast(1)) { ReceiptPage(path, it) }
 }
 
-/** Vollbild mit Zoom; mehrseitige Belege lassen sich durchblättern. [first] ist die schon geladene erste Seite von [path]. */
+/** Vollbild mit Zoom; mehrseitige Belege lassen sich durchblättern. [first] ist die schon geladene Seite [page] von [path]. */
 @Composable
-internal fun ReceiptFullScreen(paths: List<String>, path: String?, first: Bitmap, onDismiss: () -> Unit) {
+internal fun ReceiptFullScreen(paths: List<String>, path: String?, first: Bitmap, page: Int = 0, onDismiss: () -> Unit) {
     var pages by remember(paths) { mutableStateOf(emptyList<ReceiptPage>()) }
     var index by remember(paths) { mutableIntStateOf(0) }
     var shown by remember(first) { mutableStateOf<Bitmap?>(first) }
     var loading by remember { mutableStateOf(false) }
     LaunchedEffect(paths) {
         val found = withContext(Dispatchers.IO) { receiptPages(paths) }
-        index = found.indexOfFirst { it.path == path }.coerceAtLeast(0)
+        index = found.indexOfFirst { it.path == path && it.index == page }.coerceAtLeast(0)
         pages = found
     }
     LaunchedEffect(pages, index) {
-        val page = pages.getOrNull(index) ?: return@LaunchedEffect
-        if (page.path == path && page.index == 0) { shown = first; return@LaunchedEffect }
+        val next = pages.getOrNull(index) ?: return@LaunchedEffect
+        if (next.path == path && next.index == page) { shown = first; return@LaunchedEffect }
         loading = true
-        shown = withContext(Dispatchers.IO) { receiptDetailBitmap(page.path, page.index) }
+        shown = withContext(Dispatchers.IO) { receiptDetailBitmap(next.path, next.index) }
         loading = false
     }
     FullScreenReceiptPreviewDialog(shown, if (loading) "Seite wird geladen …" else "Diese Seite lässt sich nicht anzeigen.", onDismiss = onDismiss, footer = {

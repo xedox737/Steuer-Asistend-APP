@@ -137,11 +137,16 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
     private val _localOriginalRecoveryStatus = MutableStateFlow<String?>(null)
     internal val localOriginalRecoveryStatus = _localOriginalRecoveryStatus.asStateFlow()
     private val localOriginalRecoveryGate = kotlinx.coroutines.sync.Mutex()
-    val managedDocuments: StateFlow<List<com.example.data.ManagedDocument>> = repository.allManagedDocuments.stateIn(
+    val managedDocuments: StateFlow<List<com.example.data.ManagedDocument>> = repository.allManagedDocuments
+        .map { all -> all.filterNot(com.example.data.DocumentTrash::isDeleted) }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
     )
+    /** Papierkorb der Dokumente, zuletzt Gelöschtes zuerst. */
+    internal val deletedManagedDocuments: StateFlow<List<com.example.data.ManagedDocument>> = repository.allManagedDocuments
+        .map { all -> all.filter(com.example.data.DocumentTrash::isDeleted).sortedByDescending(com.example.data.DocumentTrash::deletedAt) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _documentSearchResults = MutableStateFlow<List<com.example.data.ManagedDocument>>(emptyList())
     val documentSearchResults: StateFlow<List<com.example.data.ManagedDocument>> = _documentSearchResults.asStateFlow()
     private val _documentOperationStatus = MutableStateFlow<String?>(null)
@@ -3790,7 +3795,8 @@ data class AiSearchUiState(
         throw e
     } catch (_: Exception) { false }
 
-    fun importManagedDocument(uri: android.net.Uri, unitId: String? = null, propertyId: String? = null) {
+    /** [scanName] nur für Scans: Alle Seiten eines Scans kommen als ein Dokument an. */
+    fun importManagedDocument(uri: android.net.Uri, unitId: String? = null, propertyId: String? = null, scanName: String? = null) {
         // Freeze the chosen scope before asynchronous IO; a later global selection must not move the import.
         val targetPropertyId = propertyId ?: propertyMetadata.value?.propertyId.orEmpty()
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
@@ -3800,7 +3806,7 @@ data class AiSearchUiState(
                 _documentOperationStatus.value = "Bitte eine vorhandene Immobilie und eine zugehörige Wohneinheit auswählen."
                 return@launch
             }
-            when (val result = managedDocumentService.prepareImport(uri, property, unitId)) {
+            when (val result = managedDocumentService.prepareImport(uri, property, unitId, scanName)) {
                 is com.example.data.ManagedDocumentImportResult.Imported -> {
                     _documentOperationStatus.value = "Dokument importiert. Texterkennung läuft …"
                     val read = readImportedDocument(result.document.documentId)
@@ -3809,7 +3815,9 @@ data class AiSearchUiState(
                         if (driveSynced) " und in Drive gesichert." else "."
                 }
                 is com.example.data.ManagedDocumentImportResult.ExactDuplicate ->
-                    _documentOperationStatus.value = "Identisches Original bereits vorhanden: ${result.existing.title}"
+                    _documentOperationStatus.value = if (com.example.data.DocumentTrash.isDeleted(result.existing))
+                        "„${result.existing.title}“ liegt im Papierkorb. Dort kannst du es wiederherstellen."
+                        else "Identisches Original bereits vorhanden: ${result.existing.title}"
                 is com.example.data.ManagedDocumentImportResult.PossibleDuplicate -> {
                     pendingDocumentDuplicateUri = uri
                     _pendingDocumentDuplicate.value = result.candidate to result.existing
@@ -4095,26 +4103,47 @@ data class AiSearchUiState(
         }
     }
 
-    fun updateManagedDocumentPresentation(documentId: String, title: String, description: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            val document = repository.getManagedDocument(documentId) ?: return@launch
-            val metadata = try {
-                org.json.JSONObject(document.extractedFieldsJson.ifBlank { "{}" })
-            } catch (_: Exception) {
-                org.json.JSONObject()
-            }
-            metadata.put("_displayDescription", description)
-            repository.upsertManagedDocument(
-                document.copy(
-                    title = title.ifBlank { document.title },
-                    extractedFieldsJson = metadata.toString(),
-                    updatedAt = java.time.Instant.now().toString()
-                )
-            )
-            _documentOperationStatus.value = "Titel und Kurzbeschreibung gespeichert."
-            tryAutoSyncManagedDocument(documentId)
+    private val dokumentumfeld = object : com.example.app.dokumente.Dokumentumfeld {
+        override suspend fun einheiten(propertyId: String) = repository.getPropertyByPropertyId(propertyId)?.let { property ->
+            getWohneinheitenForProperty(property).map { PropertyUnitScopedData.stableUnitId(propertyId, it) }.toSet()
+        }
+        override suspend fun verwendung(documentId: String): String? {
+            renovationStore.refresh()
+            renovationReview.value.measures.firstOrNull { measure -> measure.evidence.any { it.documentId == documentId } }
+                ?.let { return "Nachweis der Maßnahme „${it.name}“" }
+            return database.propertyDao().getAllProperties().firstOrNull { it.afaShorterDocumentId == documentId }
+                ?.let { "Nachweis für die Abschreibung von „${it.name.ifBlank { it.adresse }}“" }
         }
     }
+    private val dokumentaktionen by lazy { com.example.app.dokumente.Dokumentaktionen(database, dokumentumfeld) }
+
+    /** Führt eine Dokumentaktion aus und meldet das Ergebnis am Dokument. [onDone] bekommt den Grund, wenn sie nicht möglich war. */
+    private fun changeDocument(documentId: String, success: String, onDone: (String?) -> Unit = {},
+        action: suspend com.example.app.dokumente.Dokumentaktionen.() -> com.example.data.ManagedDocument) {
+        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
+            val problem = try {
+                val changed = dokumentaktionen.action()
+                if (com.example.data.DocumentTrash.isDeleted(changed) || changed.reviewStatus == com.example.data.DocumentReviewStatus.GEPRUEFT.name)
+                    documentAiReviewStore.remove(documentId)
+                documentReviewMessage(documentId, success)
+                null
+            } catch (e: CancellationException) { throw e
+            } catch (e: com.example.app.dokumente.DokumentAbgelehnt) { e.message
+            } catch (_: Exception) { "Die Änderung konnte nicht gespeichert werden. Bitte erneut versuchen." }
+            if (problem != null) documentReviewMessage(documentId, problem)
+            kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(problem) }
+            if (problem == null) tryAutoSyncManagedDocument(documentId)
+        }
+    }
+
+    internal fun saveDocumentDetails(details: com.example.app.dokumente.DokumentSpeichern.Eingabe, onDone: (String?) -> Unit = {}) =
+        changeDocument(details.documentId, "Angaben gespeichert.", onDone) { speichern.ausfuehren(details) }
+    internal fun setDocumentDate(documentId: String, date: String) =
+        changeDocument(documentId, "Datum gespeichert.") { datumSetzen.ausfuehren(com.example.app.dokumente.DokumentDatumSetzen.Eingabe(documentId, date)) }
+    internal fun confirmDocument(documentId: String) = changeDocument(documentId, "Angaben bestätigt.") { bestaetigen.ausfuehren(documentId) }
+    internal fun moveDocumentToTrash(documentId: String, onDone: (String?) -> Unit = {}) = changeDocument(documentId, "Dokument liegt im Papierkorb.", onDone) { inPapierkorb.ausfuehren(documentId) }
+    internal fun restoreDocument(documentId: String, onDone: (String?) -> Unit = {}) =
+        changeDocument(documentId, "Dokument wiederhergestellt.", onDone) { wiederherstellen.ausfuehren(documentId) }
 
     fun dismissDocumentAiReview(documentId: String) {
         documentAiReviewStore.dismiss(documentId)

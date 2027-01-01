@@ -30,6 +30,16 @@ class ModulGrenzenTest {
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ki|api)\b|\bKiAnschluss\b|\bAiProvider""") { it in brain })
     }
 
+    /** Andere Bereiche öffnen Dokumente nur über den Eingang des Moduls; die Regeln kennen weder Oberfläche noch KI. */
+    @Test fun documentsAreReachedOnlyThroughTheirEntrance() {
+        val inside = setOf("DokumenteModul", "DocumentFeature", "DocumentsScreen", "DocumentDetails", "DocumentPages").map { "ui/$it.kt" }
+        assertTrue(sources.keys.containsAll(inside))
+        assertEquals(emptyList<String>(), offenders("""\b(DocumentManagementScreen|DocumentDetail(Route|Pane|Layout)|DocumentEditRoute|DocumentTrashScreen|DocumentOverview)\b""") { it !in inside })
+        val rules = sources.keys.filter { it.startsWith("app/dokumente/") }
+        assertEquals(3, rules.size)
+        assertEquals(emptyList<String>(), offenders("""com\.example\.(ui|ki|api)\b|\bKiAnschluss\b""") { it in rules })
+    }
+
     /** Verstehen darf mit einer KI, rechnen und nachsehen nie. */
     @Test fun assistantAnswersWithoutAiAndWithoutTheSurface() {
         val rules = assistent.keys.filter { "/regeln/" in it }

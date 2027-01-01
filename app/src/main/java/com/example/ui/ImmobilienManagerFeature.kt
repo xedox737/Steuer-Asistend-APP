@@ -277,7 +277,7 @@ private fun PropertyDetailHost(
             }
             PropertySection.FINANCE -> LoansScreen(viewModel, property.propertyId) { onSection(PropertySection.DASHBOARD) }
             PropertySection.RENOVATIONS -> RenovationReviewScreen(viewModel, property, onProperty) { onSection(PropertySection.DASHBOARD) }
-            PropertySection.DOCUMENTS -> DocumentManagementScreen(viewModel, propertyScoped = true, onBack = { onSection(PropertySection.DASHBOARD) })
+            PropertySection.DOCUMENTS -> DokumenteModul.Seite(viewModel, nurImmobilie = true, onBack = { onSection(PropertySection.DASHBOARD) })
             PropertySection.TAX -> PropertyTaxAssistant(viewModel) { onSection(PropertySection.DASHBOARD) }
             PropertySection.TASKS -> PropertyTasksScreen(viewModel, property, units, onProperty) { goBack() }
             PropertySection.UTILITIES -> UtilityStatementScreen(viewModel, property, units, onProperty) { goBack() }

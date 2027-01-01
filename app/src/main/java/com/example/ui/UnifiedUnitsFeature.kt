@@ -3,22 +3,18 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -171,7 +167,6 @@ private fun UnifiedUnitDetailScreen(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
-    val reviewState by viewModel.documentAiReviewState.collectAsStateWithLifecycle()
     var showHistory by remember { mutableStateOf(false) }
     var showMonthCheck by remember { mutableStateOf(false) }
     var selectedDocumentId by remember { mutableStateOf<String?>(null) }
@@ -215,44 +210,7 @@ private fun UnifiedUnitDetailScreen(
     val payment = UnitPaymentInfo(currentMonth, current.expected, current.actual, current.missing, monthStates.last().state,
         lastPayment?.let { unitMoney(it.amount) }, lastPayment?.date?.let(DateFormatUtils::safeFormat), monthStates)
 
-    val selectedDocument = selectedDocumentId?.let { id -> unitDocs.firstOrNull { it.documentId == id } }
-    if (selectedDocument != null) {
-        LaunchedEffect(selectedDocument.documentId) { viewModel.ensureManagedDocumentReady(selectedDocument.documentId) }
-        val selectedReview = reviewState.pending[selectedDocument.documentId]?.takeIf { it.matches(selectedDocument) }
-        // Die Dokumentseite wird mit Schritt 11c neu gestaltet und behält bis dahin ihre Höchstbreite.
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
-                ManagedDocumentDetailScreen(
-                    document = selectedDocument,
-                    property = property,
-                    units = listOf(unit),
-                    onBack = { selectedDocumentId = null },
-                    onAnalyze = { viewModel.analyzeManagedDocument(selectedDocument.documentId) },
-                    onDownload = { viewModel.downloadManagedDocument(selectedDocument.documentId) },
-                    onSync = { viewModel.syncManagedDocumentNow(selectedDocument.documentId) },
-                    onUpdatePresentation = { title, description ->
-                        viewModel.updateManagedDocumentPresentation(selectedDocument.documentId, title, description)
-                    },
-                    hasPendingReview = selectedReview != null,
-                    onReviewPending = { viewModel.showDocumentAiReview(selectedDocument.documentId) },
-                    operationStatus = reviewState.messages[selectedDocument.documentId]
-                )
-            }
-        }
-        selectedReview?.let { review ->
-            if (selectedDocument.documentId !in reviewState.dismissed) {
-                DocumentAiReviewDialog(
-                    selectedDocument,
-                    review,
-                    listOf(unit),
-                    property,
-                    viewModel,
-                    reviewState
-                )
-            }
-        }
-        return
-    }
+    selectedDocumentId?.let { id -> DokumenteModul.Details(viewModel, id) { selectedDocumentId = null }; return }
 
     if (showHistory) {
         TenantHistoryDialog(

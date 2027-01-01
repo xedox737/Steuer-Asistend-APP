@@ -38,7 +38,7 @@ internal suspend fun assistentBestand(
     val links = database.bankDao().getAllLinks()
     val mieten = database.bankRentAssignmentDao().getAll()
     val raten = database.bankLoanAssignmentDao().getAll()
-    val dokumente = database.managedDocumentDao().getAll().map { Dokument(it.title.ifBlank { it.originalFilename }.ifBlank { "Dokument" },
+    val dokumente = database.managedDocumentDao().getAll().filterNot(com.example.data.DocumentTrash::isDeleted).map { Dokument(it.title.ifBlank { it.originalFilename }.ifBlank { "Dokument" },
         // Dokumente aus der Zeit vor mehreren Immobilien gehören zur ersten.
         if (it.propertyId == StableDocumentIdentity.LEGACY_PROPERTY_ID) immobilien.firstOrNull { haus -> haus.id == 1 }?.propertyId ?: it.propertyId else it.propertyId, it.documentDate,
         it.documentId, it.unitId.orEmpty(), it.documentType, it.ocrText, !it.receiptInternalId.isNullOrBlank()) }

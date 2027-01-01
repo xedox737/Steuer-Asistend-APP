@@ -81,7 +81,7 @@ class AssistentFristenComposeTest {
         seed(); ui.onNodeWithTag("assistant_button").performClick(); waitFor("assistant_input"); ui.onNodeWithTag("assistant_input").performTextReplacement("Fristen aus Dokumenten vorschlagen"); ui.onNodeWithTag("assistant_send").performClick()
         ui.waitUntilAndroidState(15_000) { vm.assistent.stand.value.antwort != null }; ui.waitForIdle(); val id = proposals().first().aufgabe.id
         ui.onNode(hasText("Dokument öffnen") and hasAnyAncestor(hasTestTag("assistant_proposal_$id"))).performScrollTo().performClick()
-        waitGone("assistant"); ui.waitUntilAndroidState(15_000) { vm.shownDocumentId.value == "doc-steuer" }; ui.onNodeWithText("Dokumentdetail").assertExists()
+        waitGone("assistant"); ui.waitUntilAndroidState(15_000) { vm.shownDocumentId.value == "doc-steuer" }; ui.onNodeWithTag("document_detail").assertExists()
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-240dpi") fun tabletShowsTheDocumentBeside() {

@@ -277,7 +277,7 @@ private fun ReceiptAppContent(viewModel: ReceiptViewModel) {
                 AppScreen.LEDGER -> LedgerScreen(viewModel)
                 AppScreen.RENT_OVERVIEW -> RentOverviewScreen(viewModel)
                 AppScreen.TAX_CALCULATOR -> TaxCalculatorScreen(viewModel)
-                AppScreen.DOCUMENTS -> DocumentManagementScreen(viewModel)
+                AppScreen.DOCUMENTS -> DokumenteModul.Seite(viewModel)
                 AppScreen.PROPERTIES -> ImmobilienManagerScreen(viewModel, propertyDraft)
                 AppScreen.BANK -> BankModul.Seite(viewModel) { bankDetailsOpen = it }
                 AppScreen.DATEV_EXPORT -> DatevExportScreen(viewModel, receipts, viewModel::closeDatevExport)

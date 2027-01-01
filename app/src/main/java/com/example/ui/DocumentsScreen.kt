@@ -1,264 +1,252 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.data.DocumentReviewStatus
-import com.example.data.LocalOriginalPath
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.app.dokumente.Dokumenteintrag
+import com.example.app.dokumente.Dokumentliste
+import com.example.app.dokumente.Dokumentordner
+import com.example.data.DocumentTrash
 import com.example.data.ManagedDocument
 import com.example.data.PropertyMetadata
 import com.example.util.DateFormatUtils
 
-internal val documentFilters = listOf("Alle", "Exposés", "Mietverträge", "Rechnungen", "Unterlagen")
+/** Kein Ordner, sondern alles, was noch zu prüfen ist. */
+internal const val DOCUMENTS_TO_CHECK = "PRUEFEN"
+private const val OPEN_SHOWN = 3
 
-internal fun documentReviewed(document: ManagedDocument): Boolean =
-    document.reviewStatus == DocumentReviewStatus.GEPRUEFT.name || document.reviewStatus == DocumentReviewStatus.UEBERNOMMEN.name
+internal class DocumentOverviewActions(
+    val onBack: () -> Unit, val onQuery: (String) -> Unit, val onProperty: (String) -> Unit, val onScan: () -> Unit, val onImport: () -> Unit,
+    val onFolder: (String?) -> Unit, val onDocument: (String) -> Unit, val onTrash: () -> Unit
+)
 
-private fun driveSynced(document: ManagedDocument) = !document.driveFileId.isNullOrBlank() && document.migrationStatus == "SYNCED"
+internal fun documentFolderEntries(entries: List<Dokumenteintrag>, folder: String): List<Dokumenteintrag> =
+    (if (folder == DOCUMENTS_TO_CHECK) entries.filter { Dokumentliste.istZuPruefen(it.dokument) } else entries.filter { it.ordner.name == folder })
+        .sortedByDescending { it.dokument.documentDate }
 
-internal fun documentStorageLabel(document: ManagedDocument): String = when {
-    driveSynced(document) -> "In Drive gesichert"
-    !document.driveFileId.isNullOrBlank() -> "Drive wird aktualisiert"
-    else -> "Nur lokal"
-}
-
-/** „Dokumentenakte“ nach Vorlage; auf breiten Tablets stehen Auswahl und Suche links, die Dokumente rechts. */
+/** „Dokumente“ nach Vorlage: Offenes zuerst, darunter feste Ordner. Ein offener Ordner zeigt seine Dokumente als Liste. */
 @Composable
-internal fun DocumentList(
-    title: String, subtitle: String, properties: List<PropertyMetadata>, propertyId: String, onProperty: (String) -> Unit,
-    query: String, onQuery: (String) -> Unit, filter: String, onFilter: (String) -> Unit,
-    status: String?, documents: List<ManagedDocument>, hasDocuments: Boolean, onReset: () -> Unit,
-    onImport: () -> Unit, onScan: () -> Unit, onBack: () -> Unit, card: @Composable (ManagedDocument) -> Unit
+internal fun DocumentOverview(
+    entries: List<Dokumenteintrag>, properties: List<PropertyMetadata>, propertyId: String, scopeName: String, query: String, folder: String?,
+    selectedId: String?, status: String?, margin: Dp, state: LazyListState, modifier: Modifier, actions: DocumentOverviewActions
 ) {
-    val window = LocalConfiguration.current
-    val margin = if (usesNavigationRail(window.screenWidthDp, window.screenHeightDp)) Ui2.screenPaddingTablet else Ui2.screenPadding
-    val header = @Composable { Ui2PageHeader("Dokumentenakte", "Alle Unterlagen zum Objekt", onBack, "documents_back") }
-    val scope = @Composable { DocumentScope(title, subtitle, properties, propertyId, onProperty) }
-    val search = @Composable {
-        OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().testTag("document_search_query"), placeholder = { Text("Unterlagen durchsuchen …") },
-            leadingIcon = { Icon(Icons.Default.Search, "Dokumente durchsuchen") }, singleLine = true, shape = Ui2.controlShape)
-    }
-    val filters = @Composable {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            documentFilters.forEach { Ui2Choice(it, it == filter, Modifier.testTag("document_filter_$it"), 14.dp) { onFilter(it) } }
+    val own = entries.filterNot { Dokumentliste.istBelegoriginal(it.dokument) }
+    val open = remember(entries) { documentFolderEntries(entries, DOCUMENTS_TO_CHECK) }
+    val padding = PaddingValues(start = margin, end = margin, bottom = margin)
+    if (folder != null) {
+        val inside = remember(entries, folder) { documentFolderEntries(entries, folder) }
+        val title = if (folder == DOCUMENTS_TO_CHECK) "Zu prüfen" else Dokumentordner.valueOf(folder).titel
+        LazyColumn(modifier.testTag("documents_folder"), contentPadding = padding) {
+            block("head") { Ui2PageHeader(title, listOf(documentCount(inside.size), scopeName).filter(String::isNotBlank).joinToString(" · "), { actions.onFolder(null) }, "documents_folder_back") }
+            if (inside.isEmpty()) item(key = "empty") { DocumentText("Hier liegt noch nichts. Die Art eines Dokuments bestimmt seinen Ordner.") }
+            else documentRows(inside, selectedId, actions.onDocument)
         }
+        return
     }
-    val add = @Composable {
-        Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            Ui2PrimaryButton("Dokument hinzufügen", onImport, Modifier.fillMaxWidth().testTag("document_import_button"), icon = Icons.Default.Add)
-            Ui2SecondaryButton("Dokument scannen", onScan, Modifier.fillMaxWidth().testTag("document_scan_button"), icon = Icons.Outlined.CameraAlt)
-        }
-    }
-    val empty = @Composable {
-        Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            Text(if (hasDocuments) "Keine Dokumente für diese Suche oder Filter." else "Noch keine Dokumente vorhanden.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (query.isNotBlank() || filter != "Alle") TextButton(onReset) { Text("Suche/Filter zurücksetzen") }
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val twoColumns = usesTwoColumns(maxWidth.value, LocalDensity.current.fontScale)
-        val padding = PaddingValues(start = margin, end = margin, bottom = Ui2.screenPadding)
-        if (twoColumns) Row(Modifier.fillMaxSize().padding(horizontal = margin), Arrangement.spacedBy(16.dp)) {
-            LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(bottom = Ui2.screenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { header() }; item { scope() }; item { search() }; item { filters() }
-                status?.let { item { DocumentStatus(it) } }
-                item { add() }
+    val hits = remember(entries, query) { Dokumentliste.suche(entries, query).sortedByDescending { it.dokument.documentDate } }
+    LazyColumn(modifier.testTag("documents_list"), state, contentPadding = padding) {
+        block("head") {
+            Ui2PageHeader("Dokumente", listOf(scopeName.takeIf { properties.isEmpty() }.orEmpty(), documentCount(own.size), if (open.isEmpty()) "" else "${open.size} zu prüfen")
+                .filter(String::isNotBlank).joinToString(" · "), actions.onBack, "documents_back") {
+                Ui2IconButton(Icons.Outlined.DeleteOutline, "Papierkorb", Modifier.testTag("documents_trash"), onClick = actions.onTrash)
             }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().testTag("documents_list"), contentPadding = PaddingValues(vertical = Ui2.screenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (documents.isEmpty()) item { empty() } else items(documents, key = { it.documentId }) { card(it) }
-            }
-        } else LazyColumn(Modifier.fillMaxSize().testTag("documents_list"), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-            item { header() }; item { scope() }; item { search() }; item { filters() }
-            // Über der Liste, damit die Knöpfe auch bei vielen Dokumenten sofort erreichbar sind.
-            item { add() }
-            status?.let { item { DocumentStatus(it) } }
-            if (documents.isEmpty()) item { empty() } else items(documents, key = { it.documentId }) { card(it) }
         }
-    }
-}
-
-@Composable
-private fun DocumentStatus(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun DocumentScope(title: String, subtitle: String, properties: List<PropertyMetadata>, selected: String, onProperty: (String) -> Unit) =
-    Ui2PropertyPicker(title, subtitle, listOf("" to "Alle Immobilien") + properties.map { it.propertyId to it.name.ifBlank { it.adresse } },
-        selected, "document_property_filter", onProperty)
-
-@Composable
-internal fun ManagedDocumentCard(document: ManagedDocument, property: PropertyMetadata?, units: List<WohneinheitStatus>, onClick: () -> Unit) {
-    val assignment = documentAssignmentLabel(document, property, units)
-    val reviewed = documentReviewed(document)
-    Ui2Card(Modifier.clip(Ui2.shape).clickable(onClick = onClick).testTag("document_card_${document.documentId}")) {
-        Ui2ListRow(documentDisplayTitle(document, property),
-            subtitle = listOf(documentTypeLabel(document), assignment, DateFormatUtils.safeFormat(document.documentDate).ifBlank { "ohne Datum" }).joinToString(" · "),
-            icon = Icons.Outlined.Description, tone = if (reviewed) Ui2Tone.Success else Ui2Tone.Ai)
-        Text(documentDisplayDescription(document, property, assignment), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        DocumentBadges(document)
-    }
-}
-
-@Composable
-private fun DocumentBadges(document: ManagedDocument) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    if (documentReviewed(document)) Ui2Badge("Geprüft", Ui2Tone.Success) else Ui2Badge("Noch zu prüfen", Ui2Tone.Warning)
-    Ui2Badge(documentStorageLabel(document), if (driveSynced(document)) Ui2Tone.Success else Ui2Tone.Neutral)
-}
-
-/** „Dokumentdetail“ nach Vorlage: Vorschau, Original, KI-Angaben und Dokumentinformationen. */
-@Composable
-internal fun ManagedDocumentDetailScreen(
-    document: ManagedDocument,
-    property: PropertyMetadata?,
-    units: List<WohneinheitStatus>,
-    onBack: () -> Unit,
-    onAnalyze: () -> Unit,
-    onDownload: () -> Unit,
-    onSync: () -> Unit,
-    onUpdatePresentation: (String, String) -> Unit,
-    hasPendingReview: Boolean = false,
-    onReviewPending: () -> Unit = {},
-    operationStatus: String? = null,
-    onPrepareBooking: (() -> Unit)? = null
-) {
-    BackHandler(onBack = onBack)
-    val context = LocalContext.current
-    val assignment = documentAssignmentLabel(document, property, units)
-    val title = documentDisplayTitle(document, property)
-    val description = documentDisplayDescription(document, property, assignment)
-    val preview by rememberDocumentPreview(document)
-    var editPresentation by rememberSaveable { mutableStateOf(false) }
-    val localAvailable = remember(document.localUri, document.updatedAt) {
-        runCatching { LocalOriginalPath.resolve(context, document.localUri).isFile }.getOrDefault(false)
-    }
-    val open = { if (localAvailable) openManagedDocument(context, document) else onDownload() }
-
-    Ui2Page("Dokumentdetail", "Dokument anzeigen und prüfen", onBack, "document_detail") { twoColumns ->
-        val view = @Composable {
-            Ui2Card { Ui2ListRow(property?.let { it.name.ifBlank { it.adresse } } ?: "Keine Immobilie", subtitle = assignment, icon = Icons.Outlined.Home) }
-            Surface(open, Modifier.fillMaxWidth().height(if (twoColumns) 420.dp else 240.dp).testTag("document_preview"), shape = Ui2.shape,
-                color = MaterialTheme.colorScheme.surfaceVariant) {
-                Box(Modifier.padding(12.dp), Alignment.Center) {
-                    preview.bitmap?.let { Image(it.asImageBitmap(), "Dokumentvorschau", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                        ?: Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Outlined.Description, null, Modifier.size(48.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("Vorschau nicht verfügbar", style = MaterialTheme.typography.bodySmall)
-                        }
-                    if (preview.pageCount > 1) Ui2Badge("1 / ${preview.pageCount}", Ui2Tone.Neutral, Modifier.align(Alignment.TopEnd))
+        block("search") {
+            OutlinedTextField(query, actions.onQuery, Modifier.fillMaxWidth().testTag("document_search_query"), placeholder = { Text("Titel, Inhalt oder Mieter suchen …") },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = Ui2.controlShape,
+                trailingIcon = if (query.isEmpty()) null else ({ IconButton({ actions.onQuery("") }) { Icon(Icons.Default.Clear, "Suche leeren") } }),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface))
+        }
+        if (properties.size > 1) block("property") {
+            val menu = rememberUi2Menu()
+            Ui2ChoiceField(Ui2MenuIcons.property, scopeName, "document_property_filter", "Immobilie wählen",
+                listOf(Ui2Option("", "Alle Immobilien", Ui2MenuIcons.property, Ui2Tone.Info)) + properties.map { Ui2Option(it.propertyId, it.name.ifBlank { it.adresse }, Ui2MenuIcons.property, Ui2Tone.Info) },
+                propertyId, menu.open, menu::toggle) { menu.close(); actions.onProperty(it) }
+        }
+        block("add") {
+            Ui2Grid(listOf(true, false)) { scan, cell ->
+                if (scan) Ui2PrimaryButton("Scannen", actions.onScan, cell.testTag("document_scan_button"), icon = Icons.Outlined.PhotoCamera)
+                else Ui2SecondaryButton("Datei wählen", actions.onImport, cell.testTag("document_import_button"), icon = Icons.Default.Add)
+            }
+        }
+        if (!status.isNullOrBlank()) block("status") { Ui2Notice(status, Ui2Tone.Neutral, Icons.Outlined.Info, "documents_status") }
+        when {
+            query.isNotBlank() -> if (hits.isEmpty()) item(key = "nohit") {
+                Ui2EmptyState(Icons.Outlined.Search, "Kein Treffer", "Für „${query.trim()}“ gibt es kein Dokument. Deine Dokumente sind weiterhin vorhanden.",
+                    "Suche zurücksetzen", { actions.onQuery("") }, Modifier.testTag("documents_no_hit"))
+            } else { block("hits") { DocumentHeading(if (hits.size == 1) "1 Treffer" else "${hits.size} Treffer") }; documentRows(hits, selectedId, actions.onDocument) }
+            else -> {
+                if (own.isEmpty()) block("empty") {
+                    DocumentText(if (propertyId.isBlank()) "Noch keine Dokumente. Scanne dein erstes oder wähle eine Datei." else "Zu dieser Immobilie gibt es noch keine Dokumente.")
                 }
+                if (open.isNotEmpty()) block("open") { DocumentsToCheck(open, selectedId, actions) }
+                block("folders") { DocumentFolders(entries, actions.onFolder) }
             }
         }
-        val details = @Composable {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            DocumentBadges(document)
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            operationStatus?.let { DocumentStatus(it, Modifier.testTag("document_detail_operation_status")) }
-            Ui2Grid(if (KiAnschluss.vorhanden || hasPendingReview) listOf(true, false) else listOf(true)) { original, modifier ->
-                if (original) Ui2SecondaryButton(if (localAvailable) "Original öffnen" else "Original laden", open, modifier.testTag("document_open"), icon = Icons.AutoMirrored.Outlined.OpenInNew)
-                else {
-                    val ai = Ui2Tone.Success.colors
-                    Button(if (hasPendingReview) onReviewPending else onAnalyze,
-                        modifier.heightIn(min = Ui2.buttonHeight).testTag(if (hasPendingReview) "review_managed_document_ai" else "analyze_managed_document"),
-                        shape = Ui2.controlShape, colors = ButtonDefaults.buttonColors(ai.container, ai.content), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
-                        Text(if (hasPendingReview) "KI-Angaben prüfen" else "Mit KI prüfen", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-            DocumentExpandable("Dokumentinformationen", Icons.Outlined.Info, "document_info") {
-                Ui2FactRow("Dokumenttyp", documentTypeLabel(document))
-                Ui2FactRow("Datum", DateFormatUtils.safeFormat(document.documentDate).ifBlank { "–" })
-                Ui2FactRow("Zuordnung", assignment)
-                Ui2FactRow("Speicherort", when {
-                    driveSynced(document) && localAvailable -> "Drive + Lokal"
-                    driveSynced(document) -> "Drive"
-                    else -> "Nur lokal"
-                })
-                Ui2FactRow("Dateiname", document.originalFilename)
-            }
-            val fields = remember(document.extractedFieldsJson, document.ocrText) { extractedDocumentFields(document) }
-            Ui2Section("Erkannte Eckdaten") {
-                if (fields.isEmpty()) DocumentStatus("Noch keine strukturierten Eckdaten übernommen. Die KI-Analyse kann das Dokument erneut prüfen.")
-                fields.take(8).forEach { Ui2FactRow(it.first, DateFormatUtils.displayText(it.second)) }
-            }
-            DocumentExpandable("Erkannter Text", Icons.Outlined.Notes, "document_text") {
-                Text(document.ocrText.ifBlank { "Noch kein Text erkannt." }, style = MaterialTheme.typography.bodySmall)
-            }
-            if (hasPendingReview && KiAnschluss.vorhanden) Ui2SecondaryButton("Neu analysieren", onAnalyze, Modifier.fillMaxWidth().testTag("analyze_managed_document"), icon = Icons.Outlined.AutoAwesome)
-            Ui2SecondaryButton("Beschreibung bearbeiten", { editPresentation = true }, Modifier.fillMaxWidth().testTag("document_edit_presentation"), icon = Icons.Outlined.Edit)
-            if (documentTypeLabel(document) in setOf("Rechnung", "Kassenbon") && onPrepareBooking != null) {
-                Ui2SecondaryButton("Als Buchungsbeleg vorbereiten", onPrepareBooking, Modifier.fillMaxWidth().testTag("prepare_document_booking"))
-                DocumentStatus("Die Dokumentprüfung ist keine Buchungs- oder DATEV-Freigabe. Betrag und Kontierung werden am Buchungsbeleg geprüft.")
-            }
-            if (!driveSynced(document)) Ui2SecondaryButton("In Drive sichern", onSync, Modifier.fillMaxWidth().testTag("document_sync"), icon = Icons.Outlined.Cloud)
-        }
-        if (twoColumns) Ui2Columns({ view() }, { details() }) else { view(); details() }
-    }
-
-    if (editPresentation) {
-        var editedTitle by rememberSaveable(title) { mutableStateOf(title) }
-        var editedDescription by rememberSaveable(description) { mutableStateOf(description) }
-        AlertDialog(
-            onDismissRequest = { editPresentation = false },
-            title = { Text("Darstellung bearbeiten") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-                    OutlinedTextField(editedTitle, { editedTitle = it }, Modifier.fillMaxWidth(), label = { Text("Titel") }, shape = Ui2.controlShape)
-                    OutlinedTextField(editedDescription, { editedDescription = it }, Modifier.fillMaxWidth(), label = { Text("Kurzbeschreibung") },
-                        minLines = 3, shape = Ui2.controlShape)
-                }
-            },
-            confirmButton = {
-                Button({ onUpdatePresentation(editedTitle.trim(), editedDescription.trim()); editPresentation = false }) { Text("Speichern") }
-            },
-            dismissButton = { TextButton({ editPresentation = false }) { Text("Abbrechen") } }
-        )
     }
 }
 
+private fun LazyListScope.block(key: String, content: @Composable () -> Unit) = item(key = key) { Box(Modifier.padding(bottom = Ui2.spacing)) { content() } }
+
+private fun documentCount(count: Int) = if (count == 1) "1 Dokument" else "$count Dokumente"
+
 @Composable
-private fun DocumentExpandable(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String, content: @Composable ColumnScope.() -> Unit) {
-    var open by rememberSaveable(title) { mutableStateOf(false) }
+private fun DocumentText(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun DocumentHeading(text: String) = Text(text, Modifier.padding(top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun DocumentsToCheck(open: List<Dokumenteintrag>, selectedId: String?, actions: DocumentOverviewActions) {
+    val warning = Ui2Tone.Warning.colors
+    Surface(Modifier.fillMaxWidth().testTag("documents_open"), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, warning.content.copy(alpha = .4f))) {
+        Column {
+            Text(if (open.size == 1) "1 Dokument zu prüfen" else "${open.size} Dokumente zu prüfen", Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall, color = warning.content)
+            open.take(OPEN_SHOWN).forEachIndexed { index, entry ->
+                if (index > 0) Ui2RowDivider()
+                DocumentRow(entry, entry.dokument.documentId == selectedId) { actions.onDocument(entry.dokument.documentId) }
+            }
+            if (open.size > OPEN_SHOWN) {
+                Ui2RowDivider()
+                Ui2ListRow("Alle ${open.size} anzeigen", Modifier.testTag("documents_open_all").padding(horizontal = 12.dp), onClick = { actions.onFolder(DOCUMENTS_TO_CHECK) })
+            }
+        }
+    }
+}
+
+private val Dokumentordner.icon: ImageVector get() = when (this) {
+    Dokumentordner.MIETE -> Icons.Outlined.VpnKey
+    Dokumentordner.KAUF -> Icons.Outlined.Home
+    Dokumentordner.STEUERN -> Icons.Outlined.Shield
+    Dokumentordner.DARLEHEN -> Icons.Outlined.AccountBalance
+    Dokumentordner.BAU -> Icons.Outlined.Build
+    Dokumentordner.SONSTIGES -> Icons.Outlined.Description
+    Dokumentordner.BELEGE -> Icons.Outlined.Receipt
+}
+
+@Composable
+private fun DocumentFolders(entries: List<Dokumenteintrag>, onFolder: (String?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val counts = remember(entries) { entries.groupingBy { it.ordner }.eachCount() }
+    DocumentHeading("Ordner")
     Ui2Card {
-        Ui2ListRow(title, Modifier.testTag(tag), icon = icon, tone = Ui2Tone.Neutral, onClick = { open = !open }) {
-            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (open) "Einklappen" else "Aufklappen")
+        Dokumentordner.entries.filter { it != Dokumentordner.BELEGE || it in counts }.forEachIndexed { index, folder ->
+            if (index > 0) Ui2RowDivider()
+            Ui2ListRow(folder.titel, Modifier.testTag("document_folder_${folder.name}"), folder.inhalt, folder.icon,
+                if (folder == Dokumentordner.BELEGE) Ui2Tone.Neutral else Ui2Tone.Info, onClick = { onFolder(folder.name) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${counts[folder] ?: 0}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Ui2Chevron()
+                }
+            }
         }
-        if (open) content()
+    }
+}
+
+/** Die Zeilen bilden zusammen eine Karte, laden ihre Vorschau aber erst, wenn sie zu sehen sind. */
+private fun LazyListScope.documentRows(rows: List<Dokumenteintrag>, selectedId: String?, onDocument: (String) -> Unit) =
+    itemsIndexed(rows, key = { _, it -> it.dokument.documentId }, contentType = { _, _ -> "document" }) { index, entry ->
+        val top = if (index == 0) 16.dp else 0.dp; val bottom = if (index == rows.lastIndex) 16.dp else 0.dp
+        Surface(Modifier.fillMaxWidth().then(if (index == 0) Modifier else Modifier.overlapTop()), color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(top, top, bottom, bottom)) {
+            DocumentRow(entry, entry.dokument.documentId == selectedId) { onDocument(entry.dokument.documentId) }
+        }
+    }
+
+@Composable
+internal fun DocumentRow(entry: Dokumenteintrag, selected: Boolean = false, onClick: () -> Unit) {
+    val images = LocalDarstellung.current.belegvorschauen
+    val preview by rememberDocumentThumbnail(entry.dokument, images)
+    val large = LocalDensity.current.fontScale > 1.3f
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val pages = documentPages(preview.pageCount)
+    Row(Modifier.fillMaxWidth().background(if (selected) Ui2Tone.Info.colors.container else MaterialTheme.colorScheme.surface).clickable(role = Role.Button, onClick = onClick)
+        .testTag("document_card_${entry.dokument.documentId}").padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        DocumentThumbnail(preview, images)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(entry.titel, style = MaterialTheme.typography.titleSmall, maxLines = if (large) 4 else 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(entry.art, entry.immobilie, entry.einheit).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(documentDate(entry.dokument) + if (large && pages.isNotEmpty()) " · $pages" else "", style = MaterialTheme.typography.bodySmall, color = muted)
+            if (large) DocumentBadge(entry.dokument)
+        }
+        if (!large) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DocumentBadge(entry.dokument)
+            if (pages.isNotEmpty()) Text(pages, style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+    }
+}
+
+@Composable
+private fun DocumentThumbnail(preview: DocumentPage, images: Boolean) {
+    val bitmap = preview.bitmap
+    if (!images) { Ui2IconTile(Icons.Outlined.Description, Ui2Tone.Neutral.colors); return }
+    Surface(Modifier.size(38.dp, 50.dp), shape = Ui2.iconShape, color = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant) {
+        Box(contentAlignment = Alignment.Center) {
+            if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            else if (!preview.loading) Icon(Icons.Outlined.Description, null, Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Papierkorb der Dokumente. Endgültig gelöscht wird hier nichts. */
+@Composable
+internal fun DocumentTrashScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
+    val documents by viewModel.deletedManagedDocuments.collectAsStateWithLifecycle()
+    val properties by viewModel.properties.collectAsStateWithLifecycle()
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(onBack = onBack)
+    SettingsPage("Papierkorb", "Gelöschte Dokumente", onBack, "document_trash", left = {
+        Ui2Notice("Die Dateien bleiben gespeichert. Wiederherstellen bringt ein Dokument an seinen alten Platz zurück.", Ui2Tone.Neutral, Icons.Outlined.Info, "document_trash_hint")
+        message?.let { Ui2Notice(it, Ui2Tone.Neutral, Icons.Outlined.Info, "document_trash_message") }
+        Ui2Card(Modifier.testTag("document_trash_list")) {
+            if (documents.isEmpty()) Ui2ListRow("Der Papierkorb ist leer", icon = Icons.Outlined.DeleteOutline, tone = Ui2Tone.Neutral)
+            documents.forEachIndexed { index, document ->
+                if (index > 0) Ui2RowDivider()
+                DocumentTrashRow(document, properties.firstOrNull { it.propertyId == document.propertyId }) {
+                    viewModel.restoreDocument(document.documentId) { message = it ?: "„${document.title.ifBlank { "Dokument" }}“ ist wieder da." }
+                }
+            }
+        }
+    })
+}
+
+@Composable
+private fun DocumentTrashRow(document: ManagedDocument, property: PropertyMetadata?, onRestore: () -> Unit) {
+    val deleted = DocumentTrash.deletedAt(document)?.take(10)?.let(DateFormatUtils::safeFormat).orEmpty()
+    Column(Modifier.testTag("document_trash_${document.documentId}")) {
+        Ui2ListRow(documentDisplayTitle(document, property), subtitle = listOf(documentTypeLabel(document), property?.let { it.name.ifBlank { it.adresse } }.orEmpty(),
+            if (deleted.isBlank()) "" else "gelöscht am $deleted").filter(String::isNotBlank).joinToString(" · "), icon = Icons.Outlined.Description, tone = Ui2Tone.Neutral)
+        TextButton(onRestore, Modifier.align(Alignment.End).testTag("document_restore_${document.documentId}")) { Text("Wiederherstellen") }
     }
 }

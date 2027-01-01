@@ -1,28 +1,14 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.example.app.belege.BelegDatevFreigabe
 import com.example.app.belege.DatevStand
@@ -36,55 +22,15 @@ internal fun ReceiptOpenSteps(
     steps: List<OffenerSchritt>, onReview: () -> Unit,
     category: @Composable (close: () -> Unit) -> Unit, bank: @Composable (close: () -> Unit) -> Unit, datev: @Composable (close: () -> Unit) -> Unit
 ) {
-    if (steps.isEmpty()) return
-    val warning = Ui2Tone.Warning.colors
-    Surface(Modifier.fillMaxWidth().testTag("receipt_open_steps"), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface, border = BorderStroke(1.dp, warning.content.copy(alpha = .4f))) {
-        Column(Modifier.padding(Ui2.padding), Arrangement.spacedBy(Ui2.spacing)) {
-            Text(if (steps.size == 1) "Noch eine Sache offen" else "Noch ${steps.size} Dinge offen", Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleSmall, color = warning.content)
-            steps.forEachIndexed { index, step ->
-                key(step) {
-                    if (index > 0) Ui2RowDivider()
-                    val number = index + 1
-                    when (step) {
-                        OffenerSchritt.KATEGORIE -> ReceiptStep(number, "Kategorie auswählen", "Fehlt noch", "receipt_step_category", content = category)
-                        OffenerSchritt.BANKBUCHUNG -> ReceiptStep(number, "Bankbuchung zuordnen", "Noch keine Buchung zugeordnet", "receipt_bank_assign", content = bank)
-                        OffenerSchritt.BESTAETIGEN -> ReceiptStep(number, "Angaben bestätigen", "Kurz ansehen, ob alles stimmt", "receipt_review_open", onClick = onReview)
-                        OffenerSchritt.DATEV -> {
-                            ReceiptStep(number, "Für DATEV freigeben", if (OffenerSchritt.KATEGORIE in steps) "Nach der Kategorie möglich" else "Buchung ansehen und freigeben",
-                                "receipt_step_datev", enabled = OffenerSchritt.KATEGORIE !in steps, content = datev)
-                        }
-                    }
-                }
-            }
+    Ui2OpenSteps(steps, "receipt_open_steps") { number, step ->
+        when (step) {
+            OffenerSchritt.KATEGORIE -> Ui2Step(number, "Kategorie auswählen", "Fehlt noch", "receipt_step_category", content = category)
+            OffenerSchritt.BANKBUCHUNG -> Ui2Step(number, "Bankbuchung zuordnen", "Noch keine Buchung zugeordnet", "receipt_bank_assign", content = bank)
+            OffenerSchritt.BESTAETIGEN -> Ui2Step(number, "Angaben bestätigen", "Kurz ansehen, ob alles stimmt", "receipt_review_open", onClick = onReview)
+            OffenerSchritt.DATEV -> Ui2Step(number, "Für DATEV freigeben", if (OffenerSchritt.KATEGORIE in steps) "Nach der Kategorie möglich" else "Buchung ansehen und freigeben",
+                "receipt_step_datev", enabled = OffenerSchritt.KATEGORIE !in steps, content = datev)
         }
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ReceiptStep(number: Int, title: String, subtitle: String, tag: String, enabled: Boolean = true, onClick: (() -> Unit)? = null,
-    content: (@Composable (close: () -> Unit) -> Unit)? = null) {
-    val menu = rememberUi2Menu()
-    val target = remember { BringIntoViewRequester() }
-    var size by remember { mutableIntStateOf(0) }
-    LaunchedEffect(menu.open, size) { if (menu.open && size > 0) target.bringIntoView() }
-    val tone = Ui2Tone.Warning.colors
-    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .6f).clickable(enabled, role = Role.Button, onClick = onClick ?: menu::toggle).testTag(tag)
-        .then(if (content != null) Modifier.semantics { stateDescription = if (menu.open) "Aufgeklappt" else "Zugeklappt" } else Modifier)
-        .heightIn(min = Ui2.rowMinHeight), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Surface(Modifier.sizeIn(minWidth = Ui2.iconTileSize, minHeight = Ui2.iconTileSize), shape = Ui2.iconShape, color = tone.container, contentColor = tone.content) {
-            Box(contentAlignment = Alignment.Center) { Text("$number", style = MaterialTheme.typography.titleSmall) }
-        }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(if (content == null) Icons.AutoMirrored.Filled.KeyboardArrowRight else if (menu.open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (content != null && menu.open) Box(Modifier.bringIntoViewRequester(target).onSizeChanged { size = it.height }) { content(menu::close) }
 }
 
 /** Erst die Hauptkategorie, danach die Unterkategorie; der zweite Tipp speichert. */

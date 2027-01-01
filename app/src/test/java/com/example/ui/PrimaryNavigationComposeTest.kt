@@ -156,7 +156,7 @@ class PrimaryNavigationComposeTest {
             if (it == destination) tab.assertIsSelected() else tab.assertIsNotSelected()
         }
         ui.onNodeWithText("Buchungsdetails").assertDoesNotExist()
-        ui.onNodeWithText("Dokumentdetail").assertDoesNotExist()
+        ui.onNodeWithTag("document_detail").assertDoesNotExist()
         assertNull(vm.selectedReceiptDetailId.value)
     }
     private fun assertDataPreserved() {
@@ -227,10 +227,10 @@ class PrimaryNavigationComposeTest {
     }
     @Test fun documentDetailToEveryPrimaryRoot() = matrix {
         clickTab(AppScreen.MORE)
-        clickMore("Dokumentenakte")
+        clickMore("Dokumente")
         ui.waitUntilAndroidState(10000) { vm.managedDocuments.value.any { it.documentId == "primary-document" } }
         ui.onNodeWithText("Primär-Dokument").performScrollTo().performClick()
-        ui.onNodeWithText("Dokumentdetail").assertExists()
+        ui.onNodeWithTag("document_detail").assertExists()
     }
     @Test fun rentOverviewToEveryPrimaryRoot() = matrix {
         clickTab(AppScreen.MORE)

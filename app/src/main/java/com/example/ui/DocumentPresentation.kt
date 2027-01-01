@@ -3,26 +3,10 @@ package com.example.ui
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import com.example.data.ManagedDocument
-import com.example.data.ManagedDocumentType
 import com.example.data.PropertyMetadata
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
-
-internal data class DocumentPreviewState(val bitmap: Bitmap? = null, val pageCount: Int = 0)
 
 internal data class DocumentReviewContextResult(
     val confirmedUnitId: String?,
@@ -81,45 +65,6 @@ internal object DocumentReviewPresentation {
             ?: current?.takeIf { it.propertyId == document.propertyId }
 }
 
-@Composable
-internal fun rememberDocumentPreview(document: ManagedDocument) =
-    produceState(DocumentPreviewState(), document.localUri, document.updatedAt, document.mimeType) {
-        value = withContext(Dispatchers.IO) { loadPreview(document) }
-    }
-
-private fun loadPreview(document: ManagedDocument): DocumentPreviewState {
-    if (document.localUri.isBlank()) return DocumentPreviewState()
-    val file = runCatching { com.example.data.LocalOriginalPath.resolveCurrent(document.localUri) }.getOrNull() ?: return DocumentPreviewState()
-    if (!file.isFile) return DocumentPreviewState()
-    return try {
-        if (document.mimeType == "application/pdf" || file.extension.equals("pdf", true)) {
-            val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-            val renderer = PdfRenderer(descriptor)
-            try {
-                if (renderer.pageCount == 0) return DocumentPreviewState()
-                val page = renderer.openPage(0)
-                try {
-                    val width = 720
-                    val height = (page.height * (width.toFloat() / page.width.toFloat())).toInt().coerceAtLeast(1)
-                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    bitmap.eraseColor(AndroidColor.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    DocumentPreviewState(bitmap, renderer.pageCount)
-                } finally {
-                    page.close()
-                }
-            } finally {
-                renderer.close()
-                descriptor.close()
-            }
-        } else if (document.mimeType.startsWith("image/")) {
-            DocumentPreviewState(BitmapFactory.decodeFile(file.absolutePath), 1)
-        } else DocumentPreviewState()
-    } catch (_: Exception) {
-        DocumentPreviewState()
-    }
-}
-
 internal fun documentDisplayTitle(document: ManagedDocument, property: PropertyMetadata?): String {
     val raw = document.title.ifBlank { document.originalFilename.substringBeforeLast('.') }.trim()
     val type = documentTypeLabel(document)
@@ -130,64 +75,7 @@ internal fun documentDisplayTitle(document: ManagedDocument, property: PropertyM
     return raw.ifBlank { type }
 }
 
-internal fun documentDisplayDescription(document: ManagedDocument, property: PropertyMetadata?, assignment: String): String {
-    customDocumentDescription(document)?.takeIf(String::isNotBlank)?.let { return it }
-    val type = documentTypeLabel(document)
-    val compactOcr = document.ocrText
-        .replace(Regex("\\[Seite \\d+]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-    return when (type) {
-        "Exposé" -> {
-            val place = Regex("\\b\\d{5}\\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]+").find(compactOcr)?.value
-            val objectType = when {
-                compactOcr.contains("Mehrfamilienhaus", true) -> "Mehrfamilienhaus"
-                compactOcr.contains("Einfamilienhaus", true) -> "Einfamilienhaus"
-                else -> property?.name?.substringBefore(" (") ?: "Immobilie"
-            }
-            if (compactOcr.isBlank()) {
-                "Exposé für $objectType. Texterkennung wird vorbereitet."
-            } else {
-                buildString {
-                    append(objectType)
-                    place?.let { append(" in $it") }
-                    append(". Objekt- und Eckdaten erkannt.")
-                }
-            }
-        }
-        "Mietvertrag" -> "Mietvertrag für $assignment mit erkannten Vertrags- und Mietdaten."
-        "Rechnung" -> "Rechnung mit erkanntem Inhalt, Rechnungsdatum und relevanten Angaben."
-        "Energieausweis" -> "Energieausweis mit erkannten Gebäude- und Energiedaten."
-        "Grundriss" -> "Grundriss bzw. Planunterlage für $assignment."
-        else -> compactOcr.take(150).takeIf(String::isNotBlank) ?: ("Dokument für " + (property?.name ?: "diese Immobilie") + ".")
-    }
-}
-
-internal fun documentTypeLabel(document: ManagedDocument): String {
-    val text = document.title + " " + document.originalFilename + " " + document.ocrText.take(600)
-    if (text.contains("exposé", true) || text.contains("expose", true)) return "Exposé"
-    return when (runCatching { ManagedDocumentType.valueOf(document.documentType) }.getOrDefault(ManagedDocumentType.SONSTIGES)) {
-        ManagedDocumentType.KAUFVERTRAG -> "Kaufvertrag"
-        ManagedDocumentType.NOTARUNTERLAGE -> "Notarunterlage"
-        ManagedDocumentType.GRUNDBUCHAUSZUG -> "Grundbuchauszug"
-        ManagedDocumentType.ENERGIEAUSWEIS -> "Energieausweis"
-        ManagedDocumentType.MIETVERTRAG -> "Mietvertrag"
-        ManagedDocumentType.UEBERGABEPROTOKOLL -> "Übergabeprotokoll"
-        ManagedDocumentType.DARLEHENSVERTRAG -> "Darlehensvertrag"
-        ManagedDocumentType.ZINSBESCHEINIGUNG -> "Zinsbescheinigung"
-        ManagedDocumentType.VERSICHERUNGSPOLICE -> "Versicherung"
-        ManagedDocumentType.GRUNDSTEUERDOKUMENT -> "Grundsteuer"
-        ManagedDocumentType.KAUFPREISAUFTEILUNG -> "Kaufpreisaufteilung"
-        ManagedDocumentType.RECHNUNG -> "Rechnung"
-        ManagedDocumentType.KASSENBON -> "Kassenbon"
-        ManagedDocumentType.SANIERUNGSUNTERLAGE -> "Sanierungsunterlage"
-        ManagedDocumentType.BAUUNTERLAGE -> "Bauunterlage"
-        ManagedDocumentType.GRUNDRISS -> "Grundriss"
-        ManagedDocumentType.WOHNFLAECHENBERECHNUNG -> "Wohnflächenberechnung"
-        ManagedDocumentType.PV_UNTERLAGE -> "PV-Unterlage"
-        ManagedDocumentType.SONSTIGES -> "Unterlage"
-    }
-}
+internal fun documentTypeLabel(document: ManagedDocument): String = com.example.app.dokumente.Dokumentart.bezeichnung(document)
 
 internal fun documentAssignmentLabel(document: ManagedDocument, property: PropertyMetadata?, units: List<WohneinheitStatus>): String {
     val id = document.unitId?.takeIf(String::isNotBlank) ?: return "Gesamtobjekt"
@@ -198,7 +86,8 @@ internal fun documentAssignmentLabel(document: ManagedDocument, property: Proper
         ?: "Wohneinheit"
 }
 
-private fun customDocumentDescription(document: ManagedDocument): String? = runCatching {
+/** Nur was der Nutzer selbst geschrieben hat. */
+internal fun customDocumentDescription(document: ManagedDocument): String? = runCatching {
     JSONObject(document.extractedFieldsJson.ifBlank { "{}" }).optString("_displayDescription").takeIf(String::isNotBlank)
 }.getOrNull()
 
@@ -264,4 +153,12 @@ internal fun openManagedDocument(context: Context, document: ManagedDocument) {
         .setDataAndType(uri, document.mimeType.ifBlank { "*/*" })
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { context.startActivity(intent) }
+}
+
+internal fun shareManagedDocument(context: Context, document: ManagedDocument) {
+    val file = documentFile(context, document) ?: return
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
+    val intent = Intent(Intent.ACTION_SEND).setType(document.mimeType.ifBlank { "*/*" }).putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(Intent.createChooser(intent, "Dokument teilen")) }
 }

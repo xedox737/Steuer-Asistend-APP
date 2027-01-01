@@ -22,7 +22,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -186,69 +185,22 @@ private fun ReceiptPhoto(bitmap: Bitmap?, loading: Boolean, previewMessage: Stri
         }
     }
 
-private data class QuickAction(val label: String, val spoken: String, val icon: ImageVector, val tag: String, val enabled: Boolean, val onClick: () -> Unit)
-
 @Composable
-private fun ReceiptQuickActions(pdf: Boolean, onEdit: () -> Unit, onShare: () -> Unit, onDownload: () -> Unit, onReplace: () -> Unit) = BoxWithConstraints {
-    val actions = listOf(
-        QuickAction("Bearbeiten", "Beleg bearbeiten", Icons.Outlined.Edit, "edit_receipt_button", true, onEdit),
-        QuickAction("Teilen", "Beleg teilen", Icons.Outlined.Share, "receipt_detail_share", true, onShare),
-        QuickAction("PDF", "Als PDF speichern", Icons.Outlined.PictureAsPdf, "receipt_detail_pdf", pdf, onDownload),
-        QuickAction("Ersetzen", "Beleg ersetzen", Icons.Outlined.Autorenew, "receipt_detail_replace", true, onReplace)
-    )
-    val columns = if (maxWidth.value >= 300f * LocalDensity.current.fontScale) 4 else 2
-    Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-        actions.chunked(columns).forEach { row ->
-            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Ui2.spacing)) {
-                row.forEach { action ->
-                    Surface(Modifier.weight(1f).fillMaxHeight().clip(Ui2.shape).clickable(action.enabled, onClickLabel = action.spoken, role = Role.Button, onClick = action.onClick)
-                        .testTag(action.tag).alpha(if (action.enabled) 1f else .5f), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                        Column(Modifier.padding(horizontal = 2.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                            Ui2IconTile(action.icon, Ui2Tone.Info.colors)
-                            Text(action.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private data class ReceiptFact(val label: String, val value: String, val icon: ImageVector, val tag: String)
+private fun ReceiptQuickActions(pdf: Boolean, onEdit: () -> Unit, onShare: () -> Unit, onDownload: () -> Unit, onReplace: () -> Unit) = Ui2QuickActions(listOf(
+    Ui2QuickAction("Bearbeiten", "Beleg bearbeiten", Icons.Outlined.Edit, "edit_receipt_button", onClick = onEdit),
+    Ui2QuickAction("Teilen", "Beleg teilen", Icons.Outlined.Share, "receipt_detail_share", onClick = onShare),
+    Ui2QuickAction("PDF", "Als PDF speichern", Icons.Outlined.PictureAsPdf, "receipt_detail_pdf", enabled = pdf, onClick = onDownload),
+    Ui2QuickAction("Ersetzen", "Beleg ersetzen", Icons.Outlined.Autorenew, "receipt_detail_replace", onClick = onReplace)
+))
 
 /** Angaben als Kacheln; ein Tipp öffnet das Formular. */
 @Composable
-private fun ReceiptFacts(receipt: Receipt, propertyName: String, categoryMissing: Boolean, onEdit: () -> Unit) = BoxWithConstraints {
-    val facts = listOf(
-        ReceiptFact("Kategorie", receipt.unterkategorie.ifBlank { receipt.hauptkategorie }, Ui2MenuIcons.category, "category"),
-        ReceiptFact("Zahlungsart", receipt.zahlungsart, Icons.Outlined.CreditCard, "payment"),
-        ReceiptFact("Immobilie", propertyName, Icons.Outlined.Home, "property"),
-        ReceiptFact("Einheit", receipt.wohneinheit.ifBlank { "Gesamtobjekt / Allgemein" }, Ui2MenuIcons.unit, "unit")
-    )
-    val columns = if (maxWidth.value >= 260f * LocalDensity.current.fontScale) 2 else 1
-    Column(verticalArrangement = Arrangement.spacedBy(Ui2.spacing)) {
-        facts.chunked(columns).forEach { row ->
-            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Ui2.spacing)) {
-                row.forEach { fact ->
-                    Surface(Modifier.weight(1f).fillMaxHeight().clip(Ui2.shape).clickable(onClickLabel = "${fact.label} bearbeiten", role = Role.Button, onClick = onEdit)
-                        .testTag("receipt_fact_${fact.tag}"), shape = Ui2.shape, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(3.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(fact.icon, null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(fact.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            val missing = categoryMissing && fact.tag == "category"
-                            Text(if (missing) "Fehlt noch" else fact.value.ifBlank { "Nicht angegeben" }, style = MaterialTheme.typography.titleSmall,
-                                color = if (missing) Ui2Tone.Warning.colors.content else Color.Unspecified)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+private fun ReceiptFacts(receipt: Receipt, propertyName: String, categoryMissing: Boolean, onEdit: () -> Unit) = Ui2FactTiles(listOf(
+    Ui2Fact("Kategorie", receipt.unterkategorie.ifBlank { receipt.hauptkategorie }, Ui2MenuIcons.category, "receipt_fact_category", missing = categoryMissing),
+    Ui2Fact("Zahlungsart", receipt.zahlungsart, Icons.Outlined.CreditCard, "receipt_fact_payment"),
+    Ui2Fact("Immobilie", propertyName, Icons.Outlined.Home, "receipt_fact_property"),
+    Ui2Fact("Einheit", receipt.wohneinheit.ifBlank { "Gesamtobjekt / Allgemein" }, Ui2MenuIcons.unit, "receipt_fact_unit")
+), onEdit)
 
 /** Verbundene Buchungen mit „Verknüpfung lösen“; die Auswahl weiterer Buchungen klappt direkt darunter auf. */
 @OptIn(ExperimentalFoundationApi::class)

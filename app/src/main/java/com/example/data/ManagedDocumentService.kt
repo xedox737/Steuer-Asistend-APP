@@ -26,10 +26,11 @@ class ManagedDocumentService(
     private val ocrService: DocumentOcrService = DocumentOcrService()
 ) {
     init { LocalOriginalPath.initialize(context) }
-    suspend fun prepareImport(uri: Uri, property: PropertyMetadata, unitId: String? = null): ManagedDocumentImportResult {
+    /** [scanName] ist der Dateiname eines Scans; der Scanner selbst vergibt nur interne Namen. */
+    suspend fun prepareImport(uri: Uri, property: PropertyMetadata, unitId: String? = null, scanName: String? = null): ManagedDocumentImportResult {
         return try {
         val resolver = context.contentResolver
-        val originalName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        val originalName = scanName ?: resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }.orEmpty().ifBlank { "Dokument" }
         val mime = resolver.getType(uri).orEmpty().ifBlank { mimeFromName(originalName) }
@@ -56,9 +57,12 @@ class ManagedDocumentService(
             fileSizeBytes = staged.length(),
             createdAt = now,
             updatedAt = now,
-            source = DocumentSource.DATEIIMPORT.name
+            source = (if (scanName == null) DocumentSource.DATEIIMPORT else DocumentSource.SCANNER).name
         )
-        val duplicate = DocumentDuplicatePolicy.detect(candidate, repository.getAllManagedDocuments())
+        val known = repository.getAllManagedDocuments()
+        // Ein Dokument im Papierkorb zählt nur als dasselbe Original, nicht als ähnliches.
+        val duplicate = DocumentDuplicatePolicy.detect(candidate, known).takeIf { it.kind == DocumentDuplicateKind.EXACT }
+            ?: DocumentDuplicatePolicy.detect(candidate, known.filterNot(DocumentTrash::isDeleted))
         when (duplicate.kind) {
             DocumentDuplicateKind.EXACT -> ManagedDocumentImportResult.ExactDuplicate(repository.getManagedDocument(requireNotNull(duplicate.existingDocumentId))!!)
             DocumentDuplicateKind.POSSIBLE -> ManagedDocumentImportResult.PossibleDuplicate(candidate, repository.getManagedDocument(requireNotNull(duplicate.existingDocumentId))!!)

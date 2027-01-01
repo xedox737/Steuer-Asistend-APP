@@ -17,7 +17,10 @@ Stand: 07.10.2026. Dieser Wegweiser nennt die wichtigsten Einstiegspunkte; vor �
 - E-Rechnungen (ZUGFeRD, XRechnung): Angaben in `app/belege/ERechnung.kt`, Anhang aus dem PDF und XML als PDF in `data/ERechnungDatei.kt`
 - `app/belege/BelegOffen.kt` – was an einem Beleg noch fehlt und wann die DATEV-Freigabe erlaubt ist
 - `app/belege/Belegliste.kt` – Monatsgruppen, Sortierung und passende Bankbuchungen zum Beleg
-- `ui/DocumentFeature.kt`, `ui/DocumentPresentation.kt`
+- Dokumente, eigenes Modul: Eingang `ui/DokumenteModul.kt`, Regeln und Aktionen ohne Oberfläche und ohne KI in `app/dokumente/` (`Dokumentliste.kt` Ordner und Suche, `DokumentOffen.kt` was noch fehlt und Datum aus dem Text, `Dokumentaktionen.kt` Speichern, Bestätigen, Papierkorb)
+- `ui/DocumentFeature.kt` (Ablauf, Hinzufügen, KI-Prüfung), `ui/DocumentsScreen.kt` (Übersicht, Ordner, Papierkorb), `ui/DocumentDetails.kt` (Details, Bearbeiten), `ui/DocumentPages.kt` (Seiten und Vorschaubilder), `ui/DocumentPresentation.kt` (Anzeigenamen)
+- Papierkorb der Dokumente: Markierung `_deletedAt` im Datensatz (`DocumentTrash` in `data/DocumentModels.kt`), keine Schemaänderung. Wer Dokumente direkt aus der Datenbank liest und dem Nutzer zeigt, muss `DocumentTrash.isDeleted` ausnehmen; Sicherung und Drive behalten alles.
+- `ui/Ui2Detail.kt` – offene Schritte, Schnellaktionen und Kacheln, gemeinsam für Beleg- und Dokumentdetails
 - `data/Beleg.kt`, `data/ReceiptEntity.kt`, `data/ReceiptDatabase.kt`
 - `data/DocumentModels.kt`, `data/ManagedDocumentService.kt`
 - `data/DocumentStorageMigration.kt`

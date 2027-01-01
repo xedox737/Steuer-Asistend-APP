@@ -35,13 +35,13 @@ internal class ManagedDocumentBookingPreparation(
             }
             return@withTransaction existing
         }
-        LocalDate.parse(document.documentDate)
+        require(runCatching { LocalDate.parse(document.documentDate) }.isSuccess) { "Bitte zuerst das Datum des Dokuments eintragen." }
         val prepared = ReceiptOriginalStorage(context).importOriginal(android.net.Uri.fromFile(original))
         val draft = Receipt(
             internalId = UUID.randomUUID().toString(), aussteller = document.title,
             datum = document.documentDate, uhrzeit = "", bruttobetrag = 0.0,
             hauptkategorie = "", unterkategorie = "", kontoNr = "",
-            beschreibung = "Aus der Dokumentenakte vorbereitet. Betrag und Kontierung bitte prüfen.",
+            beschreibung = "Aus Dokumente vorbereitet. Betrag und Kontierung bitte prüfen.",
             imageUrl = prepared.localUri, originalMimeType = document.mimeType,
             storedFilename = document.storedFilename, fileSizeBytes = original.length(),
             propertyId = property.propertyId, unitId = unitId,

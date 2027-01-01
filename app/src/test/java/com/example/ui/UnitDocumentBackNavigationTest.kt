@@ -56,7 +56,7 @@ class UnitDocumentBackNavigationTest {
         ui.setContent {
             MaterialTheme {
                 BackHandler { parentBack++ }
-                ManagedDocumentDetailScreen(
+                DocumentDetailLayout(
                     ManagedDocument(
                         documentId = "review-document",
                         propertyId = "review-property",
@@ -65,12 +65,8 @@ class UnitDocumentBackNavigationTest {
                     PropertyMetadata(propertyId = "review-property", name = "Objekt B"),
                     emptyList(),
                     onBack = { detailBack++ },
-                    onAnalyze = {},
-                    onDownload = {},
-                    onSync = {},
-                    onUpdatePresentation = { _, _ -> },
-                    hasPendingReview = true,
-                    onReviewPending = { reviewClicks++ }
+                    DocumentDetailActions(onReview = { reviewClicks++ }),
+                    hasReview = true
                 )
             }
         }
@@ -96,10 +92,9 @@ class UnitDocumentBackNavigationTest {
                 var opened by remember { mutableStateOf(true) }
                 reopen = { opened = true }
                 BackHandler { parentBack++ }
-                if (opened) ManagedDocumentDetailScreen(
+                if (opened) DocumentDetailLayout(
                     ManagedDocument(documentId = "navigation-document", propertyId = "navigation-property", title = "Testdokument"),
-                    null, emptyList(), onBack = { detailBack++; opened = false },
-                    onAnalyze = {}, onDownload = {}, onSync = {}, onUpdatePresentation = { _, _ -> }
+                    null, emptyList(), onBack = { detailBack++; opened = false }, DocumentDetailActions()
                 )
             }
         }

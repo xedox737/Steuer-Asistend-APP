@@ -92,7 +92,7 @@ internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: Prope
     var receiptPicker by remember { mutableStateOf(false) }
     var evidencePicker by remember { mutableStateOf(false) }
     var confirmReviewed by remember { mutableStateOf(false) }
-    var documentDetail by remember { mutableStateOf<ManagedDocument?>(null) }
+    var documentId by rememberSaveable(property.propertyId) { mutableStateOf<String?>(null) }
     var assignmentReceipt by remember { mutableStateOf<Receipt?>(null) }
     var report by remember { mutableStateOf<File?>(null) }
     val selected = summary?.measures?.firstOrNull { it.id == selectedMeasureId }
@@ -111,7 +111,7 @@ internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: Prope
     }
     assignmentReceipt?.let { receipt -> RenovationAssignmentDialog(viewModel, receipt, selected?.id, onDismiss = { assignmentReceipt = null }) }
     if (evidencePicker && selected != null) RenovationEvidenceDialog(viewModel, selected, documents, onDismiss = { evidencePicker = false })
-    documentDetail?.let { DocumentDetailDialog(it, viewModel) { documentDetail = null } }
+    documentId?.let { id -> DokumenteModul.Details(viewModel, id) { documentId = null }; return }
     if (confirmReviewed && selected != null) AlertDialog(onDismissRequest = { confirmReviewed = false },
         title = { Text("Steuerberater-Prüfung bestätigen") },
         text = { Text("Nur bestätigen, wenn der Steuerberater die Einordnung dieser Maßnahme geprüft hat. Belegfreigaben und Buchungen bleiben separat.") },
@@ -124,7 +124,7 @@ internal fun RenovationReviewScreen(viewModel: ReceiptViewModel, property: Prope
         summary == null -> Ui2Page(RENOVATION_TITLE, RENOVATION_SUBTITLE, back, "renovation_loading") { Text("Prüfung wird geladen …", style = MaterialTheme.typography.bodyMedium) }
         selected != null -> RenovationMeasurePage(viewModel, summary, selected, documents, back,
             onEdit = { editingMeasure = selected; editorOpen = true }, onReceipts = { receiptPicker = true }, onEvidence = { evidencePicker = true },
-            onDocument = { documentDetail = it }, onExport = export, onReviewed = { confirmReviewed = true })
+            onDocument = { documentId = it?.documentId }, onExport = export, onReviewed = { confirmReviewed = true })
         casesOpen -> RenovationCasesPage(summary, back) { assignmentReceipt = it }
         else -> RenovationOverviewPage(viewModel, summary, onProperty, back, { casesOpen = true }, { selectedMeasureId = it },
             { editingMeasure = null; editorOpen = true }, export)
@@ -363,7 +363,7 @@ private fun RenovationEvidenceDialog(viewModel: ReceiptViewModel, measure: Renov
     var query by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Vorhandene Nachweise") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Originale bleiben in der bestehenden Dokumentenakte. Nur die Referenz wird gespeichert.")
+            Text("Originale bleiben in der Liste „Dokumente“. Nur die Referenz wird gespeichert.")
             evidence.filter { ref -> documents.none { it.documentId == ref.documentId && it.propertyId == measure.propertyId } }.forEach { missing ->
                 TextButton(onClick = { evidence = evidence.filterNot { it.documentId == missing.documentId } }) {
                     Text("Fehlende Referenz entfernen: ${missing.role.label}")

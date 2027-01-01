@@ -65,7 +65,7 @@ class DocumentManagementRegressionComposeTest {
         assertSame(application, vm.getApplication<Application>())
         val viewModelDatabase = ReceiptViewModel::class.java.getDeclaredField("database").apply { isAccessible = true }
         assertSame(database, viewModelDatabase.get(vm))
-        ui.setContent { MaterialTheme { BackHandler { parentBack++ }; DocumentManagementScreen(vm) } }
+        ui.setContent { MaterialTheme { BackHandler { parentBack++ }; DokumenteModul.Seite(vm) } }
         waitForModel { vm.managedDocuments.value.size == 2 && vm.properties.value.size == 2 }
         ui.runOnIdle { vm.selectProperty("review-property-a") }
         waitForModel { vm.propertyMetadata.value?.propertyId == "review-property-a" }
@@ -113,7 +113,7 @@ class DocumentManagementRegressionComposeTest {
     }
 
     @Test fun globalCardUsesItsOwnPropertyEvenWhenAnotherPropertyIsSelected() {
-        ui.onNodeWithText("Dokument für Objekt B.").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithTag("document_card_review-a").performScrollTo().assertTextContains("Objekt B · Wohnung B", substring = true).assertIsDisplayed()
         // Checking the underlying row distinguishes a presentation fix from moving the document.
         val saved = runBlocking(Dispatchers.IO) { database.managedDocumentDao().getById(documentA.documentId)!! }
         assertEquals("review-property-b", saved.propertyId)
@@ -123,10 +123,11 @@ class DocumentManagementRegressionComposeTest {
 
     @Test fun noSearchMatchesDoNotClaimTheStoredDocumentCollectionIsEmptyAndCanBeReset() {
         ui.onNodeWithTag("document_search_query").performScrollTo().performTextInput("no-such-document-9527")
-        ui.onNodeWithText("Keine Dokumente für diese Suche oder Filter.").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("Noch keine Dokumente vorhanden.").assertDoesNotExist()
+        ui.onNodeWithTag("documents_no_hit").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Deine Dokumente sind weiterhin vorhanden.", substring = true).assertExists()
+        ui.onNodeWithText("Noch keine Dokumente", substring = true).assertDoesNotExist()
         assertEquals(2, vm.managedDocuments.value.size)
-        ui.onNodeWithText("Suche/Filter zurücksetzen").performScrollTo().performClick()
+        ui.onNodeWithText("Suche zurücksetzen").performScrollTo().performClick()
         ui.onNodeWithText("Dokument A").performScrollTo().assertIsDisplayed()
         ui.onNodeWithText("Dokument B").performScrollTo().assertIsDisplayed()
     }

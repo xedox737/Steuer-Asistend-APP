@@ -110,7 +110,7 @@ private fun MoreMenu(viewModel: ReceiptViewModel, state: LazyListState, open: (S
     }
     val administration = @Composable {
         MoreGroup("Verwaltung") {
-            MoreRow("Dokumentenakte", "Verträge, Schriftverkehr, Nachweise", Icons.Outlined.Folder, Ui2Tone.Info) { viewModel.setScreen(AppScreen.DOCUMENTS) }
+            MoreRow("Dokumente", "Verträge, Schriftverkehr, Nachweise", Icons.Outlined.Folder, Ui2Tone.Info) { viewModel.setScreen(AppScreen.DOCUMENTS) }
             Ui2RowDivider()
             MoreRow("Fahrtenbuch", "Dienstfahrten erfassen", Icons.Outlined.DirectionsCar, Ui2Tone.Info) { viewModel.setScreen(AppScreen.LOGBOOK) }
         }
