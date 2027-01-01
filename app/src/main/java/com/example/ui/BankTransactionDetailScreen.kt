@@ -45,6 +45,7 @@ import com.example.data.BankTransferSuggestion
 import com.example.data.PersistentPreferenceInventory
 import com.example.data.Receipt
 import com.example.util.DateFormatUtils
+import kotlinx.coroutines.delay
 
 /** Zuordnung einer Buchung in Worten, z. B. „Miete“ oder die Kategorie des verknüpften Belegs. */
 internal fun bankTransactionCategory(transaction: BankTransaction, assignments: List<BankRentAssignment>, receipts: List<Receipt>, loan: BankLoanAssignment? = null): String = when {
@@ -70,6 +71,7 @@ internal fun BankTransactionDetailsScreen(
     assignments: List<BankRentAssignment>,
     receiptById: Map<Int, Receipt>,
     rentSuggestion: BankRentSuggestion?,
+    suggestionsReady: Boolean,
     onBack: () -> Unit,
     onPickReceipt: () -> Unit,
     onNoReceipt: () -> Unit,
@@ -88,6 +90,10 @@ internal fun BankTransactionDetailsScreen(
     val loans by viewModel.allLoans.collectAsStateWithLifecycle()
     val loanAssignment = loanAssignments.firstOrNull { it.transactionId == transaction.transactionId }
     val loanSuggestions = rememberLoanSuggestions(viewModel, transaction, loans, account)
+    // Kommt ein Vorschlag erst nach dem Öffnen, schöbe er die Knöpfe unter dem Finger weg. Deshalb erscheinen sie erst mit ihm.
+    var settled by rememberSaveable(transaction.transactionId) { mutableStateOf(false) }
+    val ready = suggestionsReady && loanSuggestions != null
+    LaunchedEffect(transaction.transactionId, ready) { if (!ready) delay(SUGGESTION_WAIT_MS); settled = true }
     // Ein Darlehen gilt für die ganze Zahlung, Belege und Mieten nur für ihren Teil.
     val allocation = BankCompactDetailPolicy.allocationSummary(transaction, linkedLinks, assignments).let {
         if (loanAssignment == null) it else it.copy(allocated = maxOf(it.allocated, loanAssignment.allocatedAmount), remaining = 0.0)
@@ -122,13 +128,16 @@ internal fun BankTransactionDetailsScreen(
                 if (transaction.bankReference.isNotBlank()) Ui2FactRow("Referenz", transaction.bankReference)
                 Ui2FactRow("Zuordnung", target)
             }
+            if (!settled) Text("Vorschläge werden gesucht …", Modifier.testTag("bank_detail_searching"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val assigned = @Composable {
             if (open && rentSuggestion != null && transaction.amount > 0) {
                 val unit = properties.firstOrNull { it.propertyId == rentSuggestion.propertyId }?.let(viewModel::getWohneinheitenForProperty)
                     ?.firstOrNull { PropertyUnitScopedData.stableUnitId(rentSuggestion.propertyId, it) == rentSuggestion.unitId }
                 BankRentPayment(viewModel, transaction, rentSuggestion, unit, allocation.remaining)
             }
             if (loanAssignment != null) BankLoanAssigned(viewModel, loanAssignment, loans.firstOrNull { it.id == loanAssignment.loanId })
-            else if (open && linkedLinks.isEmpty() && assignments.isEmpty()) loanSuggestions.firstOrNull()?.let { proposal ->
+            else if (open && linkedLinks.isEmpty() && assignments.isEmpty()) loanSuggestions?.firstOrNull()?.let { proposal ->
                 loans.firstOrNull { it.id == proposal.loanId }?.let { BankLoanProposal(viewModel, transaction, proposal, it) }
             }
             if (transaction.classification == BankTransactionClassification.TRANSFER)
@@ -156,7 +165,7 @@ internal fun BankTransactionDetailsScreen(
                 Text("Buchung ignorieren", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (twoColumns) Ui2Columns({ payment() }, { editing() }) else { payment(); editing() }
+        if (twoColumns) Ui2Columns({ payment(); if (settled) assigned() }, { if (settled) editing() }) else { payment(); if (settled) { assigned(); editing() } }
     }
 
     if (assigningRent) BankRentAssignDialog(viewModel, transaction, rentSuggestion, allocation.remaining) { assigningRent = false }
@@ -191,6 +200,9 @@ internal fun BankTransactionDetailsScreen(
         )
     }
 }
+
+/** So lange wartet die Seite höchstens auf Vorschläge. */
+private const val SUGGESTION_WAIT_MS = 3_000L
 
 @Composable
 private fun PaymentBand(transaction: BankTransaction) {

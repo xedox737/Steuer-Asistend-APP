@@ -221,7 +221,7 @@ class BankOverviewComposeTest {
     }
 
     @Test fun categoryMenuOpensDirectlyBelowItsRow() {
-        seed(); toRow("t1"); ui.onNodeWithTag("bank_row_t1").performClick(); waitFor("bank_transaction_detail")
+        seed(); toRow("t1"); ui.onNodeWithTag("bank_row_t1").performClick(); waitFor("bank_detail_category")
         ui.onNodeWithTag("bank_detail_more").assertDoesNotExist()
         ui.onNodeWithTag("bank_detail_category").performScrollTo().performClick(); waitFor("bank_detail_more"); capture("handy-kategorie")
         fun bounds(tag: String) = ui.onNodeWithTag(tag).getUnclippedBoundsInRoot()

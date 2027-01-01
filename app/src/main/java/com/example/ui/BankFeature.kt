@@ -318,6 +318,7 @@ private fun BankTransactionDetailsRoute(
         assignments = assignments.filter { it.transactionId == id },
         receiptById = receiptById,
         rentSuggestion = rentSuggestions[id].orEmpty().firstOrNull(),
+        suggestionsReady = suggestions.fertigFuer(transactions) && rentSuggestions.fertigFuer(transactions),
         onBack = onBack,
         onPickReceipt = { pickingReceipt = true },
         onNoReceipt = { choosingReason = true },

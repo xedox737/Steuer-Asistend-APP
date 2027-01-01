@@ -619,7 +619,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             transactions.associate { it.transactionId to com.example.data.BankRuleEngine.evaluate(it, rules) }
         }.flowOn(Dispatchers.Default).stateIn(scope=viewModelScope, started=SharingStarted.WhileSubscribed(5_000), initialValue=emptyMap())
 
-    val bankMatchSuggestions: StateFlow<Map<String, com.example.data.BankMatchSuggestion>> =
+    internal val bankMatchSuggestions: StateFlow<BankVorschlaege<com.example.data.BankMatchSuggestion>> =
         combine(bankTransactions, receipts, bankReceiptLinks, bankLearningRules) { transactions, currentReceipts, links, rules ->
             val base = com.example.data.BankReceiptMatcher.bestSuggestions(transactions, currentReceipts, links)
             val transactionsById = transactions.associateBy { it.transactionId }
@@ -628,11 +628,11 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                 val tx = transactionsById[transactionId]
                 val receipt = receiptsById[suggestion.receiptId]
                 if (tx != null && receipt != null) com.example.data.BankRuleScoring.enhance(suggestion, tx, receipt, rules) else suggestion
-            }
+            }.let { BankVorschlaege(it, transactions) }
         }.flowOn(Dispatchers.Default).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyMap()
+            initialValue = BankVorschlaege(emptyMap(), null)
         )
 
     val deletedReceipts: StateFlow<List<Receipt>> = repository.deletedReceipts
@@ -750,7 +750,7 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
             ?: all.firstOrNull { it.status != "Archiviert" }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val bankRentSuggestions: StateFlow<Map<String, List<BankRentSuggestion>>> =
+    internal val bankRentSuggestions: StateFlow<BankVorschlaege<List<BankRentSuggestion>>> =
         combine(
             combine(bankTransactions, bankRentAssignments, bankLearningRules) { txs, assignments, rules -> Triple(txs, assignments, rules) },
             combine(properties, receipts, bankReceiptLinks) { props, currentReceipts, links -> Triple(props, currentReceipts, links) },
@@ -773,9 +773,9 @@ class ReceiptViewModel(application: Application) : AndroidViewModel(application)
                     BankRentMatcher.match(transaction, candidates, rules)
                         .takeIf { it.isNotEmpty() }
                         ?.let { transaction.transactionId to it }
-                }.toMap()
+                }.toMap().let { BankVorschlaege(it, transactions) }
         }.flowOn(Dispatchers.Default).stateIn(
-            scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = emptyMap()
+            scope = viewModelScope, started = SharingStarted.WhileSubscribed(5_000), initialValue = BankVorschlaege(emptyMap(), null)
         )
 
     val propertyReceipts: StateFlow<List<Receipt>> = combine(receipts, propertyMetadata) { items, property ->

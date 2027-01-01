@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
+import androidx.activity.compose.setContent
 import com.example.MainActivity
 import com.example.data.*
 import com.example.ui.theme.MyApplicationTheme
@@ -59,10 +60,12 @@ class CaptureAndPaymentComposeTest {
     }
     private fun back() { ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun type(tag: String, text: String) { ui.onNodeWithTag(tag).performScrollTo().performTextReplacement(text); ui.waitForIdle() }
+    /** Die Knöpfe erscheinen erst, wenn die Vorschläge darüber feststehen. */
+    private fun waitForDetail() { waitFor("bank_transaction_detail"); waitFor("bank_detail_check") }
     private fun openPayment() {
         waitFor("bank_transaction_list")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Mieter Test").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("Mieter Test").performClick(); waitFor("bank_transaction_detail")
+        ui.onNodeWithText("Mieter Test").performClick(); waitForDetail()
     }
     /** Unter Robolectric kommt ein Dialog mit Eingabefeld nur mit fester Fenstergröße zur Ruhe (wie in RentOverviewComposeTest). */
     private fun settleDialog() {
@@ -130,7 +133,7 @@ class CaptureAndPaymentComposeTest {
         ui.onNodeWithTag("bank_split_summary").performScrollTo(); capture("handy-aufteilen")
         ui.onNodeWithTag("bank_split_save").performScrollTo().assertIsEnabled().performClick()
         assertTrue(runBlocking { db.bankRentAssignmentDao().getForTransaction("zahlung") }.isEmpty())
-        ui.onNodeWithText("Aufteilung bestätigen").performClick(); waitFor("bank_transaction_detail")
+        ui.onNodeWithText("Aufteilung bestätigen").performClick(); waitForDetail()
         val parts = runBlocking { db.bankRentAssignmentDao().getForTransaction("zahlung") }.associate { it.paymentType to it.allocatedAmount }
         assertEquals(mapOf(BankSplitPaymentType.RENT to 500.0, BankSplitPaymentType.UTILITIES_PREPAYMENT to 100.0), parts)
         with(runBlocking { db.bankDao().getTransaction("zahlung") }!!) {
@@ -224,12 +227,34 @@ class CaptureAndPaymentComposeTest {
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().reconciliationStatus == BankReconciliationStatus.PARTIAL }
     }
 
+    @Test fun lateSuggestionsNeverPushTheButtonsAway() {
+        seed(AppScreen.BANK)
+        repeat(5) { round ->
+            waitFor("bank_transaction_list"); ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithText("Mieter Test").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Mieter Test").performClick()
+            // Nicht auf Ruhe warten: Geprüft wird der erste Augenblick, in dem der Knopf da ist.
+            ui.waitUntilAndroidState(15_000) { ui.onAllNodesWithTag("bank_detail_create_receipt").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("bank_rent").assertExists(); val first = ui.onNodeWithTag("bank_detail_create_receipt").getUnclippedBoundsInRoot()
+            Thread.sleep(300); ui.waitForIdle(); ui.onNodeWithTag("bank_detail_searching").assertDoesNotExist()
+            assertEquals("Runde $round", first, ui.onNodeWithTag("bank_detail_create_receipt").getUnclippedBoundsInRoot()); back()
+        }
+    }
+
+    @Test fun buttonsAppearEvenIfSuggestionsNeverArrive() {
+        seed(AppScreen.DASHBOARD)
+        ui.mainClock.autoAdvance = false
+        ui.runOnUiThread { ui.activity.setContent { com.example.ui.theme.MyApplicationTheme {
+            BankTransactionDetailsScreen(vm, payment, null, null, null, null, null, null, emptyList(), emptyList(), emptyMap(), null, suggestionsReady = false, {}, {}, {}, {}) } } }
+        ui.mainClock.advanceTimeBy(1_000); ui.onNodeWithTag("bank_detail_searching").assertExists(); ui.onNodeWithTag("bank_detail_check").assertDoesNotExist(); ui.onNodeWithText("Mieter Test").assertExists()
+        ui.mainClock.advanceTimeBy(3_000); ui.onNodeWithTag("bank_detail_check").assertExists(); ui.onNodeWithTag("bank_detail_searching").assertDoesNotExist()
+    }
+
     @Test fun createReceiptFromPaymentReturnsToPayment() {
         seed(AppScreen.BANK); openPayment()
         ui.onNodeWithTag("bank_detail_create_receipt").performScrollTo().performClick(); waitFor("edit_aussteller")
         ui.waitUntilAndroidState(15_000) { ui.onAllNodes(hasTestTag("edit_aussteller") and hasText("Mieter Test")).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("edit_betrag").assertTextContains("600,00")
-        back(); waitFor("bank_transaction_detail"); assertTrue(stored().isEmpty())
+        back(); waitForDetail(); assertTrue(stored().isEmpty())
         ui.onNodeWithTag("bank_detail_category").performScrollTo().performClick()
         ui.onNodeWithText("Als Umbuchung markieren").performScrollTo().performClick()
         ui.waitUntilAndroidState(15_000) { vm.bankTransactions.value.single().classification == BankTransactionClassification.TRANSFER }

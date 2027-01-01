@@ -209,6 +209,8 @@ class Phase7AIncomeEmulatorTest : EmulatorTestSupport() {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Erstattung refund-a"))
         ui.onNodeWithText("Erstattung refund-a").performClick()
         ui.onNodeWithText("Buchungsdetails").assertIsDisplayed()
+        // Die Knöpfe erscheinen erst, wenn die Vorschläge darüber feststehen.
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText("Kein Beleg erforderlich") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(hasText("Kein Beleg erforderlich") and hasClickAction()).performScrollTo().performClick()
         ui.onNode(hasText("Sonstiges") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("Bestätigen").performClick()
