@@ -138,13 +138,21 @@ private fun loanPaymentLabel(type: String): String = when (type) {
     else -> "Darlehenszahlung"
 }
 
-/** Vorschläge für ein Darlehen. Der Vergleich mit früheren Buchungen läuft im Hintergrund und nur für die geöffnete Zahlung. */
+/**
+ * Vorschläge je Buchung samt den Buchungen, für die sie berechnet wurden. So ist erkennbar, ob schon fertig gerechnet ist
+ * oder ob noch ein älterer Stand dasteht.
+ */
+internal class BankVorschlaege<T>(treffer: Map<String, T>, private val buchungen: List<BankTransaction>?) : Map<String, T> by treffer {
+    fun fertigFuer(aktuell: List<BankTransaction>) = buchungen === aktuell
+}
+
+/** Vorschläge für ein Darlehen; null, solange noch gerechnet wird. Der Vergleich mit früheren Buchungen läuft im Hintergrund und nur für die geöffnete Zahlung. */
 @Composable
-internal fun rememberLoanSuggestions(viewModel: ReceiptViewModel, transaction: BankTransaction, loans: List<Loan>, account: BankAccount?): List<BankLoanSuggestion> {
+internal fun rememberLoanSuggestions(viewModel: ReceiptViewModel, transaction: BankTransaction, loans: List<Loan>, account: BankAccount?): List<BankLoanSuggestion>? {
     val transactions by viewModel.bankTransactions.collectAsStateWithLifecycle()
     val rules by viewModel.bankLearningRules.collectAsStateWithLifecycle()
     val found by key(transaction, loans, account, transactions, rules) {
-        produceState(emptyList<BankLoanSuggestion>()) {
+        produceState<List<BankLoanSuggestion>?>(if (loans.isEmpty()) emptyList() else null) {
             if (loans.isNotEmpty()) value = calculateInBackground { BankLoanMatcher.suggestions(transaction, loans, account, transactions, rules) }
         }
     }

@@ -132,6 +132,8 @@ class Phase6AConsistencyEmulatorTest : EmulatorTestSupport() {
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("MW Testhandwerk"))
         ui.onNodeWithText("MW Testhandwerk").performClick()
         ui.onNodeWithText("Buchungsdetails").assertIsDisplayed()
+        // Die Knöpfe erscheinen erst, wenn die Vorschläge darüber feststehen.
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText("Buchung ignorieren")).fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Buchung ignorieren").performScrollTo().performClick()
         ui.waitUntil(10_000) { model.bankTransactions.value.single().classification == BankTransactionClassification.PRIVATE_IGNORED }
         systemBack()
