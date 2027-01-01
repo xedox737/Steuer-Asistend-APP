@@ -95,7 +95,7 @@ internal fun DocumentDetailPane(viewModel: ReceiptViewModel, documentId: String,
         onEdit = onEdit, onTrash = { trash = true },
         onDate = { viewModel.setDocumentDate(documentId, it) }, onConfirm = { viewModel.confirmDocument(documentId) },
         onAnalyze = { viewModel.analyzeManagedDocument(documentId) }, onReview = { viewModel.showDocumentAiReview(documentId) },
-        onDownload = { viewModel.downloadManagedDocument(documentId) }, onSync = { viewModel.syncManagedDocumentNow(documentId) },
+        onDownload = { viewModel.downloadManagedDocument(documentId) },
         onOcr = { viewModel.runDocumentOcr(documentId) }, onOpen = { openManagedDocument(context, document) }, onShare = { shareManagedDocument(context, document) },
         onReceipt = receipt?.let { { onReceipt(it.id) } },
         onPrepareBooking = { scope.launch { viewModel.prepareManagedDocumentBooking(documentId)?.let(onReceipt) } }),
@@ -113,7 +113,7 @@ internal fun DocumentDetailPane(viewModel: ReceiptViewModel, documentId: String,
 
 internal class DocumentDetailActions(
     val onEdit: () -> Unit = {}, val onTrash: () -> Unit = {}, val onDate: (String) -> Unit = {}, val onConfirm: () -> Unit = {},
-    val onAnalyze: () -> Unit = {}, val onReview: () -> Unit = {}, val onDownload: () -> Unit = {}, val onSync: () -> Unit = {}, val onOcr: () -> Unit = {},
+    val onAnalyze: () -> Unit = {}, val onReview: () -> Unit = {}, val onDownload: () -> Unit = {}, val onOcr: () -> Unit = {},
     val onOpen: () -> Unit = {}, val onShare: () -> Unit = {}, val onReceipt: (() -> Unit)? = null, val onPrepareBooking: () -> Unit = {}
 )
 
@@ -315,7 +315,6 @@ private fun DocumentMore(document: ManagedDocument, available: Boolean, hasRevie
         Ui2FactRow("Hinzugefügt am", DateFormatUtils.safeFormat(document.createdAt.take(10)).ifBlank { "–" })
         customDocumentDescription(document)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         if (hasReview && KiAnschluss.vorhanden) Ui2SecondaryButton("Neu mit KI lesen", actions.onAnalyze, Modifier.fillMaxWidth().testTag("analyze_managed_document"), icon = Icons.Outlined.AutoAwesome)
-        if (!driveSynced(document)) Ui2SecondaryButton("In Drive sichern", actions.onSync, Modifier.fillMaxWidth().testTag("document_sync"), icon = Icons.Outlined.Cloud)
     }
 }
 

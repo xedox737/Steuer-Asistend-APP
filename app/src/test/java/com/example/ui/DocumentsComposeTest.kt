@@ -101,6 +101,7 @@ class DocumentsComposeTest {
         tap("document_card_rechnung"); waitFor("document_detail"); capture("handy-detail")
         ui.onNodeWithTag("document_info").performScrollTo().performClick(); ui.waitForIdle()
         ui.onNodeWithText("Handwerkerrechnung.pdf").performScrollTo().assertIsDisplayed(); capture("handy-detail-info")
+        ui.onNodeWithText("In Drive sichern").assertDoesNotExist()
         ui.activityRule.scenario.recreate(); waitFor("document_detail")
         ui.onNodeWithText("Handwerkerrechnung.pdf").assertExists()
         back(); waitFor("documents_folder"); ui.onNodeWithTag("document_card_rechnung").assertExists(); hidden("vertrag")

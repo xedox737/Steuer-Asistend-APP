@@ -28,6 +28,7 @@ Gilt für alle Auswahlfelder in allen Bereichen, auf Handy und Tablet:
 ## Dokumente
 - Übersicht (`Dokumente`, Auswahl des Nutzers vom 01.01.2027): Offenes zuerst in einer orangen Karte (höchstens drei, darunter „Alle anzeigen“), dann feste Ordner. Ein Tipp öffnet den Ordner als Liste (`Dokumente-Ordner`). Die Art eines Dokuments bestimmt seinen Ordner. „Originale deiner Belege“ steht grau am Ende und zählt oben nicht mit. Die Suche schaut auch in Inhalt und Mieternamen und zeigt statt der Ordner die Treffer.
 - Details (`Dokument-pruefen`): gleicher Aufbau wie Belegdetails. Oben steht nur, was noch fehlt; „Angaben bestätigen“ klappt auf und fragt einmal nach. „KI lesen“ erscheint nur, wenn die KI eingebaut ist. Alles Übrige (Bearbeiten, Bestätigen, Papierkorb) geht ohne KI.
+- Kein Knopf „In Drive sichern“ am einzelnen Dokument (Wunsch des Nutzers vom 01.01.2027); gesichert wird unter „Daten & Sicherung“ → „Google Drive“.
 - „Bearbeiten“ und die Kacheln öffnen eine eigene Seite (`Dokument-bearbeiten`). Der Papierkorb liegt in der Übersicht oben rechts; endgültig gelöscht wird dort nichts.
 - Tablet: Übersicht oder Ordner links, das gewählte Dokument rechts (`Dokumente-Tablet`, `Dokument-pruefen-Tablet`).
 

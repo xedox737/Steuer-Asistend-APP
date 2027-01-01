@@ -4047,23 +4047,10 @@ data class AiSearchUiState(
         }
     }
 
-    fun syncManagedDocumentNow(documentId: String) {
-        com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
-            _documentOperationStatus.value = "Dokument wird in Google Drive gesichert …"
-            val synced = tryAutoSyncManagedDocument(documentId, ignoreAutoBackupSetting = true)
-            _documentOperationStatus.value = if (synced) {
-                "Dokument ist in Google Drive gesichert."
-            } else {
-                "Drive-Sicherung nicht möglich. Bitte Drive-Verbindung prüfen."
-            }
-        }
-    }
-
     private suspend fun tryAutoSyncManagedDocument(
-        documentId: String,
-        ignoreAutoBackupSetting: Boolean = false
+        documentId: String
     ): Boolean {
-        if (!ignoreAutoBackupSetting && !_autoDriveBackup.value) return false
+        if (!_autoDriveBackup.value) return false
         if (sharedPrefs.getBoolean("user_disconnected", false)) return false
         val email = _googleAccountEmail.value?.takeIf(String::isNotBlank) ?: return false
         return try {
