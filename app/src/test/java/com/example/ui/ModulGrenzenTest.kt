@@ -36,7 +36,7 @@ class ModulGrenzenTest {
         assertTrue(sources.keys.containsAll(inside))
         assertEquals(emptyList<String>(), offenders("""\b(DocumentManagementScreen|DocumentDetail(Route|Pane|Layout)|DocumentEditRoute|DocumentTrashScreen|DocumentOverview)\b""") { it !in inside })
         val rules = sources.keys.filter { it.startsWith("app/dokumente/") }
-        assertEquals(3, rules.size)
+        assertEquals(5, rules.size)
         assertEquals(emptyList<String>(), offenders("""com\.example\.(ui|ki|api)\b|\bKiAnschluss\b""") { it in rules })
     }
 

@@ -18,6 +18,7 @@ Stand: 07.10.2026. Dieser Wegweiser nennt die wichtigsten Einstiegspunkte; vor �
 - `app/belege/BelegOffen.kt` – was an einem Beleg noch fehlt und wann die DATEV-Freigabe erlaubt ist
 - `app/belege/Belegliste.kt` – Monatsgruppen, Sortierung und passende Bankbuchungen zum Beleg
 - Dokumente, eigenes Modul: Eingang `ui/DokumenteModul.kt`, Regeln und Aktionen ohne Oberfläche und ohne KI in `app/dokumente/` (`Dokumentliste.kt` Ordner und Suche, `DokumentOffen.kt` was noch fehlt und Datum aus dem Text, `Dokumentaktionen.kt` Speichern, Bestätigen, Papierkorb)
+- Auslesen von Dokumenten: Text in `data/DocumentOcrService.kt` (Zeilen über `BelegText.zeilen`, Kopfzeile „[Seite 1]“ je Seite), Werte ohne KI in `app/dokumente/DokumentLesen.kt`, gemeinsame Liste aller Eckangaben in `app/dokumente/DokumentFelder.kt`. Auftrag und Gegenprüfung für jede KI: `api/ManagedDocumentAiTask.kt`. Neue Angaben nur in `DokumentFelder` eintragen.
 - `ui/DocumentFeature.kt` (Ablauf, Hinzufügen, KI-Prüfung), `ui/DocumentsScreen.kt` (Übersicht, Ordner, Papierkorb), `ui/DocumentDetails.kt` (Details, Bearbeiten), `ui/DocumentPages.kt` (Seiten und Vorschaubilder), `ui/DocumentPresentation.kt` (Anzeigenamen)
 - Papierkorb der Dokumente: Markierung `_deletedAt` im Datensatz (`DocumentTrash` in `data/DocumentModels.kt`), keine Schemaänderung. Wer Dokumente direkt aus der Datenbank liest und dem Nutzer zeigt, muss `DocumentTrash.isDeleted` ausnehmen; Sicherung und Drive behalten alles.
 - `ui/Ui2Detail.kt` – offene Schritte, Schnellaktionen und Kacheln, gemeinsam für Beleg- und Dokumentdetails

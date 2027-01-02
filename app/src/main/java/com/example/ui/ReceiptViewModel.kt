@@ -3790,7 +3790,10 @@ data class AiSearchUiState(
 
     /** Neue Dokumente liest nur das Gerät. An eine KI gehen sie erst über [analyzeManagedDocument]. */
     private suspend fun readImportedDocument(documentId: String): Boolean = try {
-        managedDocumentService.runOcr(documentId)?.ocrStatus == com.example.data.DocumentProcessingStatus.ERFOLGREICH.name
+        (managedDocumentService.runOcr(documentId)?.ocrStatus == com.example.data.DocumentProcessingStatus.ERFOLGREICH.name).also { read ->
+            // Originale von Belegen ändert nur der Beleg selbst.
+            if (read) try { dokumentaktionen.ausText.ausfuehren(com.example.app.dokumente.DokumentAusText.Eingabe(documentId)) } catch (_: com.example.app.dokumente.DokumentAbgelehnt) { }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) { false }
@@ -3866,8 +3869,7 @@ data class AiSearchUiState(
     fun runDocumentOcr(documentId: String) {
         com.example.data.OfflineBackupCoordinator.shared.launch(viewModelScope, Dispatchers.IO) {
             _documentOperationStatus.value = "Texterkennung läuft …"
-            val updated = managedDocumentService.runOcr(documentId)
-            _documentOperationStatus.value = if (updated?.ocrStatus == com.example.data.DocumentProcessingStatus.ERFOLGREICH.name) "Texterkennung abgeschlossen." else "Texterkennung fehlgeschlagen."
+            _documentOperationStatus.value = if (readImportedDocument(documentId)) "Texterkennung abgeschlossen." else "Texterkennung fehlgeschlagen."
         }
     }
 
@@ -4077,10 +4079,9 @@ data class AiSearchUiState(
             var document = repository.getManagedDocument(documentId) ?: return@launch
             documentAiReviewStore.restore(document)
 
-            if (document.ocrText.isBlank() && runCatching {
-                com.example.data.LocalOriginalPath.resolve(getApplication(), document.localUri).isFile
-            }.getOrDefault(false)) {
-                managedDocumentService.runOcr(documentId)
+            // Ältere Dokumente wurden ohne Zeilen gelesen; beim Öffnen liest die App sie einmal neu.
+            if ((document.ocrText.isBlank() || com.example.data.DocumentPageText.isOutdated(document)) && managedDocumentService.hasOriginal(document)) {
+                readImportedDocument(documentId)
                 document = repository.getManagedDocument(documentId) ?: document
             }
 
@@ -4264,7 +4265,7 @@ data class AiSearchUiState(
         val currentProperty = repository.getPropertyByPropertyId(document.propertyId)
             ?: throw IllegalStateException("Die zugehörige Immobilie ist nicht mehr verfügbar.")
         var property = currentProperty
-        values["objektadresse"]?.let { property = property.copy(adresse = it) }
+        values["objektadresse"]?.takeIf { com.example.app.dokumente.DokumentFelder.passt("objektadresse", com.example.app.dokumente.Dokumentart.von(document)) }?.let { property = property.copy(adresse = it) }
         number("kaufpreis")?.let { property = property.copy(gesamtKaufpreis = it) }
         values["kaufvertragsdatum"]?.let { property = property.copy(notariellesKaufdatum = it) }
         values["nutzen_lasten"]?.let { property = property.copy(uebergangNutzenLasten = it) }

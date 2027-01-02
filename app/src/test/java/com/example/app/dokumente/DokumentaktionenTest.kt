@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.app.Gefahrenstufe
 import com.example.data.*
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,7 +43,28 @@ class DokumentaktionenTest {
 
     @Test fun nurDerPapierkorbIstKritisch() = with(aktionen) {
         assertEquals(Gefahrenstufe.KRITISCH, inPapierkorb.stufe)
-        assertEquals(setOf(Gefahrenstufe.AENDERN), setOf(speichern.stufe, datumSetzen.stufe, bestaetigen.stufe, wiederherstellen.stufe))
+        assertEquals(setOf(Gefahrenstufe.AENDERN), setOf(speichern.stufe, datumSetzen.stufe, bestaetigen.stufe, ausText.stufe, wiederherstellen.stufe))
+    }
+
+    private val rechnung = "Musterbau GmbH\nRechnung Nr. 2026-77\nRechnungsdatum 24.02.2026\nMwSt. 19,00 €\nGesamtbetrag 119,00 €"
+    private fun lies() = runBlocking { aktionen.ausText.ausfuehren(DokumentAusText.Eingabe("d", LocalDate.of(2026, 3, 5))) }
+
+    @Test fun ausDemTextKommenArtUndDatumAberKeineBestaetigung() = runBlocking {
+        db.managedDocumentDao().upsert(start.copy(ocrText = rechnung)); lies()
+        with(jetzt()) {
+            assertEquals(listOf("RECHNUNG", "2026-02-24", "PRUEFEN", "Scan", rechnung), listOf(documentType, documentDate, reviewStatus, title, ocrText))
+            assertTrue(storedFilename, storedFilename != "alt.pdf")
+        }
+    }
+
+    @Test fun ausDemTextWirdNichtsUeberschrieben() = runBlocking {
+        aktionen.speichern.ausfuehren(eingabe()); db.managedDocumentDao().upsert(jetzt().copy(ocrText = rechnung)); lies()
+        assertEquals("VERSICHERUNGSPOLICE" to "2025-01-02", jetzt().documentType to jetzt().documentDate)
+        // Geprüft ist geprüft, auch ohne Datum und mit Art „Sonstiges“.
+        db.managedDocumentDao().upsert(start.copy(ocrText = rechnung)); aktionen.bestaetigen.ausfuehren("d"); lies()
+        assertEquals(listOf("SONSTIGES", "", "GEPRUEFT"), listOf(jetzt().documentType, jetzt().documentDate, jetzt().reviewStatus))
+        db.managedDocumentDao().upsert(start); lies()
+        assertEquals("Ohne klaren Titel bleibt alles", "SONSTIGES" to importtag, jetzt().documentType to jetzt().documentDate)
     }
 
     @Test fun speichernBehaeltDateiInhaltUndPruefstand() = runBlocking {

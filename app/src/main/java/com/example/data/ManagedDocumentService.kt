@@ -96,12 +96,21 @@ class ManagedDocumentService(
         }
     }
 
+    fun hasOriginal(document: ManagedDocument): Boolean = document.localUri.isNotBlank() &&
+        runCatching { LocalOriginalPath.resolve(context, document.localUri).isFile }.getOrDefault(false)
+
+    /** Null, wenn es das Dokument nicht mehr gibt oder der vorhandene Text der bessere ist. */
     suspend fun runOcr(documentId: String): ManagedDocument? {
         OfflineBackupCoordinator.shared.beginWrite().use {
             val document = repository.getManagedDocument(documentId) ?: return null
             check(document.localUri.isNotBlank()) { "Das Original fehlt lokal. Bitte zuerst wiederherstellen." }
             repository.updateManagedDocumentProcessing(document, ocrStatus = DocumentProcessingStatus.LAEUFT.name) ?: return null
             val result = ocrService.extract(LocalOriginalPath.resolve(context, document.localUri), document.mimeType)
+            // Ein früher gelesener Text bleibt, wenn es diesmal nicht klappt.
+            if (result.status != DocumentProcessingStatus.ERFOLGREICH && document.ocrText.isNotBlank()) {
+                repository.updateManagedDocumentProcessing(document, ocrStatus = DocumentProcessingStatus.ERFOLGREICH.name)
+                return null
+            }
             return repository.updateManagedDocumentProcessing(document, ocrStatus = result.status.name, ocrText = result.text)
         }
     }
@@ -110,7 +119,11 @@ class ManagedDocumentService(
         OfflineBackupCoordinator.shared.beginWrite().use {
             val document = repository.getManagedDocument(documentId) ?: return null
             if (property.propertyId != document.propertyId) return null
-            val withText = if (document.ocrStatus != DocumentProcessingStatus.ERFOLGREICH.name) runOcr(documentId) ?: return null else document
+            val withText = when {
+                document.ocrStatus != DocumentProcessingStatus.ERFOLGREICH.name -> runOcr(documentId) ?: document.takeIf { it.ocrText.isNotBlank() } ?: return null
+                DocumentPageText.isOutdated(document) && hasOriginal(document) -> runOcr(documentId) ?: document
+                else -> document
+            }
             repository.updateManagedDocumentProcessing(withText, aiStatus = DocumentProcessingStatus.LAEUFT.name) ?: return null
             val contextText = buildString {
                 append("Property ${property.propertyId}: ${property.name}, ${property.adresse}\n")
@@ -118,6 +131,9 @@ class ManagedDocumentService(
             }
             return try {
                 val result = com.example.ui.KiAnschluss.lesen(context).readDocument(withText.ocrText, contextText)
+                    ?.let { com.example.api.ManagedDocumentAiTask.check(it, withText.ocrText, java.time.LocalDate.now(), com.example.app.dokumente.Dokumentart.von(withText)) }
+                    ?.let { checked -> checked.copy(suggestedUnitId = com.example.api.ManagedDocumentAiTask.unit(checked.suggestedUnitId, withText.ocrText,
+                        units.map { com.example.api.ManagedDocumentAiTask.Unit(it.unitId, listOf(it.name, it.label), it.mieter) })) }
                 val updated = repository.updateManagedDocumentProcessing(
                     withText,
                     aiStatus = if (result == null) DocumentProcessingStatus.FEHLGESCHLAGEN.name else DocumentProcessingStatus.ERFOLGREICH.name,

@@ -18,8 +18,8 @@ import kotlin.math.hypot
 /** Eine Belegdatei zum Lesen. [bilder] sind die gezeigten Seiten, bei Fotos mit dem Zuschnitt des Nutzers. */
 internal class ReceiptTextSource(val file: File?, val isPdf: Boolean, val bilder: List<Bitmap>)
 
-/** Liest Text mit der Texterkennung auf dem Gerät. Es werden keine Bilder verschickt; Originale bleiben unverändert. */
-internal class ReceiptTextReader {
+/** Liest Text mit der Texterkennung auf dem Gerät, für Belege und Dokumente. Es werden keine Bilder verschickt; Originale bleiben unverändert. */
+internal class ReceiptTextReader(private val maxSeiten: Int = MAX_PAGES) {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     /** Je Seite die erkannten Textstücke mit ihrer Lage. */
@@ -32,7 +32,7 @@ internal class ReceiptTextReader {
     private suspend fun readPdf(file: File): List<List<BelegTextStueck>> =
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
             PdfRenderer(descriptor).use { renderer ->
-                (0 until renderer.pageCount.coerceAtMost(MAX_PAGES)).map { index ->
+                (0 until renderer.pageCount.coerceAtMost(maxSeiten)).map { index ->
                     renderer.openPage(index).use { page ->
                         val scale = LONG_SIDE / maxOf(page.width, page.height, 1)
                         val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(32), (page.height * scale).toInt().coerceAtLeast(32), Bitmap.Config.ARGB_8888)

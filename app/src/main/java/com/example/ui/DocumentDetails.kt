@@ -294,11 +294,15 @@ private fun DocumentActions(document: ManagedDocument, original: Boolean, availa
 private fun DocumentMore(document: ManagedDocument, available: Boolean, hasReview: Boolean, actions: DocumentDetailActions) = Ui2Card {
     var open by rememberSaveable(document.documentId) { mutableStateOf("") }
     val toggle = { name: String -> open = if (open == name) "" else name }
-    val fields = remember(document.extractedFieldsJson, document.ocrText) { extractedDocumentFields(document) }
-    ReceiptExpandRow("Erkannte Eckdaten", fields.take(2).joinToString(" · ") { "${it.first} ${DateFormatUtils.displayText(it.second)}" }.ifBlank { "Noch nichts erkannt" },
+    // Bei vielen Seiten dauert das Lesen spürbar; die Seite soll dabei nicht stocken.
+    val read by produceState<List<Pair<String, String>>?>(null, document.extractedFieldsJson, document.ocrText, document.documentType) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { extractedDocumentFields(document) }
+    }
+    val fields = read.orEmpty()
+    ReceiptExpandRow("Erkannte Eckdaten", fields.take(2).joinToString(" · ") { "${it.first} ${DateFormatUtils.displayText(it.second)}" }.ifBlank { if (read == null) "Wird gelesen …" else "Noch nichts erkannt" },
         Icons.Outlined.Euro, Ui2Tone.Neutral, open == "fields", Modifier.testTag("document_fields")) { toggle("fields") }
     if (open == "fields") {
-        if (fields.isEmpty()) DocumentNote(if (KiAnschluss.vorhanden) "„KI lesen“ kann Eckdaten aus dem Dokument vorschlagen." else "Im Text wurden keine Eckdaten gefunden.")
+        if (read?.isEmpty() == true) DocumentNote(if (KiAnschluss.vorhanden) "„KI lesen“ kann Eckdaten aus dem Dokument vorschlagen." else "Im Text wurden keine Eckdaten gefunden.")
         fields.forEach { Ui2FactRow(it.first, DateFormatUtils.displayText(it.second)) }
     }
     Ui2RowDivider()

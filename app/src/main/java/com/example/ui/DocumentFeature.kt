@@ -287,7 +287,7 @@ internal fun DocumentAiReviewDialog(document: ManagedDocument, review: PendingDo
                             Text(proposal.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 16.sp)
                             Text("Erkannt: ${com.example.util.DateFormatUtils.displayText(proposal.detectedValue)} • ${(proposal.confidence * 100).toInt()} %${proposal.sourcePage.takeIf(String::isNotBlank)?.let { " • $it" }.orEmpty()}", fontSize = 12.sp, lineHeight = 16.sp)
                             if (proposal.currentValue.isNotBlank()) Text("Aktuell: ${com.example.util.DateFormatUtils.displayText(proposal.currentValue)}", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (proposal.key in setOf("kaufvertragsdatum", "nutzen_lasten", "vertragsbeginn", "vertragsende")) {
+                            if (com.example.app.dokumente.DokumentFelder.feld(proposal.key)?.art == com.example.app.dokumente.Feldart.DATUM) {
                                 AppDateField(proposal.editedValue ?: proposal.detectedValue,
                                     { value -> proposals = proposals.toMutableList().also { it[index] = proposal.copy(editedValue = value) } },
                                     "Geprüfter Wert", modifier = Modifier.fillMaxWidth(),

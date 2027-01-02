@@ -35,6 +35,7 @@ internal class Dokumentaktionen(database: AppDatabase, umfeld: Dokumentumfeld, j
     val speichern = DokumentSpeichern(ablage)
     val datumSetzen = DokumentDatumSetzen(ablage)
     val bestaetigen = DokumentBestaetigen(ablage)
+    val ausText = DokumentAusText(ablage)
     val inPapierkorb = DokumentInPapierkorb(ablage)
     val wiederherstellen = DokumentWiederherstellen(ablage)
 }
@@ -119,6 +120,23 @@ internal class DokumentDatumSetzen(private val ablage: Dokumentablage) : Aktion<
         if (eingabe.datum.isBlank()) throw DokumentAbgelehnt("Bitte ein Datum eingeben.")
         pruefeDatum(eingabe.datum)
         ablage.einsortieren(vorher, mitDatum(vorher, eingabe.datum))
+    }
+}
+
+/**
+ * Trägt Art und Datum ein, wenn sie im Text eindeutig sind. Nur wo noch nichts steht und niemand geprüft hat:
+ * Das Dokument bleibt „zu prüfen“, und was der Nutzer gewählt hat, ändert sich nicht.
+ */
+internal class DokumentAusText(private val ablage: Dokumentablage) : Aktion<DokumentAusText.Eingabe, ManagedDocument> {
+    data class Eingabe(val documentId: String, val heute: LocalDate = LocalDate.now())
+    override val stufe = Gefahrenstufe.AENDERN
+    override suspend fun ausfuehren(eingabe: Eingabe) = ablage.aendern(eingabe.documentId) { vorher ->
+        if (!Dokumentliste.istZuPruefen(vorher) || DocumentTrash.isDeleted(vorher)) return@aendern vorher
+        val inhalt = DokumentLesen.lesen(vorher.ocrText, eingabe.heute, Dokumentart.von(vorher))
+        val art = if (Dokumentart.von(vorher) == ManagedDocumentType.SONSTIGES) inhalt.art ?: ManagedDocumentType.SONSTIGES else Dokumentart.von(vorher)
+        val nachher = vorher.copy(documentType = art.name)
+        val datum = inhalt.datum?.toString()
+        ablage.einsortieren(vorher, if (datum != null && DokumentOffen.datumFehlt(vorher)) mitDatum(nachher, datum) else nachher)
     }
 }
 

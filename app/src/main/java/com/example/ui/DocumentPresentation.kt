@@ -109,34 +109,15 @@ internal fun extractedDocumentFields(document: ManagedDocument): List<Pair<Strin
             val key = keys.next()
             if (key.startsWith("_")) continue
             val value = json.optString(key)
-            if (value.isNotBlank()) result += prettyFieldLabel(key) to value
+            if (value.isNotBlank()) result += (com.example.app.dokumente.DokumentFelder.name(key) ?: prettyFieldLabel(key)) to value
         }
     }
     if (result.isNotEmpty()) return result.distinctBy { it.first.lowercase() }
 
-    val compact = document.ocrText.replace(Regex("\\s+"), " ").trim()
-    if (compact.isBlank()) return emptyList()
-
-    Regex("\\b(\\d{5}\\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]+)")
-        .find(compact)?.groupValues?.getOrNull(1)?.let { result += "Ort" to it }
-
-    when {
-        compact.contains("Mehrfamilienhaus", true) -> result += "Objektart" to "Mehrfamilienhaus"
-        compact.contains("Einfamilienhaus", true) -> result += "Objektart" to "Einfamilienhaus"
-    }
-
-    Regex("Kaufpreis\\s*:?\\s*([0-9.]+(?:,[0-9]{1,2})?\\s*€?)", RegexOption.IGNORE_CASE)
-        .find(compact)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)?.let { result += "Kaufpreis" to it.trim() }
-    Regex("Wohnfläche\\s*:?\\s*(?:ca\\.?\\s*)?([0-9.,]+\\s*m²)", RegexOption.IGNORE_CASE)
-        .find(compact)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)?.let { result += "Wohnfläche" to it.trim() }
-    Regex("Zimmer\\s*:?\\s*([0-9]+)", RegexOption.IGNORE_CASE)
-        .find(compact)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)?.let { result += "Zimmer" to it.trim() }
-    Regex("(?:Wohnungen|Wohneinheiten)\\s*:?\\s*([0-9]+)", RegexOption.IGNORE_CASE)
-        .find(compact)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)?.let { result += "Wohnungen" to it.trim() }
-    Regex("Garagen\\s*:?\\s*([0-9]+)", RegexOption.IGNORE_CASE)
-        .find(compact)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)?.let { result += "Garagen" to it.trim() }
-
-    return result.distinctBy { it.first.lowercase() }
+    // Ohne bestätigte Werte und ohne KI: was die Regeln im Text finden.
+    val art = com.example.app.dokumente.Dokumentart.von(document)
+    return com.example.app.dokumente.DokumentLesen.lesen(document.ocrText, java.time.LocalDate.now(), art).angaben
+        .map { (if (it.sicher) it.name else "${it.name} (bitte prüfen)") to it.wert }
 }
 
 private fun prettyFieldLabel(key: String): String = key

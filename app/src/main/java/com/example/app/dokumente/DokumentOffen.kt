@@ -40,15 +40,22 @@ internal object DokumentDatum {
     /** Beginn, Ende und Fristen stehen in fast jedem Vertrag, sind aber nicht sein Datum. */
     private val anderes = Regex("""\bab\b|\bbis\b|beginn|ende|fällig|gültig|frist|zahlbar|kündig""", RegexOption.IGNORE_CASE)
 
+    /** Alle gültigen Daten mit ihrer Stelle im Text. */
+    fun funde(text: String): List<Pair<IntRange, LocalDate>> = (ziffern.findAll(text) + ausgeschrieben.findAll(text)).sortedBy { it.range.first }.mapNotNull { fund ->
+        val (tag, monat, jahr) = fund.destructured
+        val zahl = monat.toIntOrNull() ?: (monate.indexOf(monat.lowercase()) + 1)
+        runCatching { LocalDate.of(jahr.toInt(), zahl, tag.toInt()) }.getOrNull()?.takeIf { it.year >= 1900 }?.let { fund.range to it }
+    }.toList()
+
+    /** „18.08.2026“ und „1. Oktober 2026“ als JJJJ-MM-TT; was kein einzelnes Datum ist, bleibt, wie es ist. */
+    fun einheitlich(wert: String): String = funde(wert).singleOrNull()?.second?.toString() ?: wert
+
     fun vorschlaege(text: String, heute: LocalDate): List<LocalDate> {
-        val funde = (ziffern.findAll(text) + ausgeschrieben.findAll(text)).sortedBy { it.range.first }.mapNotNull { fund ->
-            val (tag, monat, jahr) = fund.destructured
-            val zahl = monat.toIntOrNull() ?: (monate.indexOf(monat.lowercase()) + 1)
-            val datum = runCatching { LocalDate.of(jahr.toInt(), zahl, tag.toInt()) }.getOrNull() ?: return@mapNotNull null
-            val davor = text.substring((fund.range.first - 30).coerceAtLeast(0), fund.range.first).substringAfterLast('\n')
-            if (datum.year < 1900 || datum > heute || geburt.containsMatchIn(davor)) return@mapNotNull null
+        val funde = funde(text).mapNotNull { (stelle, datum) ->
+            val davor = text.substring((stelle.first - 30).coerceAtLeast(0), stelle.first).substringAfterLast('\n')
+            if (datum > heute || geburt.containsMatchIn(davor)) return@mapNotNull null
             datum to when { ausstellung.containsMatchIn(davor) -> 0; anderes.containsMatchIn(davor) -> 2; else -> 1 }
-        }.toList()
+        }
         return funde.sortedBy { it.second }.map { it.first }.distinct().take(3)
     }
 }

@@ -6,6 +6,7 @@ import com.example.api.AiAnalysisException
 import com.example.api.ExtractedReceipt
 import com.example.api.ManagedDocumentAiResult
 import com.example.api.ManagedDocumentAiRules
+import com.example.api.ManagedDocumentAiTask
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.ByteArrayOutputStream
@@ -106,13 +107,7 @@ internal abstract class CloudClient(private val name: String, private val endpoi
             Klassifiziere das Immobiliendokument und extrahiere nur sichtbare Fakten. Keine Rechts- oder Steuerbewertung.
             Vorhandene Objekte/Einheiten: $propertyContext
             OCR/PDF-Text: ${ocrText.take(50_000)}
-            Nutze je nach Dokument nur passende sichtbare Felder, zum Beispiel: objektadresse, kaufpreis,
-            kaufvertragsdatum, notartermin, kaeufer, verkaeufer, nutzen_lasten, grundstuecksflaeche,
-            flurstuecke, inventar, pv_anteil, stellplaetze, baujahr, energieausweistyp, energiekennwert,
-            energietraeger, gueltigkeitsdatum, bank, darlehensnummer, darlehensbetrag, sollzins, tilgung,
-            monatsrate, startdatum, zinsbindung, laufzeit, restschuld, versicherer, versicherungsart,
-            versicherungsnummer, deckungssumme, mieter, vertragsbeginn, vertragsende, kaltmiete,
-            nebenkostenvorauszahlung, kaution, wohnflaeche, jahr, gezahlte_zinsen.
+            ${ManagedDocumentAiTask.fields(ocrText).prependIndent("            ").trimStart()}
             Alle Ergebnisse sind unbestätigte Vorschläge. Fehlende Werte bleiben leer.
         """.trimIndent()))
         bitmap?.let { teile += Teil(jpegBase64 = encodeBitmapForApi(it).base64) }

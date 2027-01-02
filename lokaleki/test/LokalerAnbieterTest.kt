@@ -119,7 +119,7 @@ class LokalerAnbieterTest {
     @Test fun fieldNamesTakenFromTheContractAreTranslated() = runBlocking {
         val ergebnis = anbieter("""{"documentType":"MIETVERTRAG","fields":[{"key":"grundmiete","value":"620,00 EUR"},{"key":"betreibskosten_vorauszahlung","value":"180,00 EUR"},
             {"key":"vertragsbeginn","value":"1. Oktober 2026"},{"key":"vermieter","value":"Erika Beispiel"}]}""").readDocument(vertrag + "\nVorauszahlung auf Betriebskosten 180,00 EUR", kontext)
-        assertEquals("Datum nur in der Form, die das Feld erwartet", mapOf("kaltmiete" to "620,00", "nebenkostenvorauszahlung" to "180,00"), ergebnis.fields.associate { it.key to it.value })
+        assertEquals("Das Datum steht in der Form, die das Feld erwartet", mapOf("kaltmiete" to "620,00", "nebenkostenvorauszahlung" to "180,00", "vertragsbeginn" to "2026-10-01"), ergebnis.fields.associate { it.key to it.value })
     }
 
     @Test fun longDocumentIsReadInSections() = runBlocking {

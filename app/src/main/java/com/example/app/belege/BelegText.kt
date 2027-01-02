@@ -14,7 +14,8 @@ data class BelegTextStueck(val text: String, val links: Int, val oben: Int, val 
  * Hier wird aus der Lage wieder die Zeile, die man auf dem Papier sieht.
  */
 internal object BelegText {
-    fun zeilen(stuecke: List<BelegTextStueck>): List<String> {
+    /** [spalten] trennt Stücke mit großem Abstand durch drei Leerzeichen, damit Tabellen und Briefköpfe erkennbar bleiben. */
+    fun zeilen(stuecke: List<BelegTextStueck>, spalten: Boolean = false): List<String> {
         val zeilen = mutableListOf<MutableList<BelegTextStueck>>()
         val neigung = neigung(stuecke)
         fun mitte(a: BelegTextStueck) = (a.oben + a.unten) / 2.0 - neigung * (a.links + a.rechts) / 2.0
@@ -26,7 +27,13 @@ internal object BelegText {
             }.minByOrNull { abstand(naechstes(it, stueck), stueck) }
             if (passend != null) passend += stueck else zeilen += mutableListOf(stueck)
         }
-        return zeilen.map { zeile -> zeile.sortedBy { it.links }.joinToString(" ") { it.text.trim() } }
+        return zeilen.map { zeile ->
+            val sortiert = zeile.sortedBy { it.links }
+            sortiert.indices.joinToString("") { i ->
+                val davor = sortiert.getOrNull(i - 1) ?: return@joinToString sortiert[i].text.trim()
+                (if (spalten && sortiert[i].links - davor.rechts > 1.5 * hoehe(davor)) "   " else " ") + sortiert[i].text.trim()
+            }
+        }
     }
 
     /** Bei leicht schiefen Fotos zählt der Nachbar in der Zeile, nicht deren Anfang. */
